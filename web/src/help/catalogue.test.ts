@@ -380,6 +380,31 @@ const CATALOGUE: Row[] = [
     n: 144, id: 'con-add', area: 'con', kind: 'task', device: 'desktop', module: 'contracts', roles: ['engineer', 'admin'],
     routes: ['/contracts/new', '/contracts', '/contracts/:id', '/contracts/:id/edit', '/settings/contract-types', '/settings/contracts'], permissions: ['contracts.manage'], user: 'admin',
   },
+  // Task 16 (G11): reports, budgets and people.
+  {
+    n: 145, id: 'rep-overview', area: 'rep', kind: 'learn', device: 'desktop', module: 'reports', roles: ['engineer', 'storekeeper', 'admin'],
+    routes: ['/reports'], permissions: ['reports.view'], user: 'engineer',
+  },
+  { n: 146, id: 'rep-run', area: 'rep', kind: 'task', device: 'desktop', module: 'reports', roles: ['engineer'], routes: ['/reports/:key'], permissions: ['reports.view'], user: 'engineer' },
+  {
+    n: 147, id: 'rep-schedule', area: 'rep', kind: 'task', device: 'desktop', module: 'reports', roles: ['engineer', 'admin'],
+    routes: ['/reports', '/reports/:key', '/reports/schedules'], permissions: ['reports.view', 'dashboards.manage'], user: 'engineer',
+  },
+  { n: 148, id: 'rep-kpis', area: 'rep', kind: 'learn', device: 'desktop', module: 'reports', roles: ['engineer'], routes: ['/reports/kpis'], permissions: ['reports.view'], user: 'engineer' },
+  {
+    n: 149, id: 'rep-budgets', area: 'rep', kind: 'task', device: 'desktop', module: 'budgets', roles: ['admin'],
+    routes: ['/reports/budgets', '/settings/cost-centres'], permissions: ['reports.view', 'settings.manage'], user: 'admin',
+  },
+  {
+    n: 150, id: 'rep-safety-people', area: 'rep', kind: 'learn', device: 'desktop', module: 'reports', roles: ['engineer'],
+    routes: ['/reports/:key'], permissions: ['reports.view', 'workorders.view', 'people.view'], user: 'engineer',
+  },
+  { n: 151, id: 'ppl-add', area: 'ppl', kind: 'task', device: 'desktop', module: 'people', roles: ['admin', 'engineer'], routes: ['/people'], permissions: ['people.manage'], user: 'admin' },
+  { n: 152, id: 'ppl-teams', area: 'ppl', kind: 'task', device: 'desktop', module: 'people', roles: ['engineer', 'admin'], routes: ['/people'], permissions: ['people.manage'], user: 'admin' },
+  {
+    n: 153, id: 'ppl-qualifications', area: 'ppl', kind: 'task', device: 'desktop', module: 'people', roles: ['engineer', 'admin'],
+    routes: ['/people'], permissions: ['people.manage'], user: 'admin',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

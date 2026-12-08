@@ -83,8 +83,8 @@ export function CostCentresSettings({ editable }: { editable: boolean }) {
       </Table.ScrollContainer>
       <Modal opened={opened} onClose={m.close} title={editing ? t('costCentres.edit') : t('costCentres.new')}>
         <form onSubmit={submit}><Stack>
-          <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-          <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
+          <TextInput data-help="settings.cost-centres.code" label={t('common.code')} required {...form.getInputProps('code')} />
+          <TextInput data-help="settings.cost-centres.name" label={t('common.name')} required {...form.getInputProps('name')} />
           <Select data-help="settings.cost-centres.parent" label={t('costCentres.parent')} placeholder={t('costCentres.topLevel')} clearable searchable data={parentOpts} {...form.getInputProps('parentId')}
             comboboxProps={{ width: 'max-content', position: 'bottom-start' }} nothingFoundMessage={t('common.noRecords')} />
           <Select label={terms.site} placeholder={t('costCentres.allSites')} description={t('costCentres.siteHint')} clearable

@@ -84,7 +84,7 @@ function EmployeesTable() {
   return (
     <Card p={0}>
       <Group justify="space-between" p="md">
-        <TextInput placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
+        <TextInput data-help="ppl.list.search" placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
         {editable && <Button data-help="people.list.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={rows} noRecordsText={t('common.noRecords')} highlightOnHover
@@ -206,7 +206,7 @@ function TeamsTable() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('teams.edit') : t('teams.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.team.code" label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
             <TextInput data-help="ppl.team.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>

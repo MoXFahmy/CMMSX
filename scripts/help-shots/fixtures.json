@@ -2878,5 +2878,87 @@
     "as": "admin",
     "body": { "code": "FULL", "name": { "en": "Full service", "ar": "خدمة شاملة" }, "isActive": true },
     "field": "id"
+  },
+  "rep-schedule-report": {
+    "//": "The engineer's own saved report (SavedReportEndpoints.cs), named in each language. Demo Suit seeds no saved reports, so it is the engineer's only card under Saved and its envelope is the first. The guide saves a weekly schedule to Samir Nabil (demo-suit.example, E30); it first runs on the Monday after, so nothing is sent during the capture.",
+    "create": "/api/saved-reports",
+    "as": "engineer",
+    "body": {
+      "name": { "en": "Work order throughput, all sites", "ar": "إنتاجية أوامر العمل لجميع المواقع" },
+      "reportKey": "wo-throughput",
+      "choices": { "preset": "last12" },
+      "columns": null,
+      "sharedRoleIds": []
+    },
+    "field": "id"
+  },
+  "rep-budgets-parent": {
+    "//": "The guide's own top-level cost centre (CostCentreEndpoints.cs), named in each language. Demo Suit seeds no cost centres; the guide files a new one under this one, which the form lists as its name and code.",
+    "create": "/api/cost-centres",
+    "as": "admin",
+    "body": { "code": "PLANT", "name": { "en": "Plant operations", "ar": "عمليات المصنع" }, "parentId": null, "siteId": null, "isActive": true },
+    "field": "id"
+  },
+  "ppl-add-trade-made": {
+    "//": "The guide's own trade (PeopleEndpoints.cs MapLookup /trades), named in each language; Demo Suit's trades are named in English only (E41).",
+    "create": "/api/trades",
+    "as": "admin",
+    "body": { "code": "WELD", "name": { "en": "Welding", "ar": "اللحام" }, "isActive": true },
+    "field": "id"
+  },
+  "ppl-add-trade": {
+    "//": "That trade's name, as the person form lists it, read back because the lookup endpoints can answer 200 on a refusal; no person is saved.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "id": "{ppl-add-trade-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "ppl-teams-member-1": {
+    "//": "Omar Khaled T003 (SampleOperations.cs), a mechanic no other fixture uses; the team form lists people by name. He is also the lead in the picture; no team is saved.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T003" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-teams-member-2": {
+    "//": "Karim Mostafa T006 (SampleOperations.cs), an electrician no other fixture uses.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T006" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-teams-crew-need": {
+    "//": "The sample confined space training (SampleQualifications.cs), the qualification ppl-teams-crew-type needs; only that fixture's body uses it.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "CSE-T" },
+    "pick": "first",
+    "field": "id"
+  },
+  "ppl-teams-crew-type": {
+    "//": "The guide's own crew type (QualificationEndpoints.cs), named in each language, for a pump team; Demo Suit's only crew type is the Electrical crew. The form lists it by its name in the picture's language.",
+    "create": "/api/crew-types",
+    "as": "admin",
+    "body": { "code": "MECH-CREW", "name": "Mechanical crew", "nameAr": "طاقم ميكانيكا", "qualificationIds": ["{ppl-teams-crew-need}"], "isActive": true },
+    "field": "id"
+  },
+  "ppl-qualifications-person": {
+    "//": "Hany Ibrahim T009 (SampleOperations.cs), a contract HVAC technician no other fixture uses; the guide finds him by name and records a first aid certificate for him.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T009" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-qualifications-type": {
+    "//": "The sample first aid certificate (SampleQualifications.cs), 24 months, its name in the organization's language; the form lists it as code · name. Issued 1 Dec 2024, it ends on 1 Dec 2026, outside the 60 days of rep-safety-people's picture.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "FA" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
   }
 }

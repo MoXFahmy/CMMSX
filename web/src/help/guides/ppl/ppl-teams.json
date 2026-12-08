@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "ppl-teams",
+  "kind": "task",
+  "device": "desktop",
+  "module": "people",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/people"],
+  "permissions": ["people.manage"],
+  "title": { "en": "Make a team with a lead and a crew type", "ar": "كوّن فريقًا له قائد ونوع طاقم" },
+  "summary": {
+    "en": "Group people into a team with a lead and a crew type. Give a job to the team, and the lead can log the whole crew's hours.",
+    "ar": "اجمع الأفراد في فريق له قائد ونوع طاقم. أسند عملًا إلى الفريق، ويستطيع القائد تسجيل ساعات الطاقم كله."
+  },
+  "keywords": {
+    "en": ["team", "teams", "new team", "crew", "team lead", "crew type", "members", "group", "crew hours", "qualifications", "gang", "squad"],
+    "ar": ["فريق", "الفرق", "فريق جديد", "طاقم", "قائد الفريق", "نوع الطاقم", "الأعضاء", "مجموعة", "ساعات الطاقم", "المؤهلات", "عمال", "وردية"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "ppl.tab.teams",
+      "text": { "en": "On **[[people.title]]**, select the **[[teams.tab]]** tab.",
+                "ar": "في صفحة **[[people.title]]**، اختر تبويب **[[teams.tab]]**." } },
+    { "shot": "tab", "anchor": "ppl.teams.new",
+      "text": { "en": "Press **[[teams.new]]**.",
+                "ar": "اضغط زر **[[teams.new]]**." } },
+    { "shot": "form", "anchor": "ppl.team.name",
+      "text": { "en": "Fill in the **[[common.code]]** and the **[[common.name]]**, such as Pump crew.",
+                "ar": "املأ حقلي **[[common.code]]** و**[[common.name]]**، مثل طاقم المضخات." } },
+    { "shot": "form", "anchor": "ppl.team.members",
+      "text": { "en": "Select the **[[teams.members]]**. Only people who work at the team's site, or at every site, are listed.",
+                "ar": "اختر من قائمة **[[teams.members]]** أفراد الفريق. ولا تظهر إلا أسماء من يعمل في موقع الفريق أو في كل المواقع." } },
+    { "shot": "form", "anchor": "ppl.team.lead",
+      "text": { "en": "Select the **[[qual.team.lead]]** from the members. On the phone, the lead logs the whole crew's hours on the team's jobs.",
+                "ar": "اختر من قائمة **[[qual.team.lead]]** أحد الأعضاء. ويسجّل القائد على الهاتف ساعات الطاقم كله في أعمال الفريق." } },
+    { "shot": "form", "anchor": "ppl.team.crew-type",
+      "text": { "en": "Select the **[[qual.team.crewType]]**, the qualifications this crew needs. When you save, CMX warns about any member who lacks one.",
+                "ar": "اختر من قائمة **[[qual.team.crewType]]** المؤهلات التي يحتاجها الطاقم. وعند الحفظ، ينبّهك CMX إلى كل عضو ينقصه أحدها." } },
+    { "shot": "form", "anchor": "ppl.team.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } }
+  ],
+  "related": ["plan-crew", "ppl-add", "ppl-qualifications", "wo-assign"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "member1": "ppl-teams-member-1", "member2": "ppl-teams-member-2", "crew": "ppl-teams-crew-type" },
+    "start": "/people",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/people"], ["tab", "teams"], ["wait", "ppl.teams.new"]] },
+      { "id": "form", "crop": "modal", "do": [
+        ["open", "ppl.teams.new"],
+        ["wait", "ppl.team.name"],
+        ["fill", "ppl.team.code", "PUMP"],
+        ["fill", "ppl.team.name", { "en": "Pump crew", "ar": "طاقم المضخات" }],
+        ["select", "ppl.team.members", "{member1}"],
+        ["select", "ppl.team.members", "{member2}"],
+        ["press", "Tab"],
+        ["select", "ppl.team.lead", "{member1}"],
+        ["select", "ppl.team.crew-type", { "en": "Mechanical crew", "ar": "طاقم ميكانيكا" }]
+      ] }
+    ]
+  }
+}

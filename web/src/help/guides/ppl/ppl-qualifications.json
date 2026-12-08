@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "ppl-qualifications",
+  "kind": "task",
+  "device": "desktop",
+  "module": "people",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/people"],
+  "permissions": ["people.manage"],
+  "title": { "en": "Record a person's qualifications", "ar": "سجّل مؤهلات فرد" },
+  "summary": {
+    "en": "Record a licence, certificate or training a person holds, with its dates. CMX shows when it ends soon and checks it on jobs that need it.",
+    "ar": "سجّل رخصة أو شهادة أو تدريبًا يحمله فرد، بتواريخه. ويُظهر CMX ما ينتهي قريبًا، ويتحقق منه في الأعمال التي تحتاجه."
+  },
+  "keywords": {
+    "en": ["qualification", "licence", "license", "certificate", "training", "issued on", "expires on", "renew", "add a qualification", "person qualifications", "competence", "expiry"],
+    "ar": ["مؤهل", "المؤهلات", "رخصة", "شهادة", "تدريب", "تاريخ الإصدار", "تاريخ الانتهاء", "تجديد", "إضافة مؤهل", "مؤهلات الفرد", "كفاءة", "انتهاء الصلاحية"]
+  },
+  "steps": [
+    { "shot": "row", "anchor": "ppl.person-qualifications.open",
+      "text": { "en": "On **[[people.title]]**, find the person, then press **[[qual.person.open]]**, the certificate at the end of their row.",
+                "ar": "في صفحة **[[people.title]]**، ابحث عن الفرد، ثم اضغط زر **[[qual.person.open]]**، وهو الشهادة في آخر صفه." } },
+    { "shot": "drawer", "anchor": "ppl.person-qualifications.add",
+      "text": { "en": "The panel lists the qualifications they hold. Press **[[qual.person.add]]**.",
+                "ar": "تعرض اللوحة المؤهلات التي يحملها. اضغط زر **[[qual.person.add]]**." } },
+    { "shot": "added", "anchor": "ppl.person-qualifications.type",
+      "text": { "en": "Select the **[[qual.person.qualification]]**, then fill in **[[qual.person.issuedOn]]** from the document.",
+                "ar": "اختر من قائمة **[[qual.person.qualification]]**، ثم املأ حقل **[[qual.person.issuedOn]]** من الوثيقة." } },
+    { "shot": "added", "anchor": "ppl.person-qualifications.until",
+      "text": { "en": "**[[qual.person.expiresOn]]** is worked out from the qualification's validity. Change it if the document says otherwise.",
+                "ar": "يُحسب حقل **[[qual.person.expiresOn]]** من مدة صلاحية المؤهل. غيّره إن كانت الوثيقة تذكر غير ذلك." } },
+    { "shot": "added", "anchor": "ppl.person-qualifications.save",
+      "text": { "en": "Press **[[common.save]]**. You can then attach the scanned document to the record.",
+                "ar": "اضغط زر **[[common.save]]**. ويمكنك بعد ذلك إرفاق نسخة ممسوحة من الوثيقة بالسجل." } },
+    { "shot": "saved", "note": "info",
+      "text": { "en": "The record shows its state. One that ends soon shows in the Expiring qualifications report, and jobs that need it check it.",
+                "ar": "ويظهر السجل بحالته. وما ينتهي قريبًا يظهر في تقرير المؤهلات المنتهية قريبًا، وتتحقق منه الأعمال التي تحتاجه." } }
+  ],
+  "related": ["rep-safety-people", "wo-qualifications", "ppl-teams"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "person": "ppl-qualifications-person", "type": "ppl-qualifications-type" },
+    "start": "/people",
+    "shots": [
+      { "id": "row", "do": [
+        ["goto", "/people"],
+        ["wait", "ppl.list.search"],
+        ["fill", "ppl.list.search", "{person}"],
+        ["wait", "ppl.person-qualifications.open"]
+      ] },
+      { "id": "drawer", "crop": "page", "do": [["open", "ppl.person-qualifications.open"], ["wait", "ppl.person-qualifications.add"]] },
+      { "id": "added", "crop": "modal", "do": [
+        ["open", "ppl.person-qualifications.add"],
+        ["wait", "ppl.person-qualifications.save"],
+        ["fill", "ppl.person-qualifications.issued", "2024-12-01"],
+        ["press", "Shift+Tab"],
+        ["select", "ppl.person-qualifications.type", "FA · {type}"]
+      ] },
+      { "id": "saved", "crop": "page", "do": [["click", "ppl.person-qualifications.save"], ["gone", "ppl.person-qualifications.save"]] }
+    ]
+  }
+}

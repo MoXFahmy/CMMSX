@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "rep-safety-people",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "reports",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/reports/:key"],
+  "permissions": ["reports.view", "workorders.view", "people.view"],
+  "title": { "en": "Permit register, lock-out log and ending qualifications", "ar": "سجل التصاريح وسجل أقفال العزل والمؤهلات المنتهية" },
+  "summary": {
+    "en": "Three reports keep safety and skills in view: the permit register, the lock-out log and the qualifications that end soon.",
+    "ar": "ثلاثة تقارير تُبقي السلامة والمهارات أمامك: سجل التصاريح، وسجل أقفال العزل، والمؤهلات التي تنتهي قريبًا."
+  },
+  "keywords": {
+    "en": ["permit register", "lock-out log", "lockout", "LOTO", "isolation", "permit to work", "expiring qualifications", "licence", "certificate", "renewal", "safety report", "audit"],
+    "ar": ["سجل التصاريح", "سجل أقفال العزل", "أقفال العزل", "العزل", "تصريح العمل", "المؤهلات المنتهية قريبًا", "رخصة", "شهادة", "تجديد", "تقرير السلامة", "تدقيق", "السلامة"]
+  },
+  "steps": [
+    { "shot": "permits", "anchor": "rep.run.period",
+      "text": { "en": "On **[[rep.title]]**, select Permit register under **[[rep.cat.Safety]]**. Then select the **[[rep.period]]** to cover.",
+                "ar": "في صفحة **[[rep.title]]**، اختر سجل التصاريح في قسم **[[rep.cat.Safety]]**. ثم اختر من قائمة **[[rep.period]]** المدة التي تريدها." } },
+    { "shot": "permits", "anchor": "rep.run.table", "note": "warning",
+      "text": { "en": "It lists each permit asked for in the period, with its holder, issuer, hours and closing. It shows what was recorded; check the work place itself.",
+                "ar": "يعرض كل تصريح طُلب في الفترة، مع حامله ومُصدِره وساعاته وإغلاقه. وهو يعرض ما سُجّل فقط، فتحقق من موقع العمل نفسه." } },
+    { "shot": "locks", "anchor": "rep.run.table", "note": "warning",
+      "text": { "en": "Lock-out log lists each lock put on in the period: who locked, checked, removed and signed it off. Check the isolation points themselves.",
+                "ar": "ويعرض سجل أقفال العزل كل قفل وُضع في الفترة: من وضعه وتحقق منه وأزاله ووقّع على إنهائه. وتحقق من نقاط العزل نفسها." } },
+    { "shot": "ending", "anchor": "rep.run.table",
+      "text": { "en": "Expiring qualifications, under **[[rep.cat.People]]**, lists who must renew soon. Change **[[rep.endsWithin]]**, or turn off **[[rep.showEnded]]** to hide those already ended.",
+                "ar": "ويعرض تقرير المؤهلات المنتهية قريبًا، في قسم **[[rep.cat.People]]**، من عليه التجديد قريبًا. غيّر المدة في قائمة **[[rep.endsWithin]]**، أو أوقف خيار **[[rep.showEnded]]** لإخفاء ما انتهى." } }
+  ],
+  "related": ["permit-board", "ppl-qualifications", "wo-qualifications", "rep-schedule"],
+  "capture": {
+    "user": "engineer",
+    "start": "/reports/permit-register",
+    "shots": [
+      { "id": "permits", "do": [["goto", "/reports/permit-register"], ["wait", "rep.run.table"]] },
+      { "id": "locks", "do": [["goto", "/reports/lockout-log"], ["wait", "rep.run.table"]] },
+      { "id": "ending", "do": [["goto", "/reports/expiring-qualifications"], ["wait", "rep.run.table"]] }
+    ]
+  }
+}

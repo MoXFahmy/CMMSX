@@ -93,13 +93,13 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
       </Stack>
       <Modal opened={opened} onClose={m.close} title={title} size="md">
         <form onSubmit={submit}><Stack>
-          <Select label={t('qual.person.qualification')} required searchable allowDeselect={false} disabled={mode !== 'new'} data={options}
+          <Select data-help="ppl.person-qualifications.type" label={t('qual.person.qualification')} required searchable allowDeselect={false} disabled={mode !== 'new'} data={options}
             value={form.values.qualificationId} onChange={(v) => { form.setFieldValue('qualificationId', v); refill(v, form.values.issuedOn); }} error={form.errors.qualificationId} />
           <TextInput label={t('qual.person.number')} maxLength={50} {...form.getInputProps('number')} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <DateInput label={t('qual.person.issuedOn')} required valueFormat="DD MMM YYYY" value={form.values.issuedOn || null}
+            <DateInput data-help="ppl.person-qualifications.issued" label={t('qual.person.issuedOn')} required valueFormat="DD MMM YYYY" value={form.values.issuedOn || null}
               onChange={(v) => { const d = v ?? ''; form.setFieldValue('issuedOn', d); if (d) refill(form.values.qualificationId, d); }} error={form.errors.issuedOn} />
-            <DateInput label={t('qual.person.expiresOn')} description={t('qual.person.expiresHint')} clearable valueFormat="DD MMM YYYY" value={form.values.expiresOn || null}
+            <DateInput data-help="ppl.person-qualifications.until" label={t('qual.person.expiresOn')} description={t('qual.person.expiresHint')} clearable valueFormat="DD MMM YYYY" value={form.values.expiresOn || null}
               onChange={(v) => { setTypedExpiry(true); form.setFieldValue('expiresOn', v ?? ''); }} error={form.errors.expiresOn} />
           </SimpleGrid>
           <TextInput label={t('qual.person.issuedBy')} maxLength={200} {...form.getInputProps('issuedBy')} />

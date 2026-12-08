@@ -114,6 +114,12 @@ describe('the guard over the real content', () => {
     expect(notWarned).toEqual([]);
   });
 
+  it('warns on both register steps of rep-safety-people, on the permits and locks shots (Task 16)', () => {
+    const g = guides.find((x) => x.id === 'rep-safety-people');
+    const registers = (g?.steps ?? []).filter((s) => s.anchor === 'rep.run.table' && (s.shot === 'permits' || s.shot === 'locks'));
+    expect(registers.map((s) => [s.shot, s.note])).toEqual([['permits', 'warning'], ['locks', 'warning']]);
+  });
+
   it('links only to what exists (group 8)', () => {
     expect(checkLinks(guides, sources.paths, sources.modules, whatsNew, fixtureNames)).toEqual([]);
   });
