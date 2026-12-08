@@ -51,11 +51,11 @@ static partial class InventoryImport
     }
 
     /// <summary>
-    /// A mirror sync's supplier catalogue: for each part from 4CSQL that this run read (its <c>stock:</c> ref was seen), CMX's rows against the
-    /// suppliers 4CSQL lists for it (its <c>stock_code_supplier</c> rows and its own supplier). A row is marked doomed only when its supplier
-    /// came from 4CSQL too (it has a <c>supplier:</c> ref) and 4CSQL no longer lists it (R19): a CMX-made supplier's row, with the prices and
-    /// packs 4CSQL never holds, stays, and the rows of a part 4CSQL deleted are left to go with the part. A missing row waits for the Remove
-    /// stage (R15). The rows are read once, untracked.
+    /// A mirror sync's supplier catalogue: for each part from 4CSQL (it has a <c>stock:</c> ref), CMX's rows against the suppliers 4CSQL lists
+    /// for it (its <c>stock_code_supplier</c> rows, and its own supplier while 4CSQL still has the part). A row is marked doomed when its
+    /// supplier came from 4CSQL too (it has a <c>supplier:</c> ref) and 4CSQL does not list the pair (R21), a part 4CSQL deleted included: its
+    /// rows go first (children first), so the part can go after them. A CMX-made supplier's row, with the prices and packs 4CSQL never holds,
+    /// always stays. A missing row of a part this run read waits for the Remove stage (R15). The rows are read once, untracked.
     /// </summary>
     private static async Task MirrorCatalogueAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, LegacyReport report, ImportBatcher b, MirrorBook book,
         Dictionary<string, Part> parts, Dictionary<string, Supplier> suppliers, Func<Part, Supplier, SupplierPart> newRow)
@@ -67,14 +67,16 @@ static partial class InventoryImport
         var listed = m.PartSuppliers.Select(x => (Part: parts.GetValueOrDefault(x.Part.Trim()), Supplier: suppliers.GetValueOrDefault(x.Supplier.Trim())))
             .Where(x => x.Part is not null && x.Supplier is not null).ToLookup(x => x.Part!.Id, x => x.Supplier!);
         var have = (await db.SupplierParts.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == tenantId && !r.IsDeleted).ToListAsync(ct)).ToLookup(r => r.PartId);
-        foreach (var part in parts.Values.Where(p => p.LegacyRef is { } r && seen.Contains(r)))
+        foreach (var part in parts.Values.Where(p => p.LegacyRef is { } r && r.StartsWith("stock:", StringComparison.OrdinalIgnoreCase)))
         {
+            var read = seen.Contains(part.LegacyRef!); // else 4CSQL deleted the part: its own supplier (stockcode's) is gone with it
             var want = new Dictionary<Guid, Supplier>();
             foreach (var s in listed[part.Id]) want.TryAdd(s.Id, s);
-            if (part.PreferredSupplierId is { } id && supplierById.TryGetValue(id, out var own)) want.TryAdd(id, own);
+            if (read && part.PreferredSupplierId is { } id && supplierById.TryGetValue(id, out var own)) want.TryAdd(id, own);
             var rows = have[part.Id].ToList();
             book.Managed("Catalogue row", rows.Count);
             foreach (var row in rows.Where(r => !want.ContainsKey(r.SupplierId) && fromLegacy.Contains(r.SupplierId))) book.Doomed("Catalogue row", row);
+            if (!read) continue;
             var had = rows.Select(r => r.SupplierId).ToHashSet();
             var missing = want.Values.Where(s => !had.Contains(s.Id)).Select(s => newRow(part, s)).ToList();
             if (missing.Count == 0) continue;

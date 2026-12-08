@@ -162,7 +162,10 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var options = Options(scope);
 
         // PR1 gets a third line before the import, and PR2 (nothing received) is an order of its own. Each 4CSQL line has its own pr_id.
+        // P081 is a part with a catalogue row (SUP2) and nothing else: no movement, level, order line or task part.
         const string setup =
+            "INSERT INTO stockcode VALUES (N'P081', N'Gasket 81', N'EA', N'Seals', N'A', N'R81', 12.5, NULL, N'S2', 14, 12, 0, 2, 10, NULL, N'SKF'," +
+            " NULL, NULL, 0, 1, 0, NULL); INSERT INTO stock_code_supplier VALUES (N'P081', N'SUP2');" +
             "INSERT INTO purchase_req_details VALUES (N'PRD3', N'PR1', N'P003', N'Bearing 623', 6, 9, 0, N'EA', NULL, 0, N'MS1');" +
             "INSERT INTO purchase_req_master VALUES (N'PR2', '2024-03-01', '2024-03-02', 1, 1, N'Sara Hany', N'Ahmed Ali', N'Main store', 0, 1, N'SUP2'," +
             " '2024-03-20', N'Spare seals', NULL, NULL, N'PO2', N'S1', NULL, 1, 0, 1, 1, 14, 0, 0, 0);" +
@@ -174,7 +177,8 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
             "UPDATE purchase_req_details SET qty = 12 WHERE pr_id = N'PRD1';" +
             "DELETE FROM purchase_req_details WHERE pr_id = N'PRD2';" +
             "DELETE FROM stock_code_supplier WHERE stock_no = N'P002';" +
-            "DELETE FROM purchase_req_details WHERE po_req_no = N'PR2'; DELETE FROM purchase_req_master WHERE pr_no = N'PR2';",
+            "DELETE FROM purchase_req_details WHERE po_req_no = N'PR2'; DELETE FROM purchase_req_master WHERE pr_no = N'PR2';" +
+            "DELETE FROM stock_code_supplier WHERE stock_no = N'P081'; DELETE FROM stockcode WHERE StockNo = N'P081';",
             async (source, tenant) => again = await LegacyKit.ImportAsync(source, options, tenant, Sync),
             async tenant =>
             {
@@ -203,14 +207,19 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.True(orders["pr:PR2"].IsDeleted);
         Assert.False(orders["pr:PR1"].IsDeleted);
         Assert.Equal(1, Count(report, "Purchase order").Removed);
-        // The catalogue: P002's row with SUP2 goes; P001's (stock_code_supplier) and P003's (its own supplier) stay, and so does P001's row
-        // with the supplier CMX made.
+        // P081, deleted in 4CSQL, is removed (not held as in use): its catalogue row went first.
+        var p081 = await db.Parts.IgnoreQueryFilters().SingleAsync(p => p.TenantId == tenantId && p.PartNumber == "P081");
+        Assert.True(p081.IsDeleted);
+        Assert.Equal(1, Count(report, "Part").Removed);
+        Assert.False(await db.SupplierParts.IgnoreQueryFilters().AnyAsync(r => r.PartId == p081.Id && !r.IsDeleted));
+        // The catalogue: P002's row with SUP2 goes, and P081's; P001's (stock_code_supplier) and P003's (its own supplier) stay, and so does
+        // P001's row with the supplier CMX made.
         var catalogue = await (from r in db.SupplierParts.IgnoreQueryFilters()
                                join p in db.Parts.IgnoreQueryFilters() on r.PartId equals p.Id
                                join s in db.Suppliers.IgnoreQueryFilters() on r.SupplierId equals s.Id
                                where r.TenantId == tenantId && !r.IsDeleted orderby p.PartNumber, s.Code select p.PartNumber + "|" + s.Code).ToListAsync();
         Assert.Equal(["P001|CMX1", "P001|SUP1", "P003|SUP1"], catalogue);
-        Assert.Equal(new LegacyCount(0, 0, 1), Count(report, "Catalogue row"));
+        Assert.Equal(new LegacyCount(0, 0, 2), Count(report, "Catalogue row"));
     }
 
     [SkippableFact]
