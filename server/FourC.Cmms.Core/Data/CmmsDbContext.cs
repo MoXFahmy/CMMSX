@@ -900,6 +900,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Rate).HasPrecision(18, 2); e.Property(x => x.OvertimeRate).HasPrecision(18, 2); e.Property(x => x.LegacyRef).HasMaxLength(200);
             e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
+            e.HasIndex(x => new { x.TenantId, x.LegacyRef }).HasFilter("[LegacyRef] IS NOT NULL"); // a 4CSQL mirror sync finds labour by its key (0.45.0)
         });
         b.Entity<WorkOrderCost>(e =>
         {
@@ -1310,6 +1311,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         {
             e.Property(x => x.Note).HasMaxLength(2000); e.Property(x => x.ChangedByName).HasMaxLength(200); e.Property(x => x.LegacyRef).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId, x.ChangedAt });
+            e.HasIndex(x => new { x.TenantId, x.LegacyRef }).HasFilter("[LegacyRef] IS NOT NULL"); // a 4CSQL mirror sync finds status changes by their key (0.45.0)
         });
 
         b.Entity<PmTask>(e =>

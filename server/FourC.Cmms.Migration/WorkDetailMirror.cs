@@ -11,8 +11,10 @@ namespace FourC.Cmms.Migration;
 /// <list type="bullet">
 /// <item>Labour, job tasks and status changes keep their 4CSQL key: a changed field is updated in place, a new key is added, and the Remove
 /// stage removes a key this run did not see.</item>
-/// <item>Assignees, direct costs and the notes comment keep none: they count as seen through their work order. Missing ones are added and the
-/// surplus is marked doomed for the Remove stage. A cost a person added or a tool charge is never touched, nor is a work order made in CMX.</item>
+/// <item>Assignees, direct costs and the notes comment keep none: they count as seen through their work order. The surplus is marked doomed for
+/// the Remove stage. Missing assignees and costs are staged in the book next to it (R15) and written by the Remove stage only when the guard
+/// lets the kind through, so a held kind keeps CMX as it was; a missing notes comment is added at once (it never has a doomed twin). A cost a
+/// person added or a tool charge is never touched, nor is a work order made in CMX.</item>
 /// </list>
 /// Per-record cost (0.40.0 lesson): the CMX rows are read untracked, at most <see cref="MirrorPage"/> keys or work orders a query, into
 /// dictionaries; a row is tracked again only when it changes, and nothing scans the change tracker outside a save.
@@ -185,35 +187,39 @@ static partial class WorkImport
                 .Where(c => c.TenantId == tenantId && ids.Contains(c.WorkOrderId) && c.UserName == NotesAuthor).ToListAsync(ct)).ToLookup(c => c.WorkOrderId);
             foreach (var wo in page)
             {
-                await MirrorAssigneesAsync(x, wo, crews.GetValueOrDefault(wo.Number) ?? [], [.. assignees[wo.Id]]);
-                await MirrorCostsAsync(x, wo, direct.GetValueOrDefault(wo.Number) ?? [], [.. costs[wo.Id]]);
+                MirrorAssignees(x, wo, crews.GetValueOrDefault(wo.Number) ?? [], [.. assignees[wo.Id]]);
+                MirrorCosts(x, wo, direct.GetValueOrDefault(wo.Number) ?? [], [.. costs[wo.Id]]);
                 await MirrorNotesAsync(x, wo, notes.GetValueOrDefault(wo.Number), [.. comments[wo.Id].OrderBy(c => c.CreatedAt)]);
             }
         }
         run.Advance(w.Assignments.Count + w.Direct.Count + w.WorkOrders.Count);
     }
 
-    /// <summary>A work order's assignees: the employees 4CSQL assigns it to (those CMX has).</summary>
-    private static async Task MirrorAssigneesAsync(DetailContext x, WorkOrder wo, HashSet<Guid> want, List<WorkOrderAssignee> have)
+    /// <summary>A work order's assignees: the employees 4CSQL assigns it to (those CMX has). The missing ones wait for the Remove stage (R15).</summary>
+    private static void MirrorAssignees(DetailContext x, WorkOrder wo, HashSet<Guid> want, List<WorkOrderAssignee> have)
     {
         x.Book.Managed("Assignee", have.Count);
         foreach (var a in have.Where(a => !want.Contains(a.EmployeeId))) x.Book.Doomed("Assignee", a);
         var had = have.Select(a => a.EmployeeId).ToHashSet();
-        foreach (var employeeId in want.Where(id => !had.Contains(id)))
+        var missing = want.Where(id => !had.Contains(id)).Select(id => new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = id }).ToList();
+        if (missing.Count == 0) return;
+        x.Book.Pending("Assignee", missing.Count, async () =>
         {
-            var row = new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = employeeId };
-            x.Db.WorkOrderAssignees.Add(row);
-            x.Report.Created("Assignee");
-            await x.B.ReleaseAsync(row);
-        }
+            foreach (var row in missing)
+            {
+                x.Db.WorkOrderAssignees.Add(row);
+                x.Report.Created("Assignee");
+                await x.B.ReleaseAsync(row);
+            }
+        });
     }
 
     /// <summary>
     /// A work order's direct costs against 4CSQL's set, as a multiset of date, description, quantity and unit cost (so the total too): a CMX
-    /// row that matches a 4CSQL row stays, the 4CSQL rows left over are added (together, in one save), and the CMX rows left over are doomed.
-    /// A 4CSQL row without a date matches a CMX row of any date, as CMX dated it when it came across.
+    /// row that matches a 4CSQL row stays, the CMX rows left over are doomed, and the 4CSQL rows left over wait for the Remove stage (R15),
+    /// which adds them together, in one save. A 4CSQL row without a date matches a CMX row of any date, as CMX dated it when it came across.
     /// </summary>
-    private static async Task MirrorCostsAsync(DetailContext x, WorkOrder wo, List<LDirect> rows, List<WorkOrderCost> have)
+    private static void MirrorCosts(DetailContext x, WorkOrder wo, List<LDirect> rows, List<WorkOrderCost> have)
     {
         x.Book.Managed("Direct cost", have.Count);
         var unmatched = new List<WorkOrderCost>(have);
@@ -229,14 +235,17 @@ static partial class WorkImport
         }
         foreach (var c in unmatched) x.Book.Doomed("Direct cost", c);
         if (missing.Count == 0) return;
-        await x.B.StartGroupAsync(missing.Count, "Direct costs of one work order");
-        foreach (var cost in missing)
+        x.Book.Pending("Direct cost", missing.Count, async () =>
         {
-            x.Db.WorkOrderCosts.Add(cost);
-            x.Report.Created("Direct cost");
-            await x.B.ReleaseAsync(cost);
-        }
-        await x.B.EndGroupAsync();
+            await x.B.StartGroupAsync(missing.Count, "Direct costs of one work order");
+            foreach (var cost in missing)
+            {
+                x.Db.WorkOrderCosts.Add(cost);
+                x.Report.Created("Direct cost");
+                await x.B.ReleaseAsync(cost);
+            }
+            await x.B.EndGroupAsync();
+        });
     }
 
     /// <summary>A work order's "4CSQL notes" comment: its text follows 4CSQL's notes, and it goes when they are empty.</summary>

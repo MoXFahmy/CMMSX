@@ -11002,6 +11002,9 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
                     b.HasIndex("TenantId", "WorkOrderId");
 
                     b.ToTable("WorkOrderLabor");
@@ -11111,6 +11114,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
 
                     b.HasIndex("TenantId", "WorkOrderId", "ChangedAt");
 

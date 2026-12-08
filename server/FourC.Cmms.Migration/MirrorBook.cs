@@ -4,8 +4,9 @@ namespace FourC.Cmms.Migration;
 /// What one import read from 4CSQL, by kind (0.45.0 shadow sync; the kind is the report's, see <see cref="LegacyReport.Counts"/>). Every pass
 /// records the <c>LegacyRef</c> of each 4CSQL row as soon as it reads the row, before any rule that might skip it, so a row the importer
 /// leaves alone is still seen. The book is kept on every run (Task 7's comparison reads its counts); only a mirror sync acts on it: its Remove
-/// stage removes the records CMX has that the book has not seen, and the surplus child rows a pass marked <see cref="Doomed"/>.
-/// Refs match case-insensitively, as the importer matches them.
+/// stage removes the records CMX has that the book has not seen, and the surplus child rows a pass marked <see cref="Doomed"/>, then writes
+/// the rows a pass staged to add (<see cref="Pending"/>), unless the guard holds the kind. Refs match case-insensitively, as the importer
+/// matches them.
 /// </summary>
 internal sealed class MirrorBook(bool mirror)
 {
@@ -13,6 +14,7 @@ internal sealed class MirrorBook(bool mirror)
     private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<object>> _doomed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _managed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<MirrorChange>> _pending = new(StringComparer.Ordinal);
 
     /// <summary>Whether the run is a mirror sync (<see cref="LegacyImportOptions.Mirror"/>).</summary>
     public bool Mirror => mirror;
@@ -41,6 +43,22 @@ internal sealed class MirrorBook(bool mirror)
     /// <summary>How many CMX rows of <paramref name="kind"/> the passes compared (<see cref="Managed"/>).</summary>
     public int ManagedCount(string kind) => _managed.GetValueOrDefault(kind);
 
+    /// <summary>
+    /// The rows a pass would add (or re-order) for one parent of a kind without a 4CSQL key (a work order's assignees, direct costs, a round's
+    /// assets; R15): <paramref name="rows"/> of them, written by <paramref name="apply"/>. They wait here next to the doomed rows, and the Remove
+    /// stage applies them only when the guard lets the kind through, so a held kind keeps CMX exactly as it was. Mirror syncs only: an import
+    /// adds its rows straight away.
+    /// </summary>
+    public void Pending(string kind, int rows, Func<Task> apply)
+    {
+        if (!mirror) throw new InvalidOperationException($"Only a mirror sync stages rows for the Remove stage ({kind}).");
+        if (!_pending.TryGetValue(kind, out var changes)) _pending[kind] = changes = [];
+        changes.Add(new MirrorChange(rows, apply));
+    }
+
+    /// <summary>The changes of <paramref name="kind"/> staged by <see cref="Pending"/>, in the order the passes made them.</summary>
+    public IReadOnlyList<MirrorChange> PendingOf(string kind) => _pending.TryGetValue(kind, out var changes) ? changes : [];
+
     /// <summary>The refs of <paramref name="kind"/> read in this run.</summary>
     public IReadOnlySet<string> SeenOf(string kind) => _seen.TryGetValue(kind, out var refs) ? refs : NoRefs;
 
@@ -50,3 +68,6 @@ internal sealed class MirrorBook(bool mirror)
     /// <summary>The rows of <paramref name="kind"/> marked <see cref="Doomed"/>.</summary>
     public IReadOnlyList<object> DoomedOf(string kind) => _doomed.TryGetValue(kind, out var rows) ? rows : [];
 }
+
+/// <summary>A staged change of a mirror sync (<see cref="MirrorBook.Pending"/>): <paramref name="Rows"/> rows that <paramref name="Apply"/> writes.</summary>
+internal sealed record MirrorChange(int Rows, Func<Task> Apply);

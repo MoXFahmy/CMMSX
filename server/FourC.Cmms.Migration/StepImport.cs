@@ -13,11 +13,13 @@ namespace FourC.Cmms.Migration;
 /// Steps are matched by their 4CSQL key and a round work order's assets are saved together, so a re-run finishes a stopped one.
 /// <para>
 /// A mirror sync (0.45.0) follows 4CSQL. A step result CMX has is updated to 4CSQL's (its key keeps it, even when it now holds nothing), a
-/// new one is added as an import adds it, and the Remove stage removes the keys this run did not see. A round work order's assets follow the
-/// assets 4CSQL covers (its steps, else its schedule's list): missing ones are added, their order follows, and the surplus is marked doomed.
-/// A work order 4CSQL no longer has loses them all; one that isn't a round is left as it is. Step results are compared a page of keys per
-/// query; the round work orders' assets are read once, by work order. When the steps could not be read to the end, the assets of the work
-/// orders not yet compared are only added, as an import adds them.
+/// new one is added as an import adds it, and the Remove stage removes the keys this run did not see. An open round work order's assets follow
+/// the assets 4CSQL covers (its steps, else its schedule's list): the surplus is marked doomed, and the missing ones and the new order wait in
+/// the book for the Remove stage, which writes them only when the guard lets the kind through (R15). An open work order 4CSQL no longer has
+/// loses them all. A closed, completed or cancelled round work order keeps the assets it has, whatever its schedule's list now says (R14);
+/// only one that has none yet gets them, as an import gives them. One that isn't a round is left as it is. Step results are compared a page
+/// of keys per query; the round work orders' assets are read once, by work order. When the steps could not be read to the end, the round
+/// work orders not yet compared are left as they are, and the Remove stage writes none of the kind's changes (its table was skipped).
 /// </para>
 /// </summary>
 static class StepImport
@@ -34,6 +36,7 @@ static class StepImport
         MirrorBook book, IReadOnlyDictionary<string, Asset> assetByNumber, ISet<string> skippedTables)
     {
         var ct = b.Token;
+        static bool IsOpen(WorkOrderStatus s) => s is WorkOrderStatus.Open or WorkOrderStatus.InProgress or WorkOrderStatus.OnHold;
         // R7: a 4CSQL version that doesn't record steps per work order: they were not read, as a skipped table, so the Remove stage keeps the step results.
         if (!await Legacy.HasStepsAsync(legacy, ct)) { skippedTables.Add("workorderelements"); return; }
         run.Expect(await Legacy.CountStepsAsync(legacy, ct));
@@ -84,13 +87,16 @@ static class StepImport
             }
             await b.EndGroupAsync();
         }
-        // A mirror sync, once the work order's steps are all read: its assets follow what it covers now.
-        async Task CoverMirrorAsync(WoInfo wo)
+        // A mirror sync, once the work order's steps are all read: an open round's assets follow what it covers now, and a closed, completed or
+        // cancelled one keeps those it has (R14). The changes wait in the book; the Remove stage writes them together when the guard lets the
+        // kind through (R15).
+        void CoverMirror(WoInfo wo)
         {
             if (!mirrored.Add(wo.Id)) return;
+            var have = roundAssets.GetValueOrDefault(wo.Id) ?? [];
+            if (!IsOpen(wo.Status) && have.Count > 0) return; // history stays as it was: neither added to nor doomed
             List<Guid>? want = seenWos.Contains($"wo:{wo.Number}") ? CoveredBy(wo) : [];
             if (want is null) return; // not a round: left as it is
-            var have = roundAssets.GetValueOrDefault(wo.Id) ?? [];
             foreach (var id in want) book.Seen("Round asset", $"roundasset:{wo.Number}|{numberById[id]}");
             book.Managed("Round asset", have.Count);
             foreach (var a in have.Where(a => !want.Contains(a.AssetId))) book.Doomed("Round asset", a);
@@ -98,19 +104,21 @@ static class StepImport
             var changes = want.Select((id, i) => (Row: byAsset.GetValueOrDefault(id), AssetId: id, Sequence: i + 1))
                 .Where(c => c.Row is null || c.Row.Sequence != c.Sequence).ToList();
             if (changes.Count == 0) return;
-            await b.StartGroupAsync(changes.Count, "Assets of one round work order");
-            if (have.Count == 0) report.Created("Round work order");
-            else report.Updated("Round work order");
-            covered.Add(wo.Id);
-            foreach (var (row, assetId, seq) in changes)
+            book.Pending("Round asset", changes.Count, async () =>
             {
-                var x = row ?? new WorkOrderAsset { WorkOrderId = wo.Id, AssetId = assetId };
-                if (row is null) db.WorkOrderAssets.Add(x);
-                else b.Track(x);
-                x.Sequence = seq;
-                await b.ReleaseAsync(x);
-            }
-            await b.EndGroupAsync();
+                await b.StartGroupAsync(changes.Count, "Assets of one round work order");
+                if (have.Count == 0) report.Created("Round work order");
+                else report.Updated("Round work order");
+                foreach (var (row, assetId, seq) in changes)
+                {
+                    var x = row ?? new WorkOrderAsset { WorkOrderId = wo.Id, AssetId = assetId };
+                    if (row is null) db.WorkOrderAssets.Add(x);
+                    else b.Track(x); // tracked unchanged first, so the new order below is saved
+                    x.Sequence = seq;
+                    await b.ReleaseAsync(x);
+                }
+                await b.EndGroupAsync();
+            });
         }
 
         var imported = 0;
@@ -165,7 +173,8 @@ static class StepImport
                 var no = K(r.WorkorderNo);
                 if (!ci.Equals(no, currentNo))
                 {
-                    if (current is not null) await (book.Mirror ? CoverMirrorAsync(current) : CoverAsync(current));
+                    if (current is not null && book.Mirror) CoverMirror(current);
+                    else if (current is not null) await CoverAsync(current);
                     elements.Clear();
                     currentNo = no;
                     current = wos.GetValueOrDefault(no);
@@ -176,7 +185,7 @@ static class StepImport
 
                 var reading = Trunc(K(r.readings), 100);
                 var remarks = Trunc(RoundImport.JoinRemarks(r.findings, r.Remarks), 2000);
-                var open = current.Status is WorkOrderStatus.Open or WorkOrderStatus.InProgress or WorkOrderStatus.OnHold;
+                var open = IsOpen(current.Status);
                 var key = $"step:{r.Woelementid}";
                 if (string.IsNullOrEmpty(reading) && remarks is null && !open && !(book.Mirror && existing.Contains(key))) continue;
                 var step = new Step(current, key, Trunc(K(r.TaskDesc) is { Length: > 0 } d ? d : $"Step {r.SeqNo}", 1000)!,
@@ -193,12 +202,21 @@ static class StepImport
         }
         catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); } // a stop ends the read
         await MirrorStepsAsync();
-        // A mirror sync that read every step compares the last work order's assets and those of the round work orders with no steps. A read
-        // that failed part-way (the table is now skipped) leaves the last work order's steps unknown: the rest is only added, as an import adds.
-        var mirror = book.Mirror && !skippedTables.Contains("workorderelements");
-        if (current is not null) await (mirror ? CoverMirrorAsync(current) : CoverAsync(current));
-        elements.Clear();
-        foreach (var wo in wos.Values) await (mirror ? CoverMirrorAsync(wo) : CoverAsync(wo)); // round work orders with no recorded steps cover the schedule's list
+        // The last work order's assets, then those of the round work orders with no recorded steps (they cover the schedule's list). A mirror
+        // sync whose read failed part-way (the table is now skipped) leaves the last work order's steps unknown, so it compares no more: the
+        // Remove stage writes none of the kind's changes (R15), and the next sync compares them all.
+        if (!book.Mirror)
+        {
+            if (current is not null) await CoverAsync(current);
+            elements.Clear();
+            foreach (var wo in wos.Values) await CoverAsync(wo);
+        }
+        else if (!skippedTables.Contains("workorderelements"))
+        {
+            if (current is not null) CoverMirror(current);
+            elements.Clear();
+            foreach (var wo in wos.Values) CoverMirror(wo);
+        }
         await b.EndAsync();
         if (skippedTables.Contains("workorderelements")) report.Warn("PM steps could not be read from 4CSQL and were skipped.");
         if (skippedWos > 0) report.Warn($"PM steps of {skippedWos} work order(s) that were not imported were skipped.");

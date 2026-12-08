@@ -415,7 +415,8 @@ public static class LegacyImporter
 
     /// <summary>
     /// The Remove stage for one <paramref name="kind"/>, through its entity type: a kind with a 4CSQL key by what this run did not see, one without
-    /// (a work order's assignees, direct costs, notes comment and round assets) by what the passes marked doomed.
+    /// (a work order's assignees, direct costs, notes comment and round assets) by what the passes marked doomed, and then what they staged to
+    /// add (R15).
     /// </summary>
     private static Task RemoveKindAsync(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
         bool applyRemovals, bool sourceSkipped)
@@ -460,8 +461,8 @@ public static class LegacyImporter
     /// <summary>
     /// Removes the <paramref name="candidates"/> (ids of <typeparamref name="T"/>) of <paramref name="kind"/>: those a live record still points
     /// to are kept and reported as in use (R10), then the guard decides on the rest against <paramref name="cmxCount"/>; a hold is reported and
-    /// nothing of the kind is removed. Removal goes through the batcher, each query listing at most <see cref="MaxIds"/> ids: soft for a
-    /// soft-deletable record, hard otherwise.
+    /// nothing of the kind is removed or added (<see cref="Held"/>). Removal goes through the batcher, each query listing at most
+    /// <see cref="MaxIds"/> ids: soft for a soft-deletable record, hard otherwise. The kind's staged additions follow (R15).
     /// </summary>
     private static async Task RemoveRecordsAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
         bool applyRemovals, bool sourceSkipped, List<Guid> candidates, int cmxCount) where T : Entity
@@ -471,7 +472,7 @@ public static class LegacyImporter
         if (inUse.Count > 0) report.Hold(kind.Kind, inUse.Count, MirrorHold.InUse);
         var ids = candidates.Where(id => !inUse.Contains(id)).ToList();
         var hold = MirrorGuard.Decide(cmxCount, book.SourceCount(kind.Kind), ids.Count, sourceSkipped, applyRemovals);
-        if (hold != MirrorHold.None) { report.Hold(kind.Kind, ids.Count, hold); return; }
+        if (Held(kind, book, report, hold, ids.Count, sourceSkipped)) return;
         var removed = 0;
         foreach (var page in ids.Chunk(MaxIds))
             foreach (var row in await db.Set<T>().IgnoreQueryFilters().Where(x => EF.Property<Guid>(x, nameof(ITenantOwned.TenantId)) == tenantId && page.Contains(x.Id)).ToListAsync(ct))
@@ -481,25 +482,46 @@ public static class LegacyImporter
                 await b.ReleaseAsync(row);
             }
         if (removed > 0) report.Removed(kind.Kind, removed);
+        await ApplyPendingAsync(kind, book);
     }
 
     /// <summary>
     /// The Remove stage for a kind of join row (a work order's assignees and round assets): no id, nothing points to them, and they count as
     /// seen through their work order, so only the rows a pass marked doomed go, behind the guard (<see cref="MirrorBook.ManagedCount"/>).
-    /// The rows were read untracked in this run; each is removed by its key.
+    /// The rows were read untracked in this run; each is removed by its key. The kind's staged additions follow (R15); a held kind gets neither.
     /// </summary>
     private static async Task RemoveDoomedRowsAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
         bool applyRemovals, bool sourceSkipped) where T : class
     {
         var rows = book.DoomedOf(kind.Kind).Select(r => r as T ?? throw new InvalidOperationException($"A doomed {kind.Kind} row is a {r.GetType().Name}, not a {typeof(T).Name}.")).ToList();
         var hold = MirrorGuard.Decide(book.ManagedCount(kind.Kind), book.SourceCount(kind.Kind), rows.Count, sourceSkipped, applyRemovals);
-        if (hold != MirrorHold.None) { report.Hold(kind.Kind, rows.Count, hold); return; }
+        if (Held(kind, book, report, hold, rows.Count, sourceSkipped)) return;
         foreach (var row in rows)
         {
             db.Remove(row);
             await b.ReleaseAsync(row);
         }
         if (rows.Count > 0) report.Removed(kind.Kind, rows.Count);
+        await ApplyPendingAsync(kind, book);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="kind"/> is held this run, reporting the hold with its <paramref name="removals"/>. A held kind gets neither its
+    /// removals nor the additions its passes staged (R15): a glitch in 4CSQL that mismatches every row must not add a second copy of them all.
+    /// The guard's <paramref name="hold"/> decides; a kind whose 4CSQL table was skipped is held too when it only has additions.
+    /// </summary>
+    private static bool Held(MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, MirrorHold hold, int removals, bool sourceSkipped)
+    {
+        if (hold == MirrorHold.None && sourceSkipped && book.PendingOf(kind.Kind).Count > 0) hold = MirrorHold.Skipped;
+        if (hold == MirrorHold.None) return false;
+        report.Hold(kind.Kind, removals, hold);
+        return true;
+    }
+
+    /// <summary>Writes the additions the passes staged for <paramref name="kind"/> (<see cref="MirrorBook.Pending"/>), once the guard let it through.</summary>
+    private static async Task ApplyPendingAsync(MirrorKinds.MirrorKind kind, MirrorBook book)
+    {
+        foreach (var change in book.PendingOf(kind.Kind)) await change.Apply();
     }
 
     /// <summary>

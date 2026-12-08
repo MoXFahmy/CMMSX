@@ -211,8 +211,9 @@ public class MirrorWorkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
 
-        // Step 1 has a new reading and step 2 goes (W0221, A001). W0222 no longer records A062 (steps 7 and 8 go). The round's list loses
-        // A002, so W0223, which has no steps and covers the list of its site (S1), keeps only A001.
+        // Step 1 has a new reading and step 2 goes (W0221, A001). W0222 no longer records A062 (steps 7 and 8 go), but it is closed, so it
+        // keeps both its assets (R14). The round's list loses A002, so W0223, which is in progress, has no steps and covers the list of its site
+        // (S1), keeps only A001.
         var (report, tenantId) = await SyncAfterAsync(options,
             "UPDATE workorderelements SET readings = N'5.1' WHERE Woelementid = 1; DELETE FROM workorderelements WHERE Woelementid IN (2, 7, 8);" +
             "DELETE FROM PMScheduleAssets WHERE PMNo = N'PM10' AND AssetNo = N'A002';");
@@ -223,10 +224,90 @@ public class MirrorWorkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("5.1", steps["step:1"].Reading);
         Assert.Equal(["step:1", "step:10", "step:3", "step:4", "step:5", "step:6", "step:9"], steps.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(["A001", "A002"], await RoundAssetsAsync(db, await WoAsync(db, tenantId, "W0221")));
-        Assert.Equal(["A061"], await RoundAssetsAsync(db, await WoAsync(db, tenantId, "W0222")));
+        Assert.Equal(["A061", "A062"], await RoundAssetsAsync(db, await WoAsync(db, tenantId, "W0222")));
         Assert.Equal(["A001"], await RoundAssetsAsync(db, await WoAsync(db, tenantId, "W0223")));
         Assert.Equal(new LegacyCount(0, 1, 3), Count(report, "Step result"));
-        Assert.Equal(2, Count(report, "Round asset").Removed);
+        Assert.Equal(1, Count(report, "Round asset").Removed); // W0223's A002 (A001 keeps its place, so nothing is re-ordered or added)
+        Assert.Equal(new LegacyCount(0, 0), Count(report, "Round work order"));
+    }
+
+    /// <summary>
+    /// R14: a closed round work order keeps the assets it covered when its schedule's list changes. W0223 is closed in 4CSQL, and the round's
+    /// list loses A002 and gains A003: W0223 still covers A001 and A002, and nothing of it is added or removed.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_closed_round_keeps_its_assets()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+
+        var (report, tenantId) = await SyncAfterAsync(options,
+            "UPDATE workorders SET WorkStatus = 4 WHERE WorkorderNo = N'W0223';" +
+            "DELETE FROM PMScheduleAssets WHERE PMNo = N'PM10' AND AssetNo = N'A002'; INSERT INTO PMScheduleAssets VALUES (N'PM10', 5, N'A003');");
+
+        Assert.Empty(report.Held);
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        var w223 = await db.WorkOrders.IgnoreQueryFilters().SingleAsync(w => w.TenantId == tenantId && w.Number == "W0223");
+        Assert.Equal(WorkOrderStatus.Closed, w223.Status);
+        Assert.Equal(["A001", "A002"], await RoundAssetsAsync(db, w223.Id));
+        Assert.Equal(0, Count(report, "Round asset").Removed);
+        Assert.Equal(new LegacyCount(0, 0), Count(report, "Round work order"));
+    }
+
+    /// <summary>
+    /// R15: a kind the guard holds gets neither its additions nor its removals. Every 4CSQL direct cost now has another price, so every
+    /// imported cost mismatches: removing them all is too many, and CMX's costs stay exactly as they were, with no doubled rows.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_held_kind_adds_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        List<(Guid, Guid, decimal, decimal)> before = [];
+
+        var (report, tenantId) = await SyncAfterAsync(options, "UPDATE direct SET Price = 41;", async (db, tid) =>
+            before = (await db.WorkOrderCosts.IgnoreQueryFilters().Where(c => c.TenantId == tid).OrderBy(c => c.Id).ToListAsync())
+                .Select(c => (c.Id, c.WorkOrderId, c.Quantity, c.UnitCost)).ToList());
+
+        Assert.Contains(new LegacyHeld("Direct cost", 100, "tooMany"), report.Held);
+        Assert.Equal(new LegacyCount(0, 0, 0), Count(report, "Direct cost"));
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        var after = (await db.WorkOrderCosts.IgnoreQueryFilters().Where(c => c.TenantId == tenantId).OrderBy(c => c.Id).ToListAsync())
+            .Select(c => (c.Id, c.WorkOrderId, c.Quantity, c.UnitCost)).ToList();
+        Assert.Equal(100, before.Count);
+        Assert.Equal(before, after);
+    }
+
+    /// <summary>
+    /// A quantity with more decimals than CMX keeps (decimal(18,3)) is compared as CMX stored it: after the sync that brings it, the next sync
+    /// neither adds nor removes the cost.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_quantity_with_four_decimals_settles()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var tenantId = await LegacyKit.TenantAsync(options);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        LegacyReport first, second;
+        try
+        {
+            await LegacyKit.ImportAsync(source, options, tenantId);
+            await LegacyKit.ExecAsync(source, "UPDATE direct SET Qty = 1.2345 WHERE DirectID = 4;");
+            first = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
+            second = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+
+        Assert.Equal(new LegacyCount(1, 0, 1), Count(first, "Direct cost"));
+        Assert.Empty(second.Held);
+        Assert.Equal(new LegacyCount(0, 0, 0), Count(second, "Direct cost"));
     }
 
     /// <summary>
