@@ -24,10 +24,13 @@ public sealed record LegacyImportFacts(bool CheckPassed, bool IsActive, Subscrip
 /// <param name="LargeMb">A check measuring more than this makes the import large.</param>
 public sealed record ImportWindow(TimeOnly Start, TimeOnly End, string TimeZone, long LargeMb)
 {
-    /// <summary><c>Import:NightStart</c>, <c>Import:NightEnd</c> (HH:mm), <c>Import:NightTimeZone</c> and <c>Import:LargeImportMb</c>: 22:00 to 06:00 Cairo time, 200 MB by default.</summary>
+    /// <summary>The window when the settings don't say: 22:00 to 06:00 Cairo time, 200 MB.</summary>
+    public static ImportWindow Default { get; } = new(new TimeOnly(22, 0), new TimeOnly(6, 0), "Africa/Cairo", 200);
+
+    /// <summary><c>Import:NightStart</c>, <c>Import:NightEnd</c> (HH:mm), <c>Import:NightTimeZone</c> and <c>Import:LargeImportMb</c>, else <see cref="Default"/>.</summary>
     public static ImportWindow From(IConfiguration config) => new(
-        Time(config["Import:NightStart"], new TimeOnly(22, 0)), Time(config["Import:NightEnd"], new TimeOnly(6, 0)),
-        config["Import:NightTimeZone"] is { Length: > 0 } zone ? zone : "Africa/Cairo", config.GetValue("Import:LargeImportMb", 200L));
+        Time(config["Import:NightStart"], Default.Start), Time(config["Import:NightEnd"], Default.End),
+        config["Import:NightTimeZone"] is { Length: > 0 } zone ? zone : Default.TimeZone, config.GetValue("Import:LargeImportMb", Default.LargeMb));
 
     private static TimeOnly Time(string? text, TimeOnly fallback) =>
         TimeOnly.TryParseExact(text, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : fallback;
@@ -97,6 +100,19 @@ public static class LegacyImportRules
         // Outside: the window opens later today, or (a window within one day, already closed today) tomorrow.
         var day = DateOnly.FromDateTime(local.DateTime);
         if (time >= w.Start) day = day.AddDays(1);
+        return At(day, w.Start, zone);
+    }
+
+    /// <summary>
+    /// When the night window that is open at <paramref name="now"/> opened: today at its start once the start has passed, else yesterday's (a window
+    /// across midnight opened the evening before). Meaningful only while <see cref="InWindow"/> holds.
+    /// </summary>
+    public static DateTimeOffset WindowOpenedAt(DateTimeOffset now, ImportWindow w)
+    {
+        var zone = Sla.Zone(w.TimeZone);
+        var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var day = DateOnly.FromDateTime(local);
+        if (TimeOnly.FromDateTime(local) < w.Start) day = day.AddDays(-1);
         return At(day, w.Start, zone);
     }
 
