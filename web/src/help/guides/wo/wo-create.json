@@ -10,7 +10,7 @@
   "permissions": ["workorders.create"],
   "title": { "en": "Create a work order", "ar": "أنشئ أمر عمل" },
   "summary": {
-    "en": "Make a work order yourself when no request covers the job. Name the work, pick the asset and set the priority.",
+    "en": "Make a work order yourself when no request covers the job. Name the work, select the asset and set the priority.",
     "ar": "أنشئ أمر عمل بنفسك عندما لا يوجد طلب يغطي العمل. اكتب المطلوب، واختر الأصل، واضبط الأولوية."
   },
   "keywords": {
@@ -22,13 +22,13 @@
       "text": { "en": "On **[[wo.title]]**, press **[[wo.new]]**.",
                 "ar": "في **[[wo.title]]**، اضغط **[[wo.new]]**." } },
     { "shot": "form", "anchor": "wo.form.template", "note": "tip",
-      "text": { "en": "If your organization has templates, pick a **[[pm12.fromTemplate]]** to copy its title, tasks, trade and hours.",
+      "text": { "en": "If your organization has templates, select a **[[pm12.fromTemplate]]** to copy its title, tasks, trade and hours.",
                 "ar": "إن كانت لدى مؤسستك قوالب، فاختر **[[pm12.fromTemplate]]** لنسخ عنوانه ومهامه وتخصصه وساعاته." } },
     { "shot": "form", "anchor": "wo.form.title",
       "text": { "en": "Fill in **[[wr.whatsWrong]]** with a short title for the job.",
                 "ar": "املأ **[[wr.whatsWrong]]** بعنوان قصير للعمل." } },
     { "shot": "filled", "anchor": "wo.form.asset",
-      "text": { "en": "In **[[wo.asset]]**, type the asset number, then pick the asset from the list.",
+      "text": { "en": "In **[[wo.asset]]**, type the asset number, then select the asset from the list.",
                 "ar": "في **[[wo.asset]]**، اكتب رقم الأصل، ثم اختره من القائمة." } },
     { "shot": "filled", "anchor": "wo.form.type",
       "text": { "en": "Check the **[[workType.label]]**, then set the **[[priority.label]]**.",

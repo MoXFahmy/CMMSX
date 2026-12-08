@@ -37,7 +37,7 @@
   "related": ["wo-overview", "wo-assign", "home-overview"],
   "capture": {
     "user": "engineer",
-    "fixtures": { "wo": "wo-find-wo" },
+    "fixtures": { "wo": "wo-find-wo", "view": "wo-find-view" },
     "start": "/work-orders",
     "shots": [
       { "id": "filters", "do": [["wait", "wo.list.search"]] },

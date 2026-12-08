@@ -25,7 +25,7 @@
       "text": { "en": "Under **[[wo.completionNotes]]**, write what was done.",
                 "ar": "في **[[wo.completionNotes]]**، اكتب ما تم تنفيذه." } },
     { "shot": "sheet", "anchor": "wo.complete.cause",
-      "text": { "en": "Fill in **[[wo.causeNotes]]**, then pick the **[[codes.symptom]]**, **[[codes.cause]]** and **[[codes.remedy]]** if your organization uses codes.",
+      "text": { "en": "Fill in **[[wo.causeNotes]]**, then select the **[[codes.symptom]]**, **[[codes.cause]]** and **[[codes.remedy]]** if your organization uses codes.",
                 "ar": "املأ **[[wo.causeNotes]]**، ثم اختر **[[codes.symptom]]** و**[[codes.cause]]** و**[[codes.remedy]]** إن كانت مؤسستك تستخدم الرموز." } },
     { "shot": "sheet-end", "anchor": "wo.complete.down",
       "text": { "en": "If the asset was stopped, turn on **[[wo.assetWasDown]]** and type the **[[wo.downtimeHours]]**.",

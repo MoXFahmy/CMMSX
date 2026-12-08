@@ -25,7 +25,7 @@
       "text": { "en": "Press **[[wo.logLabor]]**.",
                 "ar": "اضغط **[[wo.logLabor]]**." } },
     { "shot": "filled", "anchor": "wo.labor.who",
-      "text": { "en": "In **[[wo.who]]**, pick the person who did the work. The **[[wo.date]]** is today unless you change it.",
+      "text": { "en": "In **[[wo.who]]**, select the person who did the work. The **[[wo.date]]** is today unless you change it.",
                 "ar": "في **[[wo.who]]**، اختر الشخص الذي نفّذ العمل. ويكون **[[wo.date]]** هو اليوم ما لم تغيّره." } },
     { "shot": "filled", "anchor": "wo.labor.hours",
       "text": { "en": "Type the **[[wo.hours]]** worked in normal time.",

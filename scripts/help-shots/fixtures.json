@@ -1396,6 +1396,13 @@
     },
     "field": "id"
   },
+  "wo-find-view": {
+    "//": "The engineer's own saved view (ViewEndpoints.cs), so the Views menu in the guide's picture lists one. Not the default, so the list opens unfiltered; the guide never saves a view (E7).",
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Urgent and high-priority jobs", "ar": "الأعمال العاجلة وعالية الأولوية" }, "query": "priority=Urgent,High", "hiddenColumns": [], "isDefault": false },
+    "field": "id"
+  },
   "wo-tasks-wo": {
     "//": "The guide's own open job (WorkOrderEndpoints.cs) with three open check tasks and no asset, so All OK shows; the guide's picture adds a fourth.",
     "create": "/api/work-orders",
@@ -1407,7 +1414,7 @@
       "siteId": "{site-alx}",
       "dueDate": "2026-05-12",
       "tasks": [
-        { "en": "Isolate the fan at the panel", "ar": "افصل المروحة من اللوحة" },
+        { "en": "Check the motor for vibration", "ar": "افحص اهتزاز المحرك" },
         { "en": "Clean the blades and the guard", "ar": "نظّف الريش والواقي" },
         { "en": "Check the belt tension", "ar": "افحص شد السير" }
       ]
@@ -1457,10 +1464,10 @@
     "field": "id"
   },
   "wo-labor-person": {
-    "//": "Omar Khaled T003 (SampleOperations.cs), a Mechanical technician in Alexandria, picked in the Who list by name.",
+    "//": "Rania Fawzy T007 (SampleOperations.cs: sites in code order ALX, CAI, DXB, one each in turn, so T007 is in Alexandria), a Mechanical technician the Who list of an Alexandria job offers, picked by name. No other guide uses her.",
     "lookup": "/api/employees/lookup",
     "as": "admin",
-    "where": { "code": "T003" },
+    "where": { "code": "T007" },
     "pick": "first",
     "field": "fullName"
   },
