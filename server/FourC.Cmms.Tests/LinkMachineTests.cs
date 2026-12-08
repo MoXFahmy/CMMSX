@@ -280,6 +280,40 @@ public class LinkMachineTests(ImportMachineFixture fx) : IClassFixture<ImportMac
         finally { await Synthetic4Csql.DropAsync(source); }
     }
 
+    /// <summary>
+    /// A table the link can't read, on a connection that stays open, is skipped, and the report says which in fixed words (D12, R27): never SQL
+    /// Server's own, which can name the login. Here 4CSQL's <c>employees</c> is a view into a database the reader login can't enter, so its read
+    /// fails with error 916 ("The server principal "&lt;login&gt;" is not able to access the database ...").
+    /// </summary>
+    [SkippableFact]
+    public async Task A_skipped_table_says_nothing_of_the_login()
+    {
+        Skip.IfNot(fx.Enabled, NeedsSql);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        var walled = new SqlConnectionStringBuilder(source) { InitialCatalog = $"Synthetic4Csql_{Guid.NewGuid():N}" }.ConnectionString;
+        var walledName = new SqlConnectionStringBuilder(walled).InitialCatalog;
+        try
+        {
+            await ImportMachineFixture.ExecAsync($"CREATE DATABASE [{walledName}]");
+            await LegacyKit.ExecAsync(source, $"SELECT * INTO [{walledName}].dbo.employees FROM employees; DROP TABLE employees;");
+            await LegacyKit.ExecAsync(source, $"CREATE VIEW employees AS SELECT * FROM [{walledName}].dbo.employees;");
+            var reader = DetailsOf(await LegacyKit.ReaderAsync(source));
+            var client = await BareClientAsync();
+            var link = await LinkAsync(await OwnerAsync(), client, reader);
+
+            var check = await JobAsync(client, link, LegacyJobKind.Check);
+            await RunAsync(check);
+            var job = await DoneAsync(RowAsync(check));
+            Assert.DoesNotContain(reader.Login, job.ReportJson!, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Legacy query of employees skipped, treated as empty (SQL error 916)", ReportOf(job).Warnings);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+            await Synthetic4Csql.DropAsync(walled);
+        }
+    }
+
     [SkippableFact]
     public async Task Check_then_import_from_the_link()
     {
@@ -469,7 +503,7 @@ public class LinkMachineTests(ImportMachineFixture fx) : IClassFixture<ImportMac
             // A SqlException reached the machine (Legacy.Try rethrew it: the connection was no longer open), not the closed-connection check.
             var log = string.Join('\n', fx.Logs.Text.Split('\n').Skip(logged));
             Assert.Matches(new Regex(@"link failed: LinkUnreachable \(SQL error -?\d+\)"), log);
-            Assert.DoesNotContain("Legacy query skipped", log);
+            Assert.False(log.Contains(reader.Login, StringComparison.OrdinalIgnoreCase) || log.Contains(reader.Server, StringComparison.Ordinal), "the log names the link's login or server");
             Assert.False(await AssetRemovedAsync(client, "asset:A118"));
             Assert.False(await WorkOrderRemovedAsync(client, "wo:W0118"));
             Assert.Equal(120, await AssetsAsync(client));

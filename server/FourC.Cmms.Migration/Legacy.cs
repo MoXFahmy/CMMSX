@@ -357,9 +357,15 @@ public static class Legacy
 
     /// <summary>
     /// An optional read. When its query fails on a connection that is still open, the table (<paramref name="table"/>, the 4CSQL name in
-    /// lower case) goes into <paramref name="skippedTables"/>, the message goes to <paramref name="skipped"/> and the result is empty. When
-    /// the connection is no longer open the link was lost: the error is rethrown, so the run fails and nothing is mirrored from a partial read.
+    /// lower case) goes into <paramref name="skippedTables"/>, a fixed line naming the table and SQL Server's error number goes to
+    /// <paramref name="skipped"/> and the result is empty. SQL Server's own words never go there (0.45.0, D12): they can name the login or the
+    /// database (error 916 names the login), and the report is shown to every operator. When the connection is no longer open the link was lost:
+    /// the error is rethrown, so the run fails and nothing is mirrored from a partial read.
     /// </summary>
+    /// <summary>The report's line for a skipped read: the table and SQL Server's error number (208: no such table, 207: no such column, -2: timeout).</summary>
+    public static string SkippedText(string table, int sqlError) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Legacy query of {table} skipped, treated as empty (SQL error {sqlError})");
+
     private static async Task<T?> Try<T>(SqlConnection c, string table, Func<Task<T>> f, ISet<string> skippedTables, Action<string>? skipped, CancellationToken ct)
     {
         // Dapper would quietly reopen a closed connection; a closed one here means the link was lost.
@@ -370,7 +376,7 @@ public static class Legacy
         {
             // Optional tables and columns differ between 4CSQL versions, but a timeout or other failure must not pass silently.
             skippedTables.Add(table);
-            skipped?.Invoke($"Legacy query skipped, treated as empty: {ex.Message.Split('\n')[0].Trim()}");
+            skipped?.Invoke(SkippedText(table, ex.Number));
             return default;
         }
     }

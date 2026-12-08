@@ -141,7 +141,7 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
                 var report = await LegacyKit.ImportAsync(source, options, tenantId, o);
                 Assert.Contains(new LegacyHeld("Work request", 150, "skipped"), report.Held);
                 Assert.Equal(0, Removed(report, "Work request"));
-                Assert.Contains(report.Warnings, w => w.StartsWith("Legacy query skipped", StringComparison.Ordinal));
+                Assert.Contains(Legacy.SkippedText("worequest", 208), report.Warnings); // no such table
                 Assert.Equal(150, Count(await RefsAsync(options, tenantId), "wr:"));
             }
         }

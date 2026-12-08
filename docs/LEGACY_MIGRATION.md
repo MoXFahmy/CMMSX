@@ -302,8 +302,9 @@ MEG's 46 warnings were: 20 × "Part N: 4CSQL balance … but its transactions ad
 - *This backup file holds N backups; the newest full backup (taken …) was used. Differential or log backups after it in the file
   were not applied (M): send a full backup taken after the last change.* — only full backups are restored, so the changes in the
   later backups are missing. Ask the client for a fresh full backup and check it again.
-- *Legacy query skipped, treated as empty: …* — an optional table or column is missing in this 4CSQL version, or a
-  query failed (a timeout would show here too). Check it is expected.
+- *Legacy query of {table} skipped, treated as empty (SQL error N)* — an optional table or column is missing in this 4CSQL version
+  (208: no such table, 207: no such column), or a query failed (-2: a timeout; 916, 229, 230: the login may not read it). Check it is
+  expected. Since 0.45.0 the line gives SQL Server's error number, never its words (they can name the login or the database).
 
 ## Not yet imported
 

@@ -152,7 +152,7 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(150, report.Counts["Work request"].Created);
         Assert.Equal("6.108.1.1", report.LegacyVersion);
         // Every table and column the importer reads is there, so no query was skipped.
-        Assert.DoesNotContain(report.Warnings, w => w.Contains("Legacy query skipped"));
+        Assert.DoesNotContain(report.Warnings, w => w.StartsWith("Legacy query of ", StringComparison.Ordinal));
         // The round across both sites became one schedule per site.
         Assert.Contains(report.Warnings, w => w.Contains("its assets are in 2 sites"));
 
