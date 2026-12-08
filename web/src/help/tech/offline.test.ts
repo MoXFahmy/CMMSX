@@ -22,7 +22,14 @@ class FakeCache {
 const fakeCaches = () => {
   const stores = new Map<string, FakeCache>();
   const store = (name: string) => { if (!stores.has(name)) stores.set(name, new FakeCache()); return stores.get(name)!; };
-  return { stores, store, caches: { open: async (name: string) => store(name) as unknown as Cache } };
+  return {
+    stores, store,
+    caches: {
+      open: async (name: string) => store(name) as unknown as Cache,
+      keys: async () => [...stores.keys()],
+      delete: async (name: string) => stores.delete(name),
+    },
+  };
 };
 /** A Map-backed fake of localStorage's two calls. */
 const storage = () => {
@@ -108,6 +115,15 @@ describe('the help pictures kept on the phone (test 21)', () => {
     expect(d.c.store(HELP_CACHE('en')).paths()).toEqual(['/assets/help/p0-x1.webp']);
   });
 
+  it('deletes the other language\'s help pictures, and no cache that is not a help cache', async () => {
+    const d = deps({ content: pictures(1) });
+    await d.c.store(HELP_CACHE('ar')).put('/assets/help/ar-x1.webp', new Response('ar'));
+    await d.c.store('cmms-tech-v7').put('/tech/app.js', new Response('shell'));
+    await d.c.store('cmms-help-v1-extra').put('/assets/help/other.webp', new Response('x'));
+    await syncHelpPictures(d);
+    expect([...d.c.stores.keys()].sort()).toEqual([HELP_CACHE('en'), 'cmms-tech-v7']);
+  });
+
   it('leaves out a picture whose fetch fails, without throwing', async () => {
     const d = deps({ content: pictures(3) }, undefined, undefined, fakeFetch(1000, ['/assets/help/p1-x1.webp']));
     expect(await syncHelpPictures(d)).toEqual({ have: 2, total: 3, bytes: 2000 });
@@ -115,7 +131,7 @@ describe('the help pictures kept on the phone (test 21)', () => {
 
   it('never throws without Cache Storage, and still writes the count', async () => {
     const s = storage();
-    const d = deps({ content: pictures(2), caches: { open: () => Promise.reject(new TypeError('no caches')) } }, undefined, s);
+    const d = deps({ content: pictures(2), caches: { open: () => Promise.reject(new TypeError('no caches')), keys: () => Promise.resolve([]), delete: () => Promise.resolve(false) } }, undefined, s);
     expect(await syncHelpPictures(d)).toEqual({ have: 0, total: 2, bytes: 0 });
     expect(offlineState('en', s)).toEqual({ have: 0, total: 2, bytes: 0 });
   });
@@ -185,7 +201,8 @@ describe('one run of the phone\'s pictures at a time (Task 5 fix round 1, M2)', 
     await Promise.all([en, ar]);
     expect(b.f.calls).toHaveLength(10);
     expect(b.f.most()).toBe(3);
-    expect(b.c.store(HELP_CACHE('en')).paths()).toHaveLength(5);
+    // The second run keeps its own language only: the first language's pictures are gone from Cache Storage.
+    expect([...b.c.stores.keys()]).toEqual([HELP_CACHE('ar')]);
     expect(b.c.store(HELP_CACHE('ar')).paths()).toHaveLength(5);
   });
 

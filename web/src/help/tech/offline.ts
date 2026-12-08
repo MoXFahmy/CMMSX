@@ -3,7 +3,8 @@ import { OFFLINE_EVENT, offlineKey, saveDataOn, type OfflineState } from '../she
 import type { HelpContent, Lang } from '../types';
 
 /** The Cache Storage of one language's help pictures, apart from `cmms-tech-*`, so the service worker's activate never deletes it. */
-export const HELP_CACHE = (lang: Lang) => `cmms-help-v1-${lang}`;
+const HELP_CACHE_PREFIX = 'cmms-help-v1-';
+export const HELP_CACHE = (lang: Lang) => `${HELP_CACHE_PREFIX}${lang}`;
 /** The most one language's pictures may take on the phone (Exact values: ≤ 8 MB per language). */
 export const HELP_BUDGET = 8 * 1024 * 1024;
 /** Pictures fetched at a time. */
@@ -22,7 +23,7 @@ export function offlineList(content: HelpContent): { url: string; bytes?: number
 export type SyncDeps = {
   lang: Lang;
   content: HelpContent;
-  caches: Pick<CacheStorage, 'open'>;
+  caches: Pick<CacheStorage, 'open' | 'keys' | 'delete'>;
   fetch: typeof fetch;
   saveData: boolean;
   storage: Pick<Storage, 'getItem' | 'setItem'>;
@@ -43,6 +44,11 @@ export async function syncHelpPictures(deps: SyncDeps): Promise<SyncResult> {
   let have = 0;
   let bytes = 0;
   let skipped: SyncResult['skipped'];
+  try {
+    // The other language's pictures stay on the phone after a language switch: drop every help cache but this language's (never cmms-tech-*).
+    const mine = HELP_CACHE(deps.lang);
+    for (const name of await deps.caches.keys()) if (name.startsWith(HELP_CACHE_PREFIX) && name !== mine) await deps.caches.delete(name);
+  } catch { /* the other language's pictures stay; the next sync tries again */ }
   try {
     const cache = await deps.caches.open(HELP_CACHE(deps.lang));
     const wanted = new Set(list.map((p) => pathOf(p.url)));
