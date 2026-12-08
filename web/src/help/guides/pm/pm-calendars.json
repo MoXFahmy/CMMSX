@@ -29,7 +29,7 @@
                 "ar": "اختر خيار **[[pm12.kindInterval]]**، ثم املأ حقول **[[pm.every]]** و**[[pm.unit]]** و**[[pm12.firstDate]]**. وهنا كل 3 أشهر بدءًا من 1 يونيو." } },
     { "shot": "form", "note": "tip",
       "text": { "en": "For dates that don't repeat, select **[[pm12.kindDates]]**, then select each day on the calendar.",
-                "ar": "للتواريخ التي لا تتكرر، اختر خيار **[[pm12.kindDates]]**، ثم حدد كل يوم في التقويم." } },
+                "ar": "للتواريخ التي لا تتكرر، اختر خيار **[[pm12.kindDates]]**، ثم اختر كل يوم في التقويم." } },
     { "shot": "form", "anchor": "pm.calendars.save",
       "text": { "en": "Press **[[common.save]]**.",
                 "ar": "اضغط زر **[[common.save]]**." } },

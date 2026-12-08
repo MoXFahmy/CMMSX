@@ -27,7 +27,6 @@ import { listItems } from '@/components/listLabels';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { formKey } from '@/components/formInit';
 import { ActiveChip } from '@/components/ActiveChip';
-import { helpFirst } from '@/help/shell/anchor';
 
 export type V = {
   code: string; name: string; /** 0.28.0, as stored (blank clears) */ nameAr: string; description: string; siteId: string | null; locationId: string | null; assetId: string | null; tradeId: string | null; teamId: string | null; priority: string;
@@ -225,7 +224,7 @@ export function PmScheduleFormPage() {
               <Title order={5}>{t('pm.type')}</Title>
               <Radio.Group value={v.type} onChange={(x) => form.setValues({ type: x, basis: x === 'DayOfWeekInMonth' || x === 'DateOfMonth' ? 'Scheduled' : v.basis })}>
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                  {PM_TYPES.map((x) => <Radio.Card {...helpFirst(x === 'Meter' ? 0 : 1, 'pm.form.type-meter')} key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
+                  {PM_TYPES.map((x) => <Radio.Card {...(x === 'Meter' ? { 'data-help': 'pm.form.type-meter' } : {})} key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
                     <Group wrap="nowrap" align="flex-start"><Radio.Indicator /><div><Text fw={500} fz="sm">{t(`pm.types.${x}`)}</Text><Text fz="xs" c="dimmed">{t(`pm.typeHints.${x}`)}</Text></div></Group>
                   </Radio.Card>)}
                 </SimpleGrid>

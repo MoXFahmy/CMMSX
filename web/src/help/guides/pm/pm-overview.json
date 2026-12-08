@@ -26,7 +26,7 @@
                 "ar": "يضم كل قالب عمل في تبويب **[[pm.tasks]]** مهمة واحدة: مهامها الفرعية وقطع غيارها وأدواتها وساعاتها." } },
     { "shot": "schedules", "anchor": "pm.schedules.first",
       "text": { "en": "Each schedule on **[[pm.schedules]]** says which assets get a template, and how often: by date or by meter reading.",
-                "ar": "يحدد كل جدول في تبويب **[[pm.schedules]]** الأصول التي يُطبَّق عليها القالب وعدد مرات ذلك: حسب التاريخ أو حسب قراءة العداد." } },
+                "ar": "يحدد كل جدول في تبويب **[[pm.schedules]]** الأصول التي يُطبَّق عليها القالب ومدى تكراره: حسب التاريخ أو حسب قراءة العداد." } },
     { "shot": "generate", "anchor": "pm.generate.list",
       "text": { "en": "**[[pm.generate]]** turns due schedules into work orders ahead of time. Only people allowed to generate PM work see this tab.",
                 "ar": "يحوّل تبويب **[[pm.generate]]** الجداول المستحقة إلى أوامر عمل قبل موعدها. ولا يظهر هذا التبويب إلا لمن يُسمح له بإنشاء أعمال الصيانة الوقائية." } },
