@@ -6,6 +6,7 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +34,7 @@ public static class LegacyImportEndpoints
         var imports = console.MapGroup("/clients/{id:guid}/data-import");
         imports.MapGet("", ViewAsync);
         imports.MapGet("/jobs/{jobId:guid}", JobAsync);
+        imports.MapLegacyLinkEndpoints(); // 0.45.0: the live link (GET, PUT, PUT shared, DELETE under /link)
         imports.MapPost("/check", CheckAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         imports.MapPost("/import", ImportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         imports.MapPost("/jobs/{jobId:guid}/stop", StopAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
@@ -236,7 +238,7 @@ public static class LegacyImportEndpoints
     private sealed record JobView(Guid Id, LegacyJobKind Kind, LegacyJobStatus Status, Guid? BackupId, string StartedBy, DateTimeOffset CreatedAt,
         DateTimeOffset? NotBefore, DateTimeOffset? StartedAt, DateTimeOffset? HeartbeatAt, DateTimeOffset? FinishedAt, string? Stage, int Step, int Steps,
         long Done, long Total, long? MeasuredMb, string? Error, int? Warnings,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegacyReport? Report = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Report = null);
 
     private static readonly JsonSerializerOptions ReportOptions = new(JsonSerializerDefaults.Web); // reads either casing
 
@@ -248,11 +250,18 @@ public static class LegacyImportEndpoints
         catch (JsonException) { return null; }
     }
 
-    private static JobView ViewOf(LegacyImportJob j, bool withReport = false)
+    /// <summary>
+    /// The job as the section lists it. A test of the live link keeps its facts (the server's version, the database's size) as the machine wrote
+    /// them, and only an Owner is shown them; any other job's report is the import's <see cref="LegacyReport"/>.
+    /// </summary>
+    private static JobView ViewOf(LegacyImportJob j, bool withReport = false, bool owner = false)
     {
         var report = ReportOf(j.ReportJson);
+        object? shown = !withReport ? null
+            : j.Kind == LegacyJobKind.TestLink ? (owner ? LegacyLinkEndpoints.FactsOf(j.ReportJson) : null)
+            : report;
         return new JobView(j.Id, j.Kind, j.Status, j.BackupId, j.StartedBy, j.CreatedAt, j.NotBefore, j.StartedAt, j.HeartbeatAt, j.FinishedAt, j.Stage, j.Step,
-            j.Steps, j.Done, j.Total, j.MeasuredMb, j.Error, report?.Warnings.Count, withReport ? report : null);
+            j.Steps, j.Done, j.Total, j.MeasuredMb, j.Error, report?.Warnings.Count, shown);
     }
 
     /// <summary>
@@ -277,6 +286,7 @@ public static class LegacyImportEndpoints
         var blocker = await db.LegacyImportJobs.AnyAsync(j => Open.Contains(j.Status), ct) ? LegacyImportTexts.AlreadyQueued
             : ready is null ? LegacyImportTexts.ChooseBackup
             : LegacyImportRules.CanImport(facts);
+        var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
         return Results.Ok(new
         {
             t.SetupSince, t.WentLiveAt,
@@ -287,6 +297,9 @@ public static class LegacyImportEndpoints
             NightStart = window.Start.ToString("HH:mm", CultureInfo.InvariantCulture), NightEnd = window.End.ToString("HH:mm", CultureInfo.InvariantCulture),
             NightTimeZone = window.TimeZone, LargeMb = window.LargeMb,
             ImportBlocker = blocker,
+            // 0.45.0: the live link (never its details) and whether shadow sync is on, since when and who started it.
+            Link = await LegacyLinkEndpoints.LinkViewAsync(db, link, http.User.HasClaim(OperatorAuth.RoleClaim, nameof(OperatorRole.Owner)), ct),
+            Shadow = t.ShadowSince is { } since ? new { Since = since, StartedBy = link?.ShadowStartedByName } : null,
         });
     }
 
@@ -296,7 +309,7 @@ public static class LegacyImportEndpoints
         await using var db = ClientDb(http.RequestServices, id);
         if (!await ConsoleClientEndpoints.Clients(db).AsNoTracking().AnyAsync(x => x.Id == id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         var job = await db.LegacyImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        return job is null ? OperatorAuth.Problem(LegacyImportTexts.JobNotFound, StatusCodes.Status404NotFound) : Results.Ok(ViewOf(job, withReport: true));
+        return job is null ? OperatorAuth.Problem(LegacyImportTexts.JobNotFound, StatusCodes.Status404NotFound) : Results.Ok(ViewOf(job, withReport: true, owner: http.User.HasClaim(OperatorAuth.RoleClaim, nameof(OperatorRole.Owner))));
     }
 
     /// <summary>

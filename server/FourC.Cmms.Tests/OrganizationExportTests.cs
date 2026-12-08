@@ -629,7 +629,7 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         Assert.Contains("Asset", files);
         Assert.Contains("IdentityUserClaim", files);
         // CWorks' own 4CSQL records (0.29.7): checks the client never sees, operator ids, the machine's task, raw errors, storage keys.
-        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "KnownDevice", "OrganizationExport", "IdentityUserToken", "LegacyImportJob", "LegacyBackup" })
+        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "KnownDevice", "OrganizationExport", "IdentityUserToken", "LegacyImportJob", "LegacyBackup", "LegacyLink" })
             Assert.DoesNotContain(left, files);
         // R12 (0.30.0): sign-in credentials never leave CMX. The passkeys table would otherwise go out with its ids, its owned data (public key,
         // attestation) silently dropped.

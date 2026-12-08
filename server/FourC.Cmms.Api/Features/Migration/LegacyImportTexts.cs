@@ -39,4 +39,25 @@ public static class LegacyImportTexts
     public const string BackupNotFound = "This client has no such backup.";
     public const string JobNotFound = "This client has no such check or import.";
     public const string JobEnded = "This check or import has already ended.";
+
+    // ---- The live link (0.45.0). D12: the machine maps every failure to open or probe the link to one of these, never to the error's own words. ----
+    public const string LinkUnreachable = "The 4CSQL server didn't answer. Check the network path and that SQL Server is running.";
+    /// <summary>SQL error 18456.</summary>
+    public const string LinkLoginFailed = "4CSQL refused the login. Check the login and password saved in the link.";
+    public const string LinkTls = "The 4CSQL server's SQL Server can't make an encrypted connection with TLS 1.2. Update SQL Server on that server first.";
+    public const string LinkCanWrite = "This login can change the 4CSQL database. Use a login that can only read (db_datareader).";
+    public const string LinkGone = "The live link was removed.";
+    // The link's own routes.
+    public const string NeedsPractice = "Only a practice copy can use another client's link.";
+    public const string NoOwnLink = "That client has no live link of its own.";
+    public const string StopShadowFirst = "Stop shadow sync first.";
+    public const string UseSyncNow = "Use Sync now.";
+    public const string NoLink = "This client has no live link.";
+    public const string LinkFromSelf = "Choose another client's link.";
+    public const string LinkChangedMeanwhile = "The link was changed at the same moment. Try again.";
+    public const string EnterServer = "Enter the 4CSQL server's address (up to 253 characters).";
+    public const string EnterPort = "Enter the port, from 1 to 65535 (1433 when it isn't changed).";
+    public const string EnterDatabase = "Enter the database's name (up to 128 characters).";
+    public const string EnterLogin = "Enter the login (up to 128 characters).";
+    public const string EnterPassword = "Enter the password (up to 128 characters).";
 }
