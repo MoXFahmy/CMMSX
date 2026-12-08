@@ -66,4 +66,6 @@ public static class LegacyImportTexts
     public const string EnterDatabase = "Enter the database's name (up to 128 characters).";
     public const string EnterLogin = "Enter the login (up to 128 characters).";
     public const string EnterPassword = "Enter the password (up to 128 characters).";
+    /// <summary>The console's Excel import for a client in shadow sync (0.45.0): its data comes only from 4CSQL.</summary>
+    public const string ShadowNoExcel = "This client is in shadow sync: its data comes only from 4CSQL. Add the missing data in 4CSQL; it arrives with the next sync.";
 }

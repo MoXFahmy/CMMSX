@@ -44,7 +44,7 @@ public class ClientSeesImportsTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await AddAsync(org.Tenant, LegacyJobKind.Import, LegacyJobStatus.Running, "Sam Support", now.AddHours(-1), null);
         await AddAsync(other.Tenant, LegacyJobKind.Import, LegacyJobStatus.Done, "Elsewhere", now, Report(9));
 
-        var list = (await Ok(await org.Admin.GetAsync("/api/import/legacy"))).EnumerateArray().ToList();
+        var list = (await Ok(await org.Admin.GetAsync("/api/import/legacy"))).GetProperty("jobs").EnumerateArray().ToList();
 
         Assert.Equal(["Stopped", "Done", "Failed"], list.Select(j => j.GetProperty("status").GetString()));
         Assert.All(list, j => Assert.NotEqual("Elsewhere", j.GetProperty("startedBy").GetString()));
@@ -66,8 +66,8 @@ public class ClientSeesImportsTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await AddAsync(org.Tenant, LegacyJobKind.Import, LegacyJobStatus.Done, "Sam Support", DateTimeOffset.UtcNow, Report(2, "Asset A-7 at another site"));
         var limited = await UserAsync(fx, org.Admin, "Administrator", [org.Site]);
 
-        Assert.Single((await Ok(await org.Admin.GetAsync("/api/import/legacy"))).EnumerateArray());
-        Assert.Empty((await Ok(await limited.Client.GetAsync("/api/import/legacy"))).EnumerateArray());
+        Assert.Single((await Ok(await org.Admin.GetAsync("/api/import/legacy"))).GetProperty("jobs").EnumerateArray());
+        Assert.Empty((await Ok(await limited.Client.GetAsync("/api/import/legacy"))).GetProperty("jobs").EnumerateArray());
     }
 
     [SkippableFact]

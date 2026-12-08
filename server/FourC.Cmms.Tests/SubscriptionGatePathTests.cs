@@ -33,4 +33,23 @@ public class SubscriptionGatePathTests
     [InlineData("/api/labelsx", false)]
     [InlineData("/api/assets", false)]
     public void Allowed_paths(string path, bool allowed) => Assert.Equal(allowed, SubscriptionGate.Allowed(new PathString(path)));
+
+    [Theory]
+    [InlineData("/api/users", true)]
+    [InlineData("/api/users/1f2e", true)]
+    [InlineData("/api/users/1f2e/invite", true)]
+    [InlineData("/API/Users/1f2e/roles", true)]
+    [InlineData("/api/roles", true)]
+    [InlineData("/api/roles/7/columns/assets", true)]
+    [InlineData("/api/employees/9a/login", true)]
+    [InlineData("/api/employees/9a/login/", false)]
+    [InlineData("/api/employees/9a", false)]
+    [InlineData("/api/employees", false)]
+    [InlineData("/api/employees/9a/login/x", false)]
+    [InlineData("/api/userstuff", false)]
+    [InlineData("/api/rolesx", false)]
+    [InlineData("/api/workorders", false)]
+    [InlineData("/api/tech/actions", false)]
+    [InlineData("/api/settings", false)]
+    public void Shadow_allowed_paths(string path, bool allowed) => Assert.Equal(allowed, SubscriptionGate.ShadowAllowed(new PathString(path)));
 }

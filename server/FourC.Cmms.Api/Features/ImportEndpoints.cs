@@ -46,26 +46,38 @@ public static class ImportEndpoints
             await ImportJobs.ProblemsAsync(await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct), storage, json.Value.SerializerOptions, Xlsx, ct))
             .RequirePermission(Permissions.SettingsManage);
 
-        // The 4CSQL imports CWorks ran into this organization (0.29.7, spec 6.11): the ones that ended, newest first, with their report. Checks
-        // are CWorks' own business and are never listed. The tenant filter keeps it to this organization.
+        // The 4CSQL imports CWorks ran into this organization (0.29.7, spec 6.11), and (0.45.0) its nightly syncs: the ones that ended, newest first, with their report.
+        // Checks are CWorks' own business and are never listed. The answer is { shadow, jobs }: shadow is null unless the organization is in shadow sync, and then
+        // holds when it started and when the last copy ended. A sync carries what its report compared (CMX's counts next to 4CSQL's, the stock difference, what it
+        // removed and what it held back), never anything about the link: no server, login, password or secret (the link is not read at all here).
         g.MapGet("/legacy", async (CmmsDbContext db, CancellationToken ct) =>
         {
+            var since = await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.ShadowSince).FirstOrDefaultAsync(ct);
+            object? shadow = since is { } started ? new { Since = started, LastCopyAt = await SubscriptionGate.LastCopyAtAsync(db, ct) } : null;
             // 4CSQL imports are CWorks' and cover every site (their report names records from all of them): a person limited to some sites
             // has none of their own, like ImportJobs.Visible's rule, so sees none.
-            if (db.CurrentSiteIds is not null) return [];
+            if (db.CurrentSiteIds is not null) return new { shadow, jobs = new List<object>() };
             var ended = new[] { LegacyJobStatus.Done, LegacyJobStatus.Failed, LegacyJobStatus.Stopped };
-            var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Import && ended.Contains(j.Status))
+            // Imports and syncs are kept apart so that a month of nightly syncs never pushes an import out of the list.
+            var imports = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Import && ended.Contains(j.Status))
                 .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(LegacyShown).ToListAsync(ct);
-            return jobs.Select(j =>
+            var syncs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Sync && ended.Contains(j.Status))
+                .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(LegacyShown).ToListAsync(ct);
+            var jobs = imports.Concat(syncs).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Select(j =>
             {
                 var report = ReadReport(j.ReportJson);
-                return new
+                return (object)new
                 {
-                    j.Id, Status = j.Status.ToString(), StartedBy = $"CWorks ({j.StartedBy})", StartedAt = j.StartedAt ?? j.CreatedAt, j.FinishedAt,
+                    j.Id, Kind = j.Kind.ToString(), Status = j.Status.ToString(),
+                    StartedBy = j.Kind == LegacyJobKind.Sync && j.OperatorId is null ? j.StartedBy : $"CWorks ({j.StartedBy})", StartedAt = j.StartedAt ?? j.CreatedAt, j.FinishedAt,
                     Counts = report?.Counts ?? new SortedDictionary<string, LegacyCount>(), Warnings = (report?.Warnings ?? []).Take(LegacyWarningsShown).ToList(),
                     WarningCount = report?.Warnings.Count ?? 0,
+                    // Only these fields of a sync's report (0.45.0), one by one rather than the whole report.
+                    Comparison = report?.Comparison ?? [], StockDiffCount = report?.StockDiffCount ?? 0,
+                    Removed = report?.Counts.Values.Sum(c => c.Removed) ?? 0, Held = report?.Held ?? [],
                 };
-            });
+            }).ToList();
+            return new { shadow, jobs };
         }).RequirePermission(Permissions.SettingsManage);
 
         g.MapGet("/template", async (CmmsDbContext db, IOptions<MapOptions> maps, CancellationToken ct) =>
