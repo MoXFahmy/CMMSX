@@ -17,7 +17,7 @@ export function TrustFrame({ children }: { children: React.ReactNode }) {
           <LanguageSwitch saveToAccount={false} />
         </Group>
         {children}
-        <Text c="dimmed" fz="xs" ta="center">{appVersionLabel(t)}</Text>
+        <Text c="dimmed" fz="xs" ta="center" data-help-mask>{appVersionLabel(t)}</Text>
       </Stack>
     </Container>
   );

@@ -236,8 +236,7 @@ scripts/help-shots.sh X.Y.Z --only id1,id2  # only these guides; the other pictu
 named), 2 wrong arguments, 3 too many pictures changed.
 
 **What it starts.** A separate copy of CMX in Docker, compose project `cmx-help`:
-- the app image built from the working tree, with `VERSION` set to the X.Y.Z being captured (the Dockerfile's `RELEASE` build argument,
-  so the sign-in page shows the coming version), plus a thin `datefudge` layer (`scripts/help-shots/app.Dockerfile`);
+- the app image built from the working tree, plus a thin `datefudge` layer (`scripts/help-shots/app.Dockerfile`);
 - SQL Server with a fresh volume, and Mailpit for the sign-up e-mails;
 - the `capture` service (`scripts/help-shots/Dockerfile`: the Playwright image pinned by digest, plus WebP tools; `npm ci` runs inside it,
   never on the Mac), sharing the app's network and opening `http://localhost:8080`.
@@ -256,6 +255,12 @@ language's two organizations by a stable hash of its id and is captured in id or
 it runs the actions, waits for fonts, the network and the anchor, and for the page to stand still, measures the box of each anchor a step names,
 and takes the crop. When the page scrolled or changed height while it was measured and taken, it takes the shot again; three times in a row
 fails ("… the page kept moving while the picture was taken").
+
+**The version line is hidden.** The sign-in pages and the account menu print the build's release number ("Version 0.43.0"). The runner's
+capture CSS hides every element marked `data-help-mask`, and both places carry it (`AuthFrame` in `AuthPages.tsx`, `TrustFrame`, and
+`AccountMenu.tsx`; each has a test). Without it a release would change those pictures by a few pixels: too few to pass the rewrite
+threshold below, so the old number would stay in the picture until something else changed it. Put `data-help-mask` on any new element that
+prints the version, a build time or anything else that changes with every release.
 
 **The summary** it prints at the end has this shape:
 

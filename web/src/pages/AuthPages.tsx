@@ -30,7 +30,8 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         </Paper>
         <Group justify="center"><LanguageSwitch saveToAccount={false} /></Group>
         {showTrustLink(trust) && <Text ta="center" fz="xs"><Anchor component={Link} to="/trust">{t('trust.link')}</Anchor></Text>}
-        <Text c="dimmed" fz="xs" ta="center">{appVersionLabel(t)}</Text>
+        {/* The help pictures hide the version (data-help-mask, CAPTURE_CSS), so a release doesn't change the sign-in picture. */}
+        <Text c="dimmed" fz="xs" ta="center" data-help-mask>{appVersionLabel(t)}</Text>
       </Stack>
     </Center>
   );

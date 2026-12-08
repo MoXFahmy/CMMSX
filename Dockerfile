@@ -7,9 +7,6 @@ COPY VERSION /VERSION
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-# The help capture (scripts/help-shots.sh) builds for the release it captures, which VERSION does not name until release.sh bumps it.
-ARG RELEASE=
-RUN if [ -n "$RELEASE" ]; then printf '%s\n' "$RELEASE" > /VERSION; fi
 RUN npm run build
 
 # ---- API (.NET) ----
@@ -18,8 +15,6 @@ WORKDIR /src
 # server/Directory.Build.props stamps the release number from ../VERSION.
 COPY VERSION /VERSION
 COPY server/ ./
-ARG RELEASE=
-RUN if [ -n "$RELEASE" ]; then printf '%s\n' "$RELEASE" > /VERSION; fi
 RUN dotnet publish FourC.Cmms.Api/FourC.Cmms.Api.csproj -c Release -o /app --no-self-contained
 
 # ---- Runtime ----

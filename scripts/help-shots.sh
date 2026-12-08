@@ -64,8 +64,7 @@ cleanup
 trap cleanup EXIT
 
 echo "Building CMX for the capture…"
-# The pictures show the release they are for (S12): the sign-in page and the account menu print the build's release number.
-docker build --build-arg RELEASE="$VERSION" -t cmx-help-app:base .
+docker build -t cmx-help-app:base .
 "${COMPOSE[@]}" up -d --build sql mailpit app
 
 echo "Capturing the help pictures…"
