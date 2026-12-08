@@ -29,8 +29,8 @@
       "text": { "en": "Stop if you cannot do a step as written. Never tap **[[checklist.ok]]** on a step you have not done.",
                 "ar": "توقّف إن تعذّر عليك تنفيذ خطوة كما هي مكتوبة. لا تضغط **[[checklist.ok]]** أبدًا على خطوة لم تنفّذها." } },
     { "shot": "done", "anchor": "tech.job.start", "note": "warning",
-      "text": { "en": "Tap **[[tech.startWork]]** once every safety step is answered. Tapped before that, it says the safety steps come first, and the job does not start.",
-                "ar": "اضغط **[[tech.startWork]]** بعد الإجابة عن كل خطوات السلامة. وإن ضغطته قبل ذلك يذكّرك بأن خطوات السلامة أولًا، ولا يبدأ العمل." } }
+      "text": { "en": "Tap **[[tech.startWork]]** once every safety step is answered. If you tap it before that, it reminds you to answer the safety steps first, and the job does not start.",
+                "ar": "اضغط **[[tech.startWork]]** بعد الإجابة عن كل خطوات السلامة. وإن ضغطته قبل ذلك فسيذكّرك بأن عليك الإجابة عن خطوات السلامة أولًا، ولن يبدأ العمل." } }
   ],
   "related": ["tech-permit", "tech-start-job", "tech-checklist", "tech-lock-apply", "tech-offline"],
   "capture": {

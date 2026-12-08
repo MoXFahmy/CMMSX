@@ -32,8 +32,8 @@
       "text": { "en": "Answer the **[[tech.checklist]]** when the job has one. Each step waits for your answer.",
                 "ar": "أجب عن **[[tech.checklist]]** إن كانت للعمل قائمة فحص؛ فكل خطوة فيها تنتظر إجابتك." } },
     { "shot": "parts", "anchor": "tech.job.parts",
-      "text": { "en": "Scroll to **[[techStock.parts]]** to see the parts planned for the job.",
-                "ar": "مرّر إلى **[[techStock.parts]]** لترى القطع المخطّطة لهذا العمل." } },
+      "text": { "en": "Scroll to **[[techStock.parts]]**. When the job has planned parts, they are listed there.",
+                "ar": "مرّر إلى **[[techStock.parts]]**. وإن كانت للعمل قطع مخطّطة فستجدها مدرجة هناك." } },
     { "shot": "top", "anchor": "tech.job.start",
       "text": { "en": "Tap **[[tech.startWork]]** at the bottom when you begin. The buttons there change as the work moves on.",
                 "ar": "اضغط **[[tech.startWork]]** أسفل الشاشة عندما تبدأ، وتتغيّر الأزرار هناك مع تقدّم العمل." } }

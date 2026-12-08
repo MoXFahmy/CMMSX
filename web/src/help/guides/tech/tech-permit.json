@@ -32,8 +32,8 @@
       "text": { "en": "Stop work at once if it shows **[[permitStatus.Suspended]]** or **[[tech.safety.expired]]**. Restart only when it shows **[[permitStatus.Issued]]** again.",
                 "ar": "أوقف العمل فورًا إذا ظهرت حالة **[[permitStatus.Suspended]]** أو **[[tech.safety.expired]]**، ولا تستأنفه إلا بعد عودة الحالة **[[permitStatus.Issued]]**." } },
     { "shot": "permit", "anchor": "tech.job.start", "note": "warning",
-      "text": { "en": "Tap **[[tech.startWork]]** only while the permit is issued and valid. Tapped before that, it shows why, and the job does not start.",
-                "ar": "اضغط **[[tech.startWork]]** فقط ما دام التصريح صادرًا وساريًا. وإن ضغطته قبل ذلك يُظهر السبب، ولا يبدأ العمل." } }
+      "text": { "en": "Tap **[[tech.startWork]]** only while the permit is issued and valid. If you tap it while the permit is not issued or not valid, it shows the reason, and the job does not start.",
+                "ar": "اضغط **[[tech.startWork]]** فقط ما دام التصريح صادرًا وساريًا. وإن ضغطته والتصريح غير صادر أو غير سارٍ، فسيُظهر السبب ولن يبدأ العمل." } }
   ],
   "related": ["tech-lock-apply", "tech-safety-steps", "tech-start-job", "tech-hold-job", "tech-offline"],
   "capture": {
