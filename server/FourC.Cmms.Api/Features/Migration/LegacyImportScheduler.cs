@@ -22,7 +22,11 @@ namespace FourC.Cmms.Api.Features;
 /// <c>Starting</c> (a conditional update under an application lock, so of two app instances only one starts a machine), its machine is started
 /// and its task kept, and the operator log gets <see cref="StartedAction"/>.</item>
 /// <item>each job that has ended (done, failed or stopped) and not been announced gets the operator log line <see cref="EndedAction"/> and an
-/// e-mail to the Owner who started it, once (<c>NotifiedAt</c>).</item>
+/// e-mail to the Owner who started it, once (<c>NotifiedAt</c>). A sync or a test of the link sends no e-mail of its own (D17): the second failed
+/// sync in a row mails the operator who started shadow sync (<see cref="EmailTemplates.ShadowSyncFailing"/>), once for each streak.</item>
+/// <item>(0.45.0) inside the night window, each client in shadow sync (not live, active, with a link) that has had no sync since the window opened
+/// and has no open job gets a nightly sync (D16), queued before the next job is chosen; a busy client is tried again at the next pass of the same
+/// window. After announcing, the ended syncs of a client beyond its newest 30 are deleted (D18).</item>
 /// </list>
 /// It runs every minute and at once when the console queues or stops a job on this server (<see cref="Wake"/>). Off when
 /// <c>Import:SchedulerAutoRun</c> is false (tests run <see cref="RunOnceAsync"/> themselves). Its log lines carry job ids and states only.
@@ -35,6 +39,12 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
     public const string EndedAction = "LegacyJobEnded";
     /// <summary>The e-mail's event (the outbox's column).</summary>
     public const string EmailEventKey = "operator.legacy-job";
+    /// <summary>The shadow sync failure e-mail's event (D17).</summary>
+    public const string ShadowEmailEventKey = "operator.shadow-sync";
+    /// <summary>The name a nightly sync carries as its starter (D3).</summary>
+    public const string NightlyStarter = "Nightly sync";
+    /// <summary>How many ended syncs a client keeps (D18).</summary>
+    public const int SyncsKept = 30;
 
     /// <summary>How long a machine may take to start before its job has failed.</summary>
     public static readonly TimeSpan StartLimit = TimeSpan.FromMinutes(15);
@@ -78,8 +88,10 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
             await WatchAsync(db, now, ct);
             await StopStoppingAsync(db, now, ct);
             await PostponeMissedNightsAsync(db, now, ct);
+            await QueueNightlySyncsAsync(db, now, ct);
             await StartNextAsync(db, now, ct);
             await AnnounceAsync(sp, db, now, ct);
+            await PruneSyncsAsync(db, ct);
         }
         finally { _one.Release(); }
     }
@@ -171,6 +183,38 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
                 log.LogInformation("4CSQL job {JobId} missed the night window; it waits for the next one", id);
     }
 
+    /// <summary>
+    /// Step 3b (0.45.0, D16): inside the night window, a sync for each client in shadow sync that is active, not live and has a link, when no sync of
+    /// it was created since the window opened and none of its jobs is open (the open one is waited for, and the client is looked at again at the next
+    /// pass). A nightly sync starts as nobody (<see cref="NightlyStarter"/>, no operator) and never waits for the night: it is in it already.
+    /// </summary>
+    private async Task QueueNightlySyncsAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var window = ImportWindow.From(config);
+        if (!LegacyImportRules.InWindow(now, window)) return;
+        var clients = await ConsoleClientEndpoints.Clients(db).AsNoTracking().Where(t => t.ShadowSince != null && t.IsActive && t.WentLiveAt == null)
+            .Join(db.LegacyLinks.IgnoreQueryFilters().AsNoTracking(), t => t.Id, l => l.TenantId, (t, l) => new { t.Id, LinkId = l.Id })
+            .OrderBy(c => c.Id).ToListAsync(ct);
+        foreach (var c in clients)
+        {
+            if (await Jobs(db).AnyAsync(j => j.TenantId == c.Id && LegacyImportRules.OpenStatuses.Contains(j.Status), ct)) continue;
+            var last = await Jobs(db).Where(j => j.TenantId == c.Id && j.Kind == LegacyJobKind.Sync).MaxAsync(j => (DateTimeOffset?)j.CreatedAt, ct);
+            if (!ShadowRules.NightlyDue(now, last, window)) continue;
+            db.LegacyImportJobs.Add(new LegacyImportJob
+            {
+                TenantId = c.Id, LinkId = c.LinkId, Kind = LegacyJobKind.Sync, Status = LegacyJobStatus.Queued, StartedBy = NightlyStarter, OperatorId = null, CreatedAt = now,
+            });
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException e) when (Unique.Violated(e))
+            {
+                // A request queued a job for the client at this moment (the one-open-job index): its own turn comes first, ours at the next pass.
+                db.ChangeTracker.Clear();
+                continue;
+            }
+            log.LogInformation("4CSQL shadow client {ClientId}: nightly sync queued", c.Id);
+        }
+    }
+
     /// <summary>Step 4: the next job's turn, when no other is starting, running or stopping.</summary>
     private async Task StartNextAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
@@ -212,9 +256,38 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         log.LogInformation("4CSQL job {JobId} ({Kind}) started", next.Id, next.Kind);
     }
 
+    /// <summary>
+    /// Step 6 (0.45.0, D18): the ended syncs of a client beyond its newest <see cref="SyncsKept"/> are deleted for good, announced ones only. Jobs of
+    /// any other kind are never deleted.
+    /// </summary>
+    private async Task PruneSyncsAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        IQueryable<LegacyImportJob> Ended() => Jobs(db).Where(j => j.Kind == LegacyJobKind.Sync && j.NotifiedAt != null
+            && (j.Status == LegacyJobStatus.Done || j.Status == LegacyJobStatus.Failed || j.Status == LegacyJobStatus.Stopped));
+        var heavy = await Ended().GroupBy(j => j.TenantId).Where(g => g.Count() > SyncsKept).Select(g => g.Key).ToListAsync(ct);
+        foreach (var tenantId in heavy)
+        {
+            var old = await Ended().Where(j => j.TenantId == tenantId).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id)
+                .Skip(SyncsKept).Select(j => j.Id).ToListAsync(ct);
+            var deleted = await Jobs(db).Where(j => old.Contains(j.Id)).ExecuteDeleteAsync(ct);
+            log.LogInformation("4CSQL shadow client {ClientId}: {Count} old syncs deleted", tenantId, deleted);
+        }
+    }
+
     /// <summary>Step 5: the ended jobs nobody has been told about.</summary>
     private Task AnnounceAsync(IServiceProvider sp, CmmsDbContext db, DateTimeOffset now, CancellationToken ct) =>
         AnnounceEndedAsync(sp, db, config, log, now, tenantId: null, clientName: null, ct);
+
+    /// <summary>
+    /// Whether the sync that ended <c>Failed</c> at <paramref name="endedAt"/> makes a failing streak worth an e-mail now (D17,
+    /// <see cref="ShadowRules.ShouldMailFailure"/>): judged by the client's last three ended syncs as of that sync, newest first, so a run that
+    /// announces several at once mails for the one that made the second failure, not for each.
+    /// </summary>
+    private static async Task<bool> FailingStreakAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset endedAt, CancellationToken ct) =>
+        ShadowRules.ShouldMailFailure(await Jobs(db).AsNoTracking()
+            .Where(j => j.TenantId == tenantId && j.Kind == LegacyJobKind.Sync && j.FinishedAt <= endedAt
+                && (j.Status == LegacyJobStatus.Done || j.Status == LegacyJobStatus.Failed || j.Status == LegacyJobStatus.Stopped))
+            .OrderByDescending(j => j.FinishedAt).ThenByDescending(j => j.Id).Select(j => j.Status).Take(3).ToListAsync(ct));
 
     /// <summary>
     /// Announces the checks and imports that have ended (done, failed or stopped) and not been announced: every client's, or only
@@ -231,7 +304,7 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
             .Where(j => (j.Status == LegacyJobStatus.Done || j.Status == LegacyJobStatus.Failed || j.Status == LegacyJobStatus.Stopped) && j.NotifiedAt == null)
             .Where(j => tenantId == null || j.TenantId == tenantId)
             .OrderBy(j => j.FinishedAt).ThenBy(j => j.Id)
-            .Select(j => new { j.Id, j.TenantId, j.Kind, j.Status, j.Error, j.StartedBy, j.OperatorId }).ToListAsync(ct);
+            .Select(j => new { j.Id, j.TenantId, j.Kind, j.Status, j.Error, j.StartedBy, j.OperatorId, j.FinishedAt }).ToListAsync(ct);
         if (ended.Count == 0) return 0;
         var outbox = sp.GetRequiredService<EmailOutbox>();
         var site = settings["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : "";
@@ -242,14 +315,21 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
             var client = await db.Tenants.AsNoTracking().Where(t => t.Id == j.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct)
                 ?? deletion ?? (j.TenantId == tenantId ? clientName : null) ?? "";
             var link = deletion is not null ? $"{site}/operator/deletions" : $"{site}/operator/clients/{j.TenantId}";
-            var to = j.OperatorId is { } operatorId
+            // D17: a sync or a test of the link sends no e-mail of its own. A sync that ends Failed as the second in a row mails the operator who
+            // started shadow sync instead (once for each streak), when the client still has its link and its page.
+            var own = j.Kind is not (LegacyJobKind.Sync or LegacyJobKind.TestLink);
+            var whom = own ? j.OperatorId : j.Kind == LegacyJobKind.Sync && j.Status == LegacyJobStatus.Failed && await FailingStreakAsync(db, j.TenantId, j.FinishedAt ?? now, ct)
+                ? await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking().Where(l => l.TenantId == j.TenantId).Select(l => l.ShadowStartedById).FirstOrDefaultAsync(ct)
+                : null;
+            var to = whom is { } operatorId
                 ? await db.Operators.AsNoTracking().Where(o => o.Id == operatorId && o.IsActive).Select(o => new { o.Email, o.FullName }).FirstOrDefaultAsync(ct)
                 : null;
             EmailContent? mail = null;
             if (to is not null)
             {
                 using (Translator.Use(Languages.English)) // the console is English only
-                    mail = EmailTemplates.LegacyJobEnded(client, j.Kind, j.Status, link, clientDeleted: deletion is not null);
+                    mail = own ? EmailTemplates.LegacyJobEnded(client, j.Kind, j.Status, link, clientDeleted: deletion is not null)
+                        : EmailTemplates.ShadowSyncFailing(client, j.Error, link);
             }
             // The line and the e-mail together, once: a second server (or the deletion worker) announcing the same job adds nothing.
             var announced = await db.InTransactionAsync(async tk =>
@@ -258,7 +338,7 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
                 if (await Jobs(db).Where(x => x.Id == j.Id && x.NotifiedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifiedAt, now), tk) == 0) return false;
                 OperatorLog.Add(db, j.StartedBy, j.OperatorId, EndedAction, j.TenantId, client,
                     new { jobId = j.Id, kind = j.Kind.ToString(), status = j.Status.ToString(), error = j.Error });
-                if (to is not null && mail is not null) await outbox.QueuePlatformAsync(db, EmailEventKey, to.Email, to.FullName, mail, tk);
+                if (to is not null && mail is not null) await outbox.QueuePlatformAsync(db, own ? EmailEventKey : ShadowEmailEventKey, to.Email, to.FullName, mail, tk);
                 await db.SaveChangesAsync(tk);
                 return true;
             }, ct);

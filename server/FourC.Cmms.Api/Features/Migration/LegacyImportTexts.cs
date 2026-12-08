@@ -54,6 +54,9 @@ public static class LegacyImportTexts
     public const string UseSyncNow = "Use Sync now.";
     public const string NoLink = "Save the live link first.";
     public const string NotShadow = "Shadow sync is off for this client.";
+    /// <summary>Start shadow sync on a practice copy (D2, D20).</summary>
+    public const string PracticeNoShadow = "A practice copy can't run shadow sync.";
+    public const string ShadowAlready = "Shadow sync is already on for this client.";
     /// <summary>D5: an import from the link needs a check of it that passed since the link was last saved.</summary>
     public const string LinkNotChecked = "Check the data from the live link first.";
     public const string LinkFromSelf = "Choose another client's link.";
