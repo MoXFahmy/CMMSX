@@ -37,7 +37,7 @@
       "text": { "en": "To take back parts the job did not use, select **[[inv.tx.return]]** in the same menu.",
                 "ar": "لاسترجاع القطع التي لم يستخدمها العمل، اختر خيار **[[inv.tx.return]]** من القائمة نفسها." } },
     { "shot": "return", "anchor": "inv.tx.save",
-      "text": { "en": "Fill in the same **[[inv.store]]**, **[[inv.part]]** and **[[inv.workOrder]]**, and the **[[inv.quantity]]** back. Then press **[[inv.tx.return]]**.",
+      "text": { "en": "Fill in the same **[[inv.store]]**, **[[inv.part]]** and **[[inv.workOrder]]**, and the **[[inv.quantity]]** to return. Then press **[[inv.tx.return]]**.",
                 "ar": "املأ حقول **[[inv.store]]** و**[[inv.part]]** و**[[inv.workOrder]]** بالقيم نفسها، وحقل **[[inv.quantity]]** بما يعود. ثم اضغط زر **[[inv.tx.return]]**." } }
   ],
   "related": ["wo-parts", "tech-request-parts", "inv-receive", "inv-pick"],

@@ -29,13 +29,13 @@
                 "ar": "اضغط زر **[[invPhone.openCount]]** لبدء الجرد." } },
     { "shot": "listed", "note": "tip",
       "text": { "en": "Then count the shelves with the phone app, even without signal.",
-                "ar": "ثم اجرد الرفوف من تطبيق الهاتف، حتى دون شبكة." } },
+                "ar": "ثم اجرد الرفوف من تطبيق الهاتف، حتى دون اتصال بالشبكة." } },
     { "shot": "listed", "anchor": "inv.counts.first",
       "text": { "en": "When the counting is done, select the count in the list.",
                 "ar": "بعد انتهاء الجرد، اختر الجرد من القائمة." } },
     { "shot": "drawer",
       "text": { "en": "Each line shows what is **[[invPhone.expected]]**, what was **[[invPhone.counted]]** and the **[[invPhone.difference]]**.",
-                "ar": "يعرض كل سطر عمود **[[invPhone.expected]]** وعمود **[[invPhone.counted]]** وعمود **[[invPhone.difference]]**." } },
+                "ar": "يعرض كل سطر الكمية في عمود **[[invPhone.expected]]**، وما جُرد في عمود **[[invPhone.counted]]**، والفرق بينهما في عمود **[[invPhone.difference]]**." } },
     { "shot": "drawer", "anchor": "inv.counts.post",
       "text": { "en": "Check the differences, then press the post button above the list. Each difference becomes a stock adjustment.",
                 "ar": "راجع الفروق، ثم اضغط زر الترحيل أعلى القائمة. ويصبح كل فرق تسوية في المخزون." } }
@@ -43,7 +43,7 @@
   "related": ["tech-count", "inv-cycle", "inv-overview"],
   "capture": {
     "user": "storekeeper",
-    "fixtures": { "store": "inv-count-store", "count": "inv-count-list" },
+    "fixtures": { "store": "inv-count-store", "count": "inv-count-list", "line1": "inv-count-line-1", "line2": "inv-count-line-2" },
     "start": "/inventory/counts",
     "shots": [
       { "id": "list", "do": [["goto", "/inventory/counts"], ["wait", "inv.counts.new"]] },

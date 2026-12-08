@@ -26,7 +26,7 @@
                 "ar": "اختر التاريخ في حقل **[[inv.pick.day]]**. وإن تركته فارغًا، تعرض القائمة الأعمال المستحقة حتى اليوم." } },
     { "shot": "list", "anchor": "inv.pick.first",
       "text": { "en": "Each line is a part to set aside for a job, in **[[inv.pick.binOrder]]**. The staging bin shows above the list.",
-                "ar": "كل سطر قطعة تُجهَّز لعمل، مرتبة حسب خيار **[[inv.pick.binOrder]]**. ويظهر رف التجهيز أعلى القائمة." } },
+                "ar": "كل سطر قطعة تُجهَّز لعمل، ويرتّب خيار **[[inv.pick.binOrder]]** الأسطر حسب الرفوف. ويظهر رف التجهيز أعلى القائمة." } },
     { "shot": "list", "anchor": "inv.pick.print",
       "text": { "en": "Press **[[inv.pick.print]]** for a paper copy to take along the shelves.",
                 "ar": "اضغط زر **[[inv.pick.print]]** للحصول على نسخة ورقية تأخذها بين الرفوف." } },

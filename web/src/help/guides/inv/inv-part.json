@@ -31,14 +31,14 @@
       "text": { "en": "Fill in the **[[inv.standardPrice]]** and the **[[inv.preferredSupplier]]**.",
                 "ar": "املأ حقلي **[[inv.standardPrice]]** و**[[inv.preferredSupplier]]**." } },
     { "shot": "form", "anchor": "inv.part.serial", "note": "info",
-      "text": { "en": "Tick **[[units.serialTracked]]** when each piece has its own serial number. For a tool, then tick **[[qual.part.isTool]]** as well.",
-                "ar": "ضع علامة في خانة **[[units.serialTracked]]** إذا كان لكل قطعة رقم تسلسلي خاص بها. وإن كانت أداة، فضع علامة بعدها في خانة **[[qual.part.isTool]]** أيضًا." } },
+      "text": { "en": "Tick **[[units.serialTracked]]** when each piece has its own serial number. For a tool, also tick **[[qual.part.isTool]]**.",
+                "ar": "ضع علامة في خانة **[[units.serialTracked]]** إذا كان لكل وحدة منها رقم تسلسلي خاص. وإن كانت أداة، فضع علامة أيضًا في خانة **[[qual.part.isTool]]**." } },
     { "shot": "form", "anchor": "inv.part.save",
       "text": { "en": "Press **[[common.create]]**.",
                 "ar": "اضغط زر **[[common.create]]**." } },
     { "shot": "saved", "anchor": "inv.part-page.levels",
       "text": { "en": "The part's page opens. Its store and bin show under **[[inv.stockLevels]]**, ready to receive stock.",
-                "ar": "تُفتح صفحة القطعة، ويظهر مخزنها ورفها في تبويب **[[inv.stockLevels]]**، جاهزةً لاستلام المخزون." } }
+                "ar": "تُفتح صفحة القطعة، ويظهر مخزنها ورفها في تبويب **[[inv.stockLevels]]**، فتصبح القطعة جاهزة لاستلام المخزون." } }
   ],
   "related": ["inv-receive", "inv-stores", "inv-overview"],
   "capture": {

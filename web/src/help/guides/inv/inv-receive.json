@@ -34,7 +34,7 @@
       "text": { "en": "The receipt is first on **[[inv.tabs.transactions]]**, with its quantity and cost.",
                 "ar": "يظهر الاستلام أولًا في تبويب **[[inv.tabs.transactions]]**، بكميته وتكلفته." } },
     { "shot": null, "noShot": "Purchase orders have their own receiving screen, which this guide does not open.", "note": "info",
-      "text": { "en": "Receive parts that came on a purchase order on the order itself, so the order shows what arrived.",
+      "text": { "en": "Receive parts from a purchase order on the order itself, so the order shows what arrived.",
                 "ar": "استلم القطع التي وصلت بأمر شراء من أمر الشراء نفسه، ليُظهر الأمر ما وصل منها." } }
   ],
   "related": ["inv-issue", "inv-part", "tech-receive", "inv-overview"],

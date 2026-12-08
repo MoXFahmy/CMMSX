@@ -2540,5 +2540,23 @@
       { "post": "/api/tech/actions", "body": { "clientId": "5c0e1a44-0440-4c13-9f3e-000000000002", "type": "count.line", "payload": { "countId": "{id}", "partId": "{inv-count-part-2}", "quantity": 11 } } }
     ],
     "field": "id"
+  },
+  "inv-count-line-1": {
+    "//": "A check, not a record (fix round 1): /api/tech/actions answers 200 even when it rejects a change (TechActions.cs), so inv-count-list's lines are read back through the count the drawer opens (GET /api/stock-counts/:id, its lines). A missing or different O-ring line matches no record, and the fixture run fails.",
+    "lookup": "/api/stock-counts/{inv-count-list}",
+    "as": "storekeeper",
+    "in": "lines",
+    "where": { "partId": "{inv-count-part-1}", "counted": 38 },
+    "pick": "first",
+    "field": "partId"
+  },
+  "inv-count-line-2": {
+    "//": "The same check for the gasket line (11 counted).",
+    "lookup": "/api/stock-counts/{inv-count-list}",
+    "as": "storekeeper",
+    "in": "lines",
+    "where": { "partId": "{inv-count-part-2}", "counted": 11 },
+    "pick": "first",
+    "field": "partId"
   }
 }

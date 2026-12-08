@@ -37,8 +37,8 @@
       "text": { "en": "Fill in **[[units.symbol]]**, **[[lists.nameEn]]** and **[[lists.nameAr]]**, then press **[[common.save]]**.",
                 "ar": "املأ حقول **[[units.symbol]]** و**[[lists.nameEn]]** و**[[lists.nameAr]]**، ثم اضغط زر **[[common.save]]**." } },
     { "shot": "inventory", "anchor": "settings.inventory.cycle",
-      "text": { "en": "On **[[settings.inventoryTab]]**, turn on **[[invSettings.cycleCounting]]**, then press **[[common.save]]**.",
-                "ar": "في تبويب **[[settings.inventoryTab]]**، فعّل خيار **[[invSettings.cycleCounting]]**، ثم اضغط زر **[[common.save]]**." } }
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.inventoryTab]]**, turn on **[[invSettings.cycleCounting]]**, then press **[[common.save]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.inventoryTab]]**، فعّل خيار **[[invSettings.cycleCounting]]**، ثم اضغط زر **[[common.save]]**." } }
   ],
   "related": ["inv-part", "inv-cycle", "inv-overview"],
   "capture": {

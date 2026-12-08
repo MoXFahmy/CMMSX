@@ -10,8 +10,8 @@
   "permissions": ["inventory.view"],
   "title": { "en": "Find shortages", "ar": "اعرف النواقص" },
   "summary": {
-    "en": "See which parts open jobs need that their stores cannot cover, most urgent first, before the work is held up.",
-    "ar": "اعرف القطع التي تحتاجها الأعمال المفتوحة ولا تغطيها مخازنها، الأكثر إلحاحًا أولًا، قبل أن يتعطل العمل."
+    "en": "See which parts open jobs need that their stores cannot cover, soonest due first, before the work is held up.",
+    "ar": "اعرف القطع التي تحتاجها الأعمال المفتوحة ولا تغطيها مخازنها، الأقرب استحقاقًا أولًا، قبل أن يتعطل العمل."
   },
   "keywords": {
     "en": ["shortages", "short for work", "missing parts", "out of stock", "not enough stock", "planned parts", "parts needed", "stock-out", "what to order", "urgent parts"],
@@ -19,11 +19,11 @@
   },
   "steps": [
     { "shot": "list", "anchor": "inv.shortages.list",
-      "text": { "en": "On **[[inv.tabs.shortages]]**, each line is a part an open job needs that its store cannot cover. The most urgent come first.",
-                "ar": "في تبويب **[[inv.tabs.shortages]]**، كل سطر قطعة يحتاجها عمل مفتوح ولا يغطيها مخزنها. وتأتي الأكثر إلحاحًا أولًا." } },
+      "text": { "en": "On **[[inv.tabs.shortages]]**, each line is a part an open job needs that its store cannot cover. The jobs due soonest come first.",
+                "ar": "في تبويب **[[inv.tabs.shortages]]**، كل سطر قطعة يحتاجها عمل مفتوح ولا يغطيها مخزنها. وتأتي الأقرب استحقاقًا أولًا." } },
     { "shot": "list", "anchor": "inv.shortages.first",
       "text": { "en": "Each line shows the job's **[[wo.number]]** and **[[wo.due]]** date, the **[[inv.part]]**, its **[[invPhone.store]]** and the quantity **[[invPhone.short]]**. Select the number to open the job.",
-                "ar": "يعرض كل سطر عمود **[[wo.number]]** وعمود **[[wo.due]]** للعمل، وعمود **[[inv.part]]** وعمود **[[invPhone.store]]**، والكمية في عمود **[[invPhone.short]]**. اختر رقم أمر العمل لفتحه." } },
+                "ar": "يعرض كل سطر رقم أمر العمل وتاريخ استحقاقه في عمودي **[[wo.number]]** و**[[wo.due]]**، والقطعة ومخزنها في عمودي **[[inv.part]]** و**[[invPhone.store]]**، والكمية الناقصة في عمود **[[invPhone.short]]**. اختر الرقم لفتحه." } },
     { "shot": "list", "note": "tip",
       "text": { "en": "Order what is short with a purchase request, or move it from a store that has it.",
                 "ar": "اطلب ما ينقص بطلب شراء، أو انقله من مخزن يتوفر فيه." } }
