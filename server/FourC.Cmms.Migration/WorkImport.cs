@@ -219,8 +219,10 @@ static partial class WorkImport
             if (string.IsNullOrWhiteSpace(r.RequestNo)) continue;
             book.Seen("Work request", $"wr:{Trunc(K(r.RequestNo), 50)}"); // R18
             var number = Trunc(K(r.RequestNo), 50)!;
-            if (!requests.TryGetValue(number, out var wr)) { wr = new WorkRequest { Number = number, Title = "" }; db.WorkRequests.Add(wr); requests[number] = wr; report.Created("Work request"); }
-            else { b.Track(wr); report.Updated("Work request"); }
+            var newRequest = !requests.TryGetValue(number, out var wr);
+            if (newRequest) { wr = new WorkRequest { Number = number, Title = "" }; db.WorkRequests.Add(wr); requests[number] = wr; report.Created("Work request"); }
+            else { b.Track(wr!); report.Updated("Work request"); }
+            var requiredBefore = wr!.RequiredBy;
             var (title, desc) = Split(r.ProblemDesc, number);
             var (site, loc, asset) = Place(r.SiteCode, r.LocationNo, r.AssetNo);
             var linked = !string.IsNullOrWhiteSpace(r.WorkorderNo) && woNumbers.Contains(K(r.WorkorderNo)) ? K(r.WorkorderNo) : null;
@@ -230,7 +232,9 @@ static partial class WorkImport
             wr.Status = st.Contains("cancel") ? WorkRequestStatus.Cancelled : linked is not null || st.Contains("raised") || st.Contains("close") ? WorkRequestStatus.Approved : WorkRequestStatus.New;
             if (linked is null) wr.WorkOrderId = null; else raised.Add((wr, linked));
             wr.RequiredBy = Day(r.RequiredDate); wr.CreatedAt = Utc(r.ReceivedDate) ?? wr.CreatedAt;
-            wr.DueAt = null; wr.DueFromTarget = false; // re-imported: DueBackfill gives the (new) due date its due time after the import
+            // Only a due date that this run changes loses its due time (DueBackfill gives the new date its due time after the import). One that
+            // stays is left alone, so a sync with nothing changed in 4CSQL changes nothing here (RD-F2); a due time still empty stays for the backfill.
+            if (newRequest || wr.RequiredBy != requiredBefore) { wr.DueAt = null; wr.DueFromTarget = false; }
             wr.RequesterName = Trunc((r.requestby?.Trim() is { Length: > 0 } rb ? rb : null) ?? EmpName(r.EmployeeNo), 200);
             wr.RequesterPhone = Trunc(r.telno?.Trim() is { Length: > 0 } tel ? tel : null, 50);
             await b.ReleaseAsync(wr);
@@ -247,8 +251,10 @@ static partial class WorkImport
             if (string.IsNullOrWhiteSpace(r.WorkorderNo)) continue;
             book.Seen("Work order", $"wo:{Trunc(K(r.WorkorderNo), 50)}"); // R18
             var number = Trunc(K(r.WorkorderNo), 50)!;
-            if (!woByNo.TryGetValue(number, out var wo)) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; report.Created("Work order"); }
-            else { b.Track(wo); report.Updated("Work order"); }
+            var newOrder = !woByNo.TryGetValue(number, out var wo);
+            if (newOrder) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; report.Created("Work order"); }
+            else { b.Track(wo!); report.Updated("Work order"); }
+            var dueBefore = wo!.DueDate;
             var (title, desc) = Split(r.ProblemDescription, number);
             var (site, loc, asset) = Place(r.SiteCode, r.LocationNo, r.AssetNo);
             var (status, hold) = MapStatus(r.WorkStatus);
@@ -258,7 +264,8 @@ static partial class WorkImport
             wo.FailureCodeId = !string.IsNullOrWhiteSpace(r.FailureCauseCode) && failureByCode.TryGetValue(K(r.FailureCauseCode), out var fc) ? fc.Id : null;
             wo.CreatedAt = Utc(r.DateReceived) ?? wo.CreatedAt;
             wo.DueDate = Day(r.DateRequired); wo.PlannedStart = Day(r.EstDateStart);
-            wo.DueAt = null; wo.DueFromTarget = false; // re-imported: DueBackfill gives the (new) due date its due time after the import
+            // As for requests above: only a due date that this run changes loses its due time (RD-F2).
+            if (newOrder || wo.DueDate != dueBefore) { wo.DueAt = null; wo.DueFromTarget = false; }
             wo.EstimatedHours = r.EstDuration is > 0 and < 100000 ? Dec(r.EstDuration) : null;
             wo.StartedAt = Utc(r.ActDateStart);
             wo.CompletedAt = status is WorkOrderStatus.Completed or WorkOrderStatus.Closed ? Utc(r.ActDateEnd) ?? Utc(r.ActDateStart) : null;

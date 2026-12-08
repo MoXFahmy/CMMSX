@@ -331,6 +331,70 @@ public class MirrorWorkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(["A001", "A002"], await RoundAssetsAsync(db, await WoAsync(db, tenantId, "W0221")));
     }
 
+    /// <summary>What a phone or an offline copy sees of a work order or a request: its version, its change time and its due time.</summary>
+    private record DueState(string Number, string Version, DateTimeOffset? UpdatedAt, DateTimeOffset? DueAt);
+
+    private static async Task<Dictionary<string, DueState>> DueStatesAsync(CmmsDbContext db, Guid tenantId)
+    {
+        var orders = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == tenantId).ToListAsync();
+        var requests = await db.WorkRequests.IgnoreQueryFilters().Where(r => r.TenantId == tenantId).ToListAsync();
+        return orders.Select(w => new DueState("wo:" + w.Number, Convert.ToHexString(w.RowVersion), w.UpdatedAt, w.DueAt))
+            .Concat(requests.Select(r => new DueState("wr:" + r.Number, Convert.ToHexString(r.RowVersion), r.UpdatedAt, r.DueAt)))
+            .ToDictionary(x => x.Number);
+    }
+
+    /// <summary>
+    /// RD-F2: a sync with nothing changed in 4CSQL changes nothing in CMX. A work order with a due date and a request with a required date keep
+    /// their row version, change time and due time (they were once cleared and given back by the backfill on every sync, which made 52,000 work
+    /// orders look changed on a phone every night).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_sync_with_nothing_changed_leaves_due_work_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+
+        Dictionary<string, DueState>? before = null;
+        var (report, tenantId) = await SyncAfterAsync(options, "SELECT 1;", async (db, id) => before = await DueStatesAsync(db, id));
+
+        Assert.Empty(report.Held);
+        await using var check = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        var after = await DueStatesAsync(check, tenantId);
+        Assert.NotNull(before);
+        Assert.NotNull(before["wo:W0001"].DueAt); // the import's backfill gave it its due time
+        Assert.NotNull(before["wr:R0001"].DueAt);
+        Assert.Equal(before.Count, after.Count);
+        Assert.All(before.Values, b => Assert.Equal(b, after[b.Number]));
+    }
+
+    /// <summary>RD-F2: when 4CSQL moves a due date, the work order (and the request) gets the new day's due time after the backfill, and its neighbour is left alone.</summary>
+    [SkippableFact]
+    public async Task A_moved_due_date_gets_its_new_due_time()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+
+        Dictionary<string, DueState>? before = null;
+        var (report, tenantId) = await SyncAfterAsync(options,
+            "UPDATE workorders SET DateRequired = '2030-05-17' WHERE WorkorderNo = N'W0001'; UPDATE worequest SET RequiredDate = '2030-06-21' WHERE RequestNo = N'R0001';",
+            async (db, id) => before = await DueStatesAsync(db, id));
+
+        Assert.Empty(report.Held);
+        await using var check = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        var after = await DueStatesAsync(check, tenantId);
+        Assert.NotNull(before);
+        Assert.NotEqual(before["wo:W0001"].DueAt, after["wo:W0001"].DueAt);
+        var wo = await check.WorkOrders.IgnoreQueryFilters().SingleAsync(w => w.TenantId == tenantId && w.Number == "W0001");
+        Assert.Equal(new DateOnly(2030, 5, 17), wo.DueDate);
+        Assert.Equal(new DateOnly(2030, 5, 17), DateOnly.FromDateTime(wo.DueAt!.Value.UtcDateTime));
+        var wr = await check.WorkRequests.IgnoreQueryFilters().SingleAsync(r => r.TenantId == tenantId && r.Number == "R0001");
+        Assert.Equal(new DateOnly(2030, 6, 21), DateOnly.FromDateTime(wr.DueAt!.Value.UtcDateTime));
+        Assert.Equal(before["wo:W0002"], after["wo:W0002"]);
+        Assert.Equal(before["wr:R0002"], after["wr:R0002"]);
+    }
+
     /// <summary>
     /// Per-record cost (0.40.0 lesson): mirroring the details scans the change tracker only when a batch is saved, never per work order. Every
     /// save scans it twice (the context's stamping loop reads the entries, then EF's own save), so a sync may scan at most twice per save,
