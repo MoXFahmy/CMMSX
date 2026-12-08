@@ -24,7 +24,7 @@
     { "shot": "plan", "anchor": "asset.safety.points", "note": "warning",
       "text": { "en": "**[[safety.plan.points]]** must cover every energy source. A point left out leaves energy on during the work.",
                 "ar": "يجب أن تغطي **[[safety.plan.points]]** كل مصادر الطاقة؛ فالنقطة المنسية تترك الطاقة موصولة أثناء العمل." } },
-    { "shot": "plan", "anchor": "asset.safety.new-point", "note": "warning",
+    { "shot": "add-point", "anchor": "asset.safety.new-point", "note": "warning",
       "text": { "en": "Select a listed point in **[[safety.plan.addPoint]]** and press **[[common.add]]**. For a new one, press **[[safety.plan.newPoint]]**.",
                 "ar": "اختر نقطة مدرجة من **[[safety.plan.addPoint]]** واضغط **[[common.add]]**. ولنقطة جديدة، اضغط **[[safety.plan.newPoint]]**." } },
     { "shot": "new", "anchor": "settings.safety.point-energy", "note": "warning",
@@ -47,6 +47,7 @@
     "start": "/assets/{asset}",
     "shots": [
       { "id": "plan", "do": [["tab", "safety"]] },
+      { "id": "add-point", "do": [["scroll", "asset.safety.new-point"]] },
       { "id": "new", "do": [["open", "asset.safety.new-point"], ["wait", "settings.safety.point-energy"], ["scroll", "settings.safety.point-energy"]], "crop": "modal" },
       { "id": "suggest", "do": [["goto", "/assets/{asset}"], ["tab", "safety"], ["open", "asset.safety.suggest"], ["wait", "asset.safety.suggestions"]], "crop": "modal" }
     ]

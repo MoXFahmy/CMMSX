@@ -24,7 +24,7 @@
     { "shot": "board", "anchor": "plan.board.trade",
       "text": { "en": "Narrow the board by **[[wo.trade]]** or **[[teams.team]]**.",
                 "ar": "ضيّق اللوحة حسب **[[wo.trade]]** أو **[[teams.team]]**." } },
-    { "shot": "board", "anchor": "plan.board.first-person",
+    { "shot": "people", "anchor": "plan.board.first-person",
       "text": { "en": "Each row is one person. A day shows planned hours against hours available, in red when over.",
                 "ar": "يمثّل كل صف شخصًا واحدًا. وتعرض خانة كل يوم الساعات المخططة مقابل الساعات المتاحة، باللون الأحمر عند التجاوز." } },
     { "shot": "board", "anchor": "plan.board.jobs",
@@ -33,7 +33,7 @@
     { "shot": "trays", "anchor": "plan.board.first-job",
       "text": { "en": "Drag a job card onto a person's row, on the day you want.",
                 "ar": "اسحب بطاقة العمل إلى صف الشخص، في اليوم الذي تريده." } },
-    { "shot": "board", "anchor": "plan.board.away",
+    { "shot": "people", "anchor": "plan.board.away",
       "text": { "en": "To record someone's time away, press **[[availability.addAway]]**, the + beside their name.",
                 "ar": "لتسجيل غياب شخص، اضغط زر **[[availability.addAway]]**، وهو علامة + بجانب اسمه." } },
     { "shot": null, "noShot": "Undo shows only for a few seconds after a move, so it is not pictured.", "note": "info",
@@ -47,7 +47,8 @@
     "start": "/planning",
     "shots": [
       { "id": "board", "do": [["goto", "/planning"], ["wait", "plan.board.first-person"]] },
-      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] }
+      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] },
+      { "id": "people", "do": [["scroll", "plan.board.first-person"]] }
     ]
   }
 }

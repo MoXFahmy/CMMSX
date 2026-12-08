@@ -21,7 +21,7 @@
     { "shot": "grouped", "anchor": "plan.board.group-team",
       "text": { "en": "On the planning board, turn on **[[planning.groupByTeam]]**.",
                 "ar": "في لوحة التخطيط، فعّل مفتاح **[[planning.groupByTeam]]**." } },
-    { "shot": "grouped", "anchor": "plan.board.first-team",
+    { "shot": "team", "anchor": "plan.board.first-team",
       "text": { "en": "Each team has a header row, with its members below it.",
                 "ar": "لكل فريق صف عنوان، وتحته أعضاؤه." } },
     { "shot": "trays", "anchor": "plan.board.first-job",
@@ -44,7 +44,8 @@
     "start": "/planning?group=team",
     "shots": [
       { "id": "grouped", "do": [["goto", "/planning?group=team"], ["wait", "plan.board.first-team"]] },
-      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] }
+      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] },
+      { "id": "team", "do": [["scroll", "plan.board.first-team"]] }
     ]
   }
 }

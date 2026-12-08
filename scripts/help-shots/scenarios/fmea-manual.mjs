@@ -80,8 +80,9 @@ export default async ({ page, shot, fixtures, act }) => {
     await act(['wait', 'fmea.manuals.upload']);
     await shot('tab');
 
-    // Mantine's FileButton keeps its file input next to the button.
-    await page.locator('[data-help="fmea.manuals.upload"] ~ input[type=file]').setInputFiles(MANUAL);
+    // Mantine's FileButton puts its hidden file input just before the button (a sibling, first in its fragment), so it is looked for
+    // there; "~" only looks at siblings after the button and never found it (0.44.0 fix 1).
+    await page.locator('[data-help="fmea.manuals.upload"]').locator('xpath=preceding-sibling::input[@type="file"][1]').setInputFiles(MANUAL);
     await act(['wait', 'fmea.manuals.first']);
     await shot('uploaded');
 

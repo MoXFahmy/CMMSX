@@ -44,6 +44,7 @@
         ["wait", "pur.proposal.tick"],
         ["check", "pur.proposal.tick"],
         ["fill", "pur.proposal.qty", "10"],
+        ["scroll", "pur.proposal.first"],
         ["wait", "pur.proposal.order"]
       ] }
     ]
