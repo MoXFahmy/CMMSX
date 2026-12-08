@@ -288,7 +288,7 @@ public class ShadowStageTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var sync = Assert.Single(answer.GetProperty("jobs").EnumerateArray(), j => j.GetProperty("kind").GetString() == "Sync");
         Assert.Equal("Done", sync.GetProperty("status").GetString());
         var rows = sync.GetProperty("comparison").EnumerateArray().ToList();
-        Assert.Equal(["assets", "parts"], rows.Select(r => r.GetProperty("key").GetString()).ToArray());
+        Assert.Equal(["assets", "parts"], rows.Select(r => r.GetProperty("key").GetString()!).ToArray());
         Assert.False(rows[1].GetProperty("matches").GetBoolean());
         Assert.Equal(3, sync.GetProperty("stockDiffCount").GetInt32());
         Assert.Equal(2, sync.GetProperty("removed").GetInt32());
