@@ -17,7 +17,7 @@ static class StepImport
     private sealed record WoInfo(Guid Id, string Number, WorkOrderStatus Status, Guid? PmScheduleId);
 
     public static async Task RunAsync(CmmsDbContext db, Guid tenantId, SqlConnection legacy, LegacyReport report, ImportProgress run, ImportBatcher b,
-        IReadOnlyDictionary<string, Asset> assetByNumber)
+        IReadOnlyDictionary<string, Asset> assetByNumber, ISet<string> skippedTables)
     {
         var ct = b.Token;
         if (!await Legacy.HasStepsAsync(legacy, ct)) return;
@@ -67,7 +67,7 @@ static class StepImport
         var imported = 0;
         try
         {
-            await foreach (var r in Legacy.StreamStepsAsync(legacy).WithCancellation(ct))
+            await foreach (var r in Legacy.StreamStepsAsync(legacy, skippedTables).WithCancellation(ct))
             {
                 run.Advance();
                 var no = K(r.WorkorderNo);
@@ -108,6 +108,7 @@ static class StepImport
         elements.Clear();
         foreach (var wo in wos.Values) await CoverAsync(wo); // round work orders with no recorded steps cover the schedule's list
         await b.EndAsync();
+        if (skippedTables.Contains("workorderelements")) report.Warn("PM steps could not be read from 4CSQL and were skipped.");
         if (skippedWos > 0) report.Warn($"PM steps of {skippedWos} work order(s) that were not imported were skipped.");
     }
 }

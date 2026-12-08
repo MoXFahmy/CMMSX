@@ -21,6 +21,8 @@ public sealed class LegacyReport
     /// <summary>The 4CSQL version (its <c>patchinfo</c> table); null when the database doesn't say.</summary>
     public string? LegacyVersion { get; set; }
     public double Seconds { get; set; }
+    /// <summary>Whether the import read 4CSQL in one snapshot (only when that database already allows snapshot isolation).</summary>
+    public bool Snapshot { get; set; }
 
     public void Created(string kind)
     {

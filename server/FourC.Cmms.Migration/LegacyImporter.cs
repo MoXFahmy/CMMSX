@@ -72,6 +72,28 @@ public static class LegacyImporter
     internal static async Task<LegacyReport> RunAsync(SqlConnection legacy, CmmsDbContext db, Guid tenantId, LegacyImportOptions options,
         IProgress<LegacyProgress>? progress, Action<string>? log, CancellationToken ct)
     {
+        // The reads happen in one snapshot when 4CSQL allows it (D11); it ends after the last read, or when the run throws.
+        var snapshot = new SnapshotScope(legacy);
+        try { return await RunCoreAsync(legacy, db, tenantId, options, progress, log, snapshot, ct); }
+        finally { await snapshot.EndAsync(); }
+    }
+
+    /// <summary>The snapshot of one run: started once before the first read, ended once (by the run after its last read, or on the way out).</summary>
+    private sealed class SnapshotScope(SqlConnection legacy)
+    {
+        private bool _active;
+        public async Task<bool> BeginAsync(CancellationToken ct) => _active = await LegacySnapshot.BeginAsync(legacy, ct);
+        public async Task EndAsync()
+        {
+            if (!_active) return;
+            _active = false;
+            await LegacySnapshot.EndAsync(legacy, CancellationToken.None);
+        }
+    }
+
+    private static async Task<LegacyReport> RunCoreAsync(SqlConnection legacy, CmmsDbContext db, Guid tenantId, LegacyImportOptions options,
+        IProgress<LegacyProgress>? progress, Action<string>? log, SnapshotScope snapshot, CancellationToken ct)
+    {
         var sw = Stopwatch.StartNew();
         var report = new LegacyReport();
         var run = new ImportProgress(progress, log, ct);
@@ -79,6 +101,7 @@ public static class LegacyImporter
         void Skipped(string message) { report.Warn(message); run.Log($"  ! {message}"); }
 
         run.Start("Reading 4CSQL");
+        report.Snapshot = await snapshot.BeginAsync(ct);
         report.LegacyVersion = await Legacy.VersionAsync(legacy, report.Warn, ct);
         var data = await Legacy.LoadAsync(legacy, Skipped, ct);
         run.Log($"Legacy rows: {data.Sites.Count} sites, {data.Departments.Count} departments, {data.Locations.Count} locations, " +
@@ -327,9 +350,10 @@ public static class LegacyImporter
         await DueBackfill.RunAsync(db, tenantId, options.BatchSize, ct); // imported due dates get their due time (end of that day)
         run.Start("PM steps");
         run.Log("PM steps and round work orders…");
-        await StepImport.RunAsync(db, tenantId, legacy, report, run, b, assetByNumber);
+        await StepImport.RunAsync(db, tenantId, legacy, report, run, b, assetByNumber, work.Skipped);
         run.Start("Parts and stock");
         var materials = await Legacy.LoadMaterialsAsync(legacy, Skipped, ct);
+        await snapshot.EndAsync(); // the last read of 4CSQL: the snapshot (if any) ends here, not after the writes
         run.Log($"Legacy materials: {materials.Parts.Count} parts, {materials.Stores.Count} stores, {materials.Suppliers.Count} suppliers, {materials.Orders.Count} purchase orders, " +
             $"{materials.Receipts.Count + materials.Issues.Count + materials.Returns.Count + materials.Adjustments.Count} stock transactions");
         var baseCurrency = (await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstAsync(ct)).Currency;
