@@ -15,7 +15,7 @@
   },
   "keywords": {
     "en": ["hold", "on hold", "pause job", "waiting for parts", "waiting for access", "resume work", "cancel work order", "cancel reason", "reopen", "reopen job"],
-    "ar": ["تعليق", "معلّق", "إيقاف العمل مؤقتًا", "بانتظار قطع الغيار", "بانتظار السماح بالدخول", "استئناف العمل", "إلغاء أمر العمل", "سبب الإلغاء", "إعادة الفتح", "إعادة فتح المهمة"]
+    "ar": ["تعليق", "معلّق", "إيقاف العمل مؤقتًا", "بانتظار قطع الغيار", "بانتظار السماح بالدخول", "استئناف العمل", "إلغاء أمر العمل", "سبب الإلغاء", "إعادة الفتح", "إعادة فتح أمر العمل"]
   },
   "steps": [
     { "shot": "page", "anchor": "wo.status.hold",
@@ -29,7 +29,7 @@
                 "ar": "اضغط **[[transition.OnHold]]** في الأسفل." } },
     { "shot": "held", "anchor": "wo.status.start", "note": "info",
       "text": { "en": "The status is now **[[woStatus.OnHold]]**. When the work can go on, press **[[transition.resume]]**.",
-                "ar": "تصبح الحالة **[[woStatus.OnHold]]**. وعندما يمكن متابعة العمل، اضغط **[[transition.resume]]**." } },
+                "ar": "أصبحت الحالة الآن **[[woStatus.OnHold]]**. وعندما يمكن متابعة العمل، اضغط **[[transition.resume]]**." } },
     { "shot": "cancel-menu", "anchor": "wo.status.cancel",
       "text": { "en": "To cancel a work order, press **⋯**, then select **[[transition.Cancelled]]**.",
                 "ar": "لإلغاء أمر العمل، اضغط **⋯**، ثم اختر **[[transition.Cancelled]]**." } },

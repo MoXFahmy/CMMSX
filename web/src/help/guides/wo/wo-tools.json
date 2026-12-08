@@ -8,10 +8,10 @@
   "since": "0.44.0",
   "routes": ["/work-orders/:id"],
   "permissions": ["workorders.edit", "inventory.view", "inventory.transact"],
-  "title": { "en": "Plan tools for a work order and check them out", "ar": "خطط أدوات أمر العمل واصرفها" },
+  "title": { "en": "Plan tools for a work order and check them out", "ar": "خطِّط أدوات أمر العمل واصرفها" },
   "summary": {
     "en": "Plan the tools a job needs and their cost, then check them out when they are taken.",
-    "ar": "خطط الأدوات التي يحتاجها أمر العمل وتكلفتها، ثم اصرفها عند أخذها."
+    "ar": "خطِّط الأدوات التي يحتاجها أمر العمل وتكلفتها، ثم اصرفها عند أخذها."
   },
   "keywords": {
     "en": ["tools", "plan tools", "tool checkout", "check out tool", "special tools", "bearing puller", "tool hire", "tool cost", "hourly charge", "who has the tool"],

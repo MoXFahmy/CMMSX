@@ -439,6 +439,20 @@ test('the capture page setup: the CSS and the storage guard (risk 1)', () => {
   assert.deepEqual([...s.m.keys()], ['cmx.help.seen']);
 });
 
+test('the capture page setup: window.print does nothing, and page code cannot put it back (E27)', () => {
+  let printed = 0;
+  const win = { print() { printed += 1; } };
+  vm.runInNewContext(lib.captureInitSource(), { window: win });
+  win.print();
+  assert.equal(printed, 0, 'the page\'s own print never runs');
+  assert.throws(() => { win.print = () => { printed += 1; }; }, TypeError, 'print cannot be reassigned');
+  assert.throws(() => Object.defineProperty(win, 'print', { value: () => { printed += 1; } }), TypeError, 'print cannot be redefined');
+  win.print();
+  assert.equal(printed, 0);
+  vm.runInNewContext(lib.captureInitSource(), { window: win }); // a second run in the same frame is harmless
+  vm.runInNewContext(lib.captureInitSource(), {}); // no window: nothing to do
+});
+
 test('a new browser starts in the guide language, and a language chosen later stays (M2)', () => {
   const store = () => {
     const m = new Map();

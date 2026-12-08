@@ -1784,6 +1784,7 @@
     "field": "id"
   },
   "wg-track-asset-2": {
+    "//": "The shutdown's second asset (AssetEndpoints.cs), as wg-track-asset-1.",
     "create": "/api/assets",
     "as": "admin",
     "body": {
@@ -1797,6 +1798,7 @@
     "field": "id"
   },
   "wg-track-asset-3": {
+    "//": "The shutdown's third asset (AssetEndpoints.cs), as wg-track-asset-1.",
     "create": "/api/assets",
     "as": "admin",
     "body": {

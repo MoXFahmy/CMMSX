@@ -760,10 +760,14 @@ export const CAPTURE_CSS = [
  * The init script of every capture context: the CSS above, and risk 1's guard. The phone writes `cmx.help.offline.<lang>` (the Sync row's
  * "Help pictures on this phone: X of Y") after every sync; X and Y depend on the pictures of the build under capture, so the run before
  * a release and the run after it would show different counts. The guard drops that one write, so the row always reads "No help pictures on
- * this phone yet." (together with requestRule, which refuses the download itself).
+ * this phone yet." (together with requestRule, which refuses the download itself). E27: print pages call `window.print()` on load; the
+ * capture never opens the browser's print window, so print does nothing here, and page code can neither put it back nor redefine it.
  */
 export function captureInitSource() {
   return `(() => {
+  try {
+    if (typeof window !== 'undefined') Object.defineProperty(window, 'print', { value: () => {}, writable: false, configurable: false });
+  } catch { /* already fixed in this frame */ }
   try {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {

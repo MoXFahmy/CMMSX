@@ -31,8 +31,11 @@
       "text": { "en": "Press **[[safety.wo.requestPermit]]** to ask for the permit. Work can't start until it is issued.",
                 "ar": "اضغط **[[safety.wo.requestPermit]]** لطلب التصريح. ولا يبدأ العمل حتى يصدر التصريح." } },
     { "shot": "permit", "anchor": "permit.request.type", "note": "warning",
-      "text": { "en": "Fill in **[[safety.wo.permitType]]**, **[[safety.wo.permitDescription]]** and **[[safety.wo.holder]]**, then press **[[safety.wo.requestPermit]]**.",
-                "ar": "املأ **[[safety.wo.permitType]]** و**[[safety.wo.permitDescription]]** و**[[safety.wo.holder]]**، ثم اضغط **[[safety.wo.requestPermit]]**." } },
+      "text": { "en": "Fill in **[[safety.wo.permitType]]** and **[[safety.wo.permitDescription]]**.",
+                "ar": "املأ **[[safety.wo.permitType]]** و**[[safety.wo.permitDescription]]**." } },
+    { "shot": "permit", "anchor": "permit.request.holder", "note": "warning",
+      "text": { "en": "Under **[[safety.wo.holder]]**, select who holds it, then press **[[safety.wo.requestPermit]]**.",
+                "ar": "ضمن **[[safety.wo.holder]]**، اختر من يحمله، ثم اضغط **[[safety.wo.requestPermit]]**." } },
     { "shot": null, "noShot": "Sign off appears only after every lock has come off, which the phone guides show.", "note": "warning",
       "text": { "en": "After every lock has come off, press **[[safety.wo.signOff]]** in **[[safety.wo.locks]]**. The job can't be completed before that.",
                 "ar": "بعد إزالة كل الأقفال، اضغط **[[safety.wo.signOff]]** في قسم **[[safety.wo.locks]]**. ولا يمكن إكمال أمر العمل قبل ذلك." } }
