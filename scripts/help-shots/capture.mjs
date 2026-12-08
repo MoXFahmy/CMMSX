@@ -9,6 +9,8 @@
  * Output: every secret of the run is listed in SECRETS, and everything printed goes through say() or fail(), which pass it through
  * lib.redact first.
  * Exit codes: 0 done, 1 failed (the guide, shot or step and anchor are named), 2 wrong arguments, 3 too many pictures changed.
+ * HELP_SHOTS_KEEP_GOING=1 (0.44.0): a guide that fails is noted and the run goes on with the next guide and organization; at the end every
+ * failure is listed and the run fails (exit 1) with nothing written. Setup and fixture errors still stop it at once.
  */
 import { chromium, request } from '@playwright/test';
 import pixelmatch from 'pixelmatch';
@@ -30,15 +32,20 @@ const APP = lib.APP_ORIGIN;
 const MAILPIT = process.env.MAILPIT_URL || 'http://mailpit:8025';
 const MAP_HOSTS = (process.env.MAP_HOSTS || '').split(/\s+/).filter(Boolean);
 const ALLOW_CHURN = process.env.HELP_SHOTS_ALLOW_CHURN === '1';
+// A shakedown run lists every faulty guide in one go instead of stopping at the first (one restart per fault otherwise).
+const KEEP_GOING = process.env.HELP_SHOTS_KEEP_GOING === '1';
 const LANGS = ['en', 'ar'];
 const MB = 1024 * 1024;
 
 /** The run's secrets (the users' passwords); the two printers below blank them out of everything they print. */
 const SECRETS = [];
+/** Keep-going mode: every guide that failed, `{ org, guide, message }`; fail() lists them first, whatever ends the run. */
+const FAILURES = [];
 function say(text) {
   console.log(lib.redact(text, SECRETS));
 }
 function fail(text, code) {
+  if (FAILURES.length > 0) say(lib.keepGoingReport(FAILURES));
   console.error(lib.redact(text, SECRETS));
   process.exit(code);
 }
@@ -423,7 +430,15 @@ async function openSession(run, browser, setup, device, user, { own = null } = {
     await context.close();
     if (own) await own.close();
   };
-  if (user !== 'none') await signIn(session, setup.users[user]);
+  if (user !== 'none') {
+    try {
+      await signIn(session, setup.users[user]);
+    } catch (e) {
+      // Nobody holds a session that could not sign in, so it is closed here (keep-going mode goes on with the next guide).
+      await session.close().catch(() => {});
+      throw e;
+    }
+  }
   return session;
 }
 
@@ -436,12 +451,18 @@ async function signIn(session, user) {
     await session.net.idle(label);
     await fillField(await actionTarget(page, 'auth.login.email', label), user.email, label);
     await fillField(await actionTarget(page, 'auth.login.password', label), user.pw, label, '{password}');
-    const synced = device === 'phone'
-      ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tech/bundle' && r.status() === 200, { timeout: 60_000 })
-      : null;
-    await (await actionTarget(page, 'auth.login.submit', label)).click();
-    if (synced) await synced;
-    else await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60_000 });
+    const submit = await actionTarget(page, 'auth.login.submit', label);
+    if (device === 'phone') {
+      // The first sync is waited for together with the click: a click that fails leaves no wait behind to end a keep-going run later as
+      // an unhandled rejection.
+      await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tech/bundle' && r.status() === 200, { timeout: 60_000 }),
+        submit.click(),
+      ]);
+    } else {
+      await submit.click();
+      await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60_000 });
+    }
     await session.net.idle(label);
   } catch (e) {
     throw e instanceof RunError ? e : new RunError(`${label}: ${e.message}`);
@@ -484,20 +505,23 @@ async function visibleRect(page, anchor, message) {
 /**
  * Picture fix 1 (M3, S13) and carry-over 7: runs in the page on an anchor's element. Its rect, and the fixed and sticky elements around it
  * that could be bars staying on the screen, neither holding the element nor held by it (a tab's own bar is no bar to it), as candidates for
- * lib.stayingBars, which decides. A sticky element's box is its scroll box (a modal's body, say), else the screen; `onTop` is whether the
- * element is on top at its middle (a bar under a dialog's overlay is not). Viewport CSS pixels.
+ * lib.stayingBars, which decides. A sticky element's box is its scroll box (a modal's body, say), else the screen, and `inBox` is whether
+ * that box holds the anchor (0.44.0: a data table's sticky header covers nothing outside the table); `onTop` is whether the element is on
+ * top at its middle (a bar under a dialog's overlay is not). Viewport CSS pixels.
  */
 function barsAround(el) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const screen = { top: 0, bottom: vh, width: vw };
   const offset = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
-  const scrollBox = (b) => {
+  // The nearest ancestor below the body that clips (a scroll box), or null for the screen.
+  const scroller = (b) => {
     for (let s = b.parentElement; s && s !== document.body && s !== document.documentElement; s = s.parentElement) {
-      if (/(auto|scroll|overlay|hidden)/.test(getComputedStyle(s).overflowY)) { const r = s.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; }
+      if (/(auto|scroll|overlay|hidden)/.test(getComputedStyle(s).overflowY)) return s;
     }
-    return screen;
+    return null;
   };
+  const boxOf = (s) => { if (!s) return screen; const r = s.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; };
   const candidates = [];
   for (const b of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(b);
@@ -505,9 +529,10 @@ function barsAround(el) {
     const r = b.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
+    const s = cs.position === 'sticky' ? scroller(b) : null;
     candidates.push({
       position: cs.position, top: offset(cs.top), bottom: offset(cs.bottom), y: r.top, height: r.height, width: r.width,
-      box: cs.position === 'sticky' ? scrollBox(b) : screen, onTop: !!hit && b.contains(hit),
+      box: boxOf(s), onTop: !!hit && b.contains(hit), inBox: !s || s.contains(el),
     });
   }
   const r = el.getBoundingClientRect();
@@ -1021,6 +1046,7 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
   const codes = scanArgs(guide).map((c) => lib.fillPath(c, values, guide.id));
   let session;
   let own = false;
+  const key = `${capture.user}/${device}`;
   if (codes.length > 0) {
     // A guide that scans gets its own browser, whose fake camera shows its code.
     const browser = await chromium.launch({ args: [...CHROMIUM_ARGS, `--use-file-for-fake-video-capture=${qrVideo(codes[0])}`] });
@@ -1030,13 +1056,13 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
     session = await openSession(run, run.browser, setup, device, 'none');
     own = true;
   } else {
-    const key = `${capture.user}/${device}`;
     if (!sessions.has(key)) sessions.set(key, await openSession(run, run.browser, setup, device, capture.user));
     session = sessions.get(key);
   }
   session.label = `${setup.org} ${guide.id}`;
   const account = setup.users[capture.user === 'none' ? 'technician' : capture.user];
   const g = { guide, lang: setup.lang, device, page: session.page, context: session.context, session, values, account };
+  let done = false;
   try {
     session.state.offline = false;
     await session.context.setOffline(false);
@@ -1050,8 +1076,16 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
       }
     }
     await afterGuide(g);
+    done = true;
   } finally {
-    if (own) await session.close();
+    if (done) {
+      if (own) await session.close();
+    } else {
+      // A failed guide may leave its page offline, mid-dialog or holding unsent changes: its session is closed, and a shared one dropped,
+      // so the next guide of that user and device (keep-going mode) signs in afresh. A close that fails too does not hide the guide's error.
+      if (!own) sessions.delete(key);
+      await session.close().catch(() => {});
+    }
   }
 }
 
@@ -1178,11 +1212,26 @@ async function main() {
       say(`${org}: capturing ${selected.length} guide(s)…`);
       const sessions = new Map();
       try {
-        for (const id of selected) await captureGuide(run, setup, guides.get(id), fixtureValues, sessions);
+        for (const id of selected) {
+          try {
+            await captureGuide(run, setup, guides.get(id), fixtureValues, sessions);
+          } catch (e) {
+            if (!KEEP_GOING) throw e;
+            // captureGuide has closed the guide's session(s); the next guide opens fresh ones.
+            const [message] = failure(e);
+            FAILURES.push({ org, guide: id, message });
+            say(lib.keepGoingLine(org, id, message));
+            // Every guide after a crashed Chromium would fail the same way: the run stops here, with what failed so far.
+            if (!run.browser.isConnected()) throw new RunError(`${org}: Chromium closed during ${id}; the run cannot go on.`);
+          }
+        }
       } finally {
         for (const s of sessions.values()) await s.close();
       }
     }
+    // Keep-going mode: a run with a failed guide writes nothing; the pictures captured in memory are dropped (no plan, write or probe).
+    // fail() lists the failures above this line; a setup or fixture error, which still stops the run at once, gets the same list.
+    if (FAILURES.length > 0) throw new RunError(`${FAILURES.length} guide(s) failed (listed above); nothing was written.`);
 
     const p = plan(run, args.only);
     const budget = lib.budgetCheck({ rewrittenMB: p.writtenBytes / MB, totalMB: p.totalBytes / MB, allowChurn: ALLOW_CHURN });

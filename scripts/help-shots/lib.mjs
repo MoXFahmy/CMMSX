@@ -209,7 +209,9 @@ export function boxesFor(rects, crop, dpr) {
  * and at least half as wide as its box; a sticky one only while stuck to its box's top or bottom edge (`top` or `bottom` its CSS offset,
  * null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays at the
  * top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
- * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop }`, viewport CSS pixels.
+ * A sticky element covers only what scrolls in its own box, so one whose box does not hold the anchor (`inBox` false) is no bar to it
+ * (0.44.0): a data table's header, sticky at the top of the table's own scroll area, never hides a tab above the table (asset-components).
+ * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop, inBox }`, viewport CSS pixels.
  */
 export function stayingBars(candidates, vh) {
   const near = (a, b) => Math.abs(a - b) <= 1;
@@ -217,6 +219,7 @@ export function stayingBars(candidates, vh) {
     .filter((c) => {
       if (!c.onTop || c.height <= 0 || c.height >= vh / 2 || c.y + c.height <= 0 || c.y >= vh || c.width < c.box.width / 2) return false;
       if (c.position !== 'sticky') return true;
+      if (c.inBox === false) return false;
       return (c.top !== null && near(c.y, c.box.top + c.top)) || (c.bottom !== null && near(c.box.bottom - (c.y + c.height), c.bottom));
     })
     .map((c) => ({ y: c.y, height: c.height }));
@@ -323,6 +326,24 @@ export function keepDecision(old, next, changedRatio) {
 
 export function budgetCheck({ rewrittenMB, totalMB, allowChurn }) {
   return { warn: rewrittenMB > WARN_REWRITTEN_MB, stop: rewrittenMB > STOP_REWRITTEN_MB && !allowChurn, over: totalMB > TOTAL_BUDGET_MB };
+}
+
+/** HELP_SHOTS_KEEP_GOING=1 (0.44.0): the line said when a guide fails and the run goes on; its message's first line (all of it at the end). */
+export const keepGoingLine = (org, guide, message) => `${org}: ${guide} failed; going on. ${String(message).split('\n')[0]}`;
+
+/**
+ * HELP_SHOTS_KEEP_GOING=1 (0.44.0): every guide that failed, `{ org, guide, message }` in run order, as one text: grouped by organization
+ * in the order they ran, a block per guide with its full message indented under it, so one run lists every faulty guide.
+ */
+export function keepGoingReport(failures) {
+  const byOrg = new Map();
+  for (const f of failures) byOrg.set(f.org, [...(byOrg.get(f.org) ?? []), f]);
+  const lines = [`${failures.length} guide(s) failed in this keep-going run:`];
+  for (const [org, list] of byOrg) {
+    lines.push('', `${org} (${list.length}):`);
+    for (const f of list) lines.push(`  ${f.guide}:`, ...String(f.message).split('\n').map((l) => `    ${l}`));
+  }
+  return lines.join('\n');
 }
 
 /**

@@ -89,3 +89,4 @@ services:
       MAILPIT_URL: http://mailpit:8025
       MAP_HOSTS: https://tiles.openfreemap.org
       HELP_SHOTS_ALLOW_CHURN: ${HELP_SHOTS_ALLOW_CHURN:-}
+      HELP_SHOTS_KEEP_GOING: ${HELP_SHOTS_KEEP_GOING:-}

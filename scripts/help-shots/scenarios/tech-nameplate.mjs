@@ -71,9 +71,9 @@ export default async ({ page, shot, fixtures, lang, act, camera }) => {
     await act(['wait', 'tech.nameplate.photo']);
     await shot('start');
 
-    const chooser = page.waitForEvent('filechooser');
-    await act(['click', 'tech.nameplate.photo']);
-    await (await chooser).setFiles(join(camera, 'nameplate.png'));
+    // Waited for together with the click: a click that fails leaves no wait behind to end a keep-going run later.
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), act(['click', 'tech.nameplate.photo'])]);
+    await chooser.setFiles(join(camera, 'nameplate.png'));
     // The photo is shrunk on the phone first; Send turns on once its preview is there.
     await page.locator('[data-help="tech.nameplate.send"]:not([disabled])').waitFor({ state: 'visible', timeout: 15_000 });
     await shot('photo');

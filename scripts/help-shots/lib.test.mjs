@@ -610,6 +610,61 @@ test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and s
   assert.deepEqual(lib.stayingBars([bar({ width: 620, box: { top: 0, bottom: 800, width: 1280 } })], 800), []);
 });
 
+test('stayingBars (0.44.0): a sticky header covers only what is in its own scroll box (asset-components)', () => {
+  // The asset page on the desktop: the shell's fixed header (y 0 to 56), and the components table's header, sticky at the top of the
+  // table's own scroll area (y 302 to 342, the area 960 px wide). The Components tab sits above the table at y 184 to 220.
+  const shell = { position: 'fixed', top: 0, bottom: null, y: 0, height: 56, width: 1280, box: { top: 0, bottom: 800, width: 1280 }, onTop: true, inBox: true };
+  const tableHead = (inBox) => ({ position: 'sticky', top: 0, bottom: null, y: 302, height: 40, width: 960, box: { top: 302, bottom: 422, width: 960 }, onTop: true, inBox });
+  const tab = { x: 300, y: 184, width: 120, height: 36 };
+  // Before: the table's header closed the band at 342, so the tab was "under a bar that stays on the screen" (no scroll can help: the
+  // page is at its top and the header always sits below the tab).
+  assert.equal(lib.clearOfBars(tab, lib.freeBand(lib.stayingBars([shell, tableHead(undefined)], 800), 800)), null);
+  // Now: the tab is not in the table's scroll area, so only the shell's header counts and the tab shows in full.
+  const forTab = lib.stayingBars([shell, tableHead(false)], 800);
+  assert.deepEqual(forTab, [{ y: 0, height: 56 }]);
+  assert.deepEqual(lib.clearOfBars(tab, lib.freeBand(forTab, 800)), tab);
+  // A row inside the table still meets its header: a row scrolled half under it is cut to the part below it.
+  const row = { x: 300, y: 322, width: 960, height: 40 };
+  assert.deepEqual(lib.clearOfBars(row, lib.freeBand(lib.stayingBars([shell, tableHead(true)], 800), 800)), { ...row, y: 342, height: 20 });
+  // A fixed bar has no scroll box of its own: inBox does not apply to it.
+  assert.deepEqual(lib.stayingBars([{ ...shell, inBox: false }], 800), [{ y: 0, height: 56 }]);
+});
+
+test('keepGoingLine and keepGoingReport (0.44.0): one line per failure as it happens, then every failure grouped by organization', () => {
+  const step1 = 'asset-components step 1: anchor asset.tab.components is under a bar that stays on the screen; scroll to it first.';
+  assert.equal(lib.keepGoingLine('en-1', 'asset-components', step1), `en-1: asset-components failed; going on. ${step1}`);
+  // A failure that is not a RunError is its stack: only its first line is said at once.
+  const stack = 'TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.\n    at scan (/opt/capture/src/capture.mjs:712:16)';
+  assert.equal(lib.keepGoingLine('ar-2', 'tech-scan', stack), 'ar-2: tech-scan failed; going on. TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.');
+  const report = lib.keepGoingReport([
+    { org: 'en-1', guide: 'asset-components', message: step1 },
+    { org: 'en-1', guide: 'pm-add', message: 'pm-add shot form, action 2 (click pm.save): anchor pm.save is not on the screen.' },
+    { org: 'ar-2', guide: 'tech-scan', message: stack },
+  ]);
+  assert.equal(report, [
+    '3 guide(s) failed in this keep-going run:',
+    '',
+    'en-1 (2):',
+    '  asset-components:',
+    `    ${step1}`,
+    '  pm-add:',
+    '    pm-add shot form, action 2 (click pm.save): anchor pm.save is not on the screen.',
+    '',
+    'ar-2 (1):',
+    '  tech-scan:',
+    '    TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.',
+    '        at scan (/opt/capture/src/capture.mjs:712:16)',
+  ].join('\n'));
+  // The runner: unset, a guide's error ends the run as before; set, it is noted and the loop goes on. Whatever ends the run (the count of
+  // failed guides, a setup error, an unhandled rejection) goes through fail(), which lists the failures first; plan and write never run.
+  const cap = source('./capture.mjs');
+  assert.match(cap, /^const KEEP_GOING = process\.env\.HELP_SHOTS_KEEP_GOING === '1';$/m);
+  assert.match(cap, /if \(!KEEP_GOING\) throw e;/);
+  assert.match(cap, /^function fail\(text, code\) \{\n {2}if \(FAILURES\.length > 0\) say\(lib\.keepGoingReport\(FAILURES\)\);$/m);
+  assert.match(cap, /if \(FAILURES\.length > 0\) throw new RunError\(`\$\{FAILURES\.length\} guide\(s\) failed \(listed above\); nothing was written\.`\);\n\n {4}const p = plan\(/);
+  assert.match(source('../help-shots.sh'), /^export HELP_SHOTS_KEEP_GOING="\$\{HELP_SHOTS_KEEP_GOING:-\}"$/m);
+});
+
 test('signaturePath: a fixed stroke inside the pad', () => {
   const pts = lib.signaturePath({ x: 10, y: 20, width: 200, height: 100 });
   assert.ok(pts.length >= 8);

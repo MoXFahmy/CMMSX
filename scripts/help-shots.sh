@@ -8,6 +8,7 @@
 #
 # Exit codes: 0 done, 1 failed (the runner names the guide, step and anchor), 2 wrong arguments, 3 too many pictures changed
 # (HELP_SHOTS_ALLOW_CHURN=1 accepts them).
+# HELP_SHOTS_KEEP_GOING=1: a guide that fails does not stop the run; every failing guide is listed at the end, then exit 1, nothing written.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,6 +54,7 @@ export COMPOSE_PROJECT_NAME=cmx-help SQL_PORT=14339 APP_PORT=18089 MAIL_UI_PORT=
 SA_PASSWORD="$(openssl rand -hex 16)Aa1!"
 export SA_PASSWORD
 export HELP_SHOTS_ALLOW_CHURN="${HELP_SHOTS_ALLOW_CHURN:-}"
+export HELP_SHOTS_KEEP_GOING="${HELP_SHOTS_KEEP_GOING:-}"
 
 COMPOSE=(docker compose -f docker-compose.yml -f scripts/help-shots/compose.yml)
 
