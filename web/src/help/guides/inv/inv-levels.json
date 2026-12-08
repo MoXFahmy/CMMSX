@@ -37,8 +37,8 @@
       "text": { "en": "Select a row to see how its levels were worked out. Press **[[stock.explain]]** to have it put in plain words.",
                 "ar": "اختر سطرًا لترى كيف حُسبت مستوياته. واضغط زر **[[stock.explain]]** لتحصل على شرح بكلمات بسيطة." } },
     { "shot": "all", "anchor": "inv.levels.propose",
-      "text": { "en": "Tick the rows to change, then press the propose button. Another person allowed to approve decides each change.",
-                "ar": "ضع علامة على السطور التي تريد تغييرها، ثم اضغط زر الاقتراح. ويقرر كل تغيير شخص آخر له صلاحية الاعتماد." } }
+      "text": { "en": "Tick the rows to change, then press the propose button. By default, another person allowed to approve decides each change.",
+                "ar": "ضع علامة على السطور التي تريد تغييرها، ثم اضغط زر الاقتراح. ويقرر كل تغيير افتراضيًا شخص آخر له صلاحية الاعتماد." } }
   ],
   "related": ["inv-undo", "inv-part", "pur-proposal", "inv-shortages"],
   "capture": {

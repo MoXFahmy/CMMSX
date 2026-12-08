@@ -22,14 +22,17 @@
       "text": { "en": "On a serial-numbered part's page, select **[[units.tab]]**.",
                 "ar": "في صفحة قطعة ذات أرقام تسلسلية، اختر تبويب **[[units.tab]]**." } },
     { "shot": "part", "anchor": "inv.part-units.add",
-      "text": { "en": "Press **[[units.register]]** to add units. Select **[[units.registerFound]]** for one in a store, or **[[units.registerFitted]]** for one on an asset.",
-                "ar": "اضغط زر **[[units.register]]** لإضافة وحدات. واختر خيار **[[units.registerFound]]** لوحدة في مخزن، أو خيار **[[units.registerFitted]]** لوحدة مركّبة على أصل." } },
+      "text": { "en": "Press **[[units.register]]** to add units, whether they are in a store or fitted on an asset.",
+                "ar": "اضغط زر **[[units.register]]** لإضافة وحدات، سواء كانت في مخزن أو مركّبة على أصل." } },
     { "shot": "part", "anchor": "inv.part-units.first",
       "text": { "en": "Each row is one unit. **[[common.status]]** shows if it is in store, fitted, at repair or scrapped, and **[[units.where]]** says where.",
                 "ar": "كل سطر وحدة واحدة. ويبيّن عمود **[[common.status]]** هل هي في المخزن أو مركّبة أو قيد الإصلاح أو مُتلفة، ويذكر عمود **[[units.where]]** مكانها." } },
-    { "shot": "part",
-      "text": { "en": "Press **⋯** on a unit's row, then select **[[units.action.sendForRepair]]**. Select **[[units.action.backFromRepair]]** the same way when it returns.",
-                "ar": "اضغط زر **⋯** في سطر الوحدة، ثم اختر خيار **[[units.action.sendForRepair]]**. واختر خيار **[[units.action.backFromRepair]]** بالطريقة نفسها عند عودتها." } },
+    { "shot": "menu", "anchor": "inv.part-units.repair",
+      "text": { "en": "Press **⋯** on a unit's row, then select **[[units.action.sendForRepair]]**.",
+                "ar": "اضغط زر **⋯** في سطر الوحدة، ثم اختر خيار **[[units.action.sendForRepair]]**." } },
+    { "shot": null, "noShot": "Back from repair shows only for a unit at repair, so it is not pictured.",
+      "text": { "en": "When the unit comes back, select **[[units.action.backFromRepair]]** in the same menu.",
+                "ar": "وعند عودة الوحدة، اختر خيار **[[units.action.backFromRepair]]** من القائمة نفسها." } },
     { "shot": "units", "anchor": "inv.units.search",
       "text": { "en": "Search **[[units.allUnits]]** by serial, asset or part number to find any unit of any part.",
                 "ar": "ابحث في صفحة **[[units.allUnits]]** بالرقم التسلسلي أو رقم الأصل أو رقم القطعة للعثور على أي وحدة." } },
@@ -44,6 +47,7 @@
     "start": "/inventory/parts/{part}",
     "shots": [
       { "id": "part", "do": [["goto", "/inventory/parts/{part}"], ["tab", "units"], ["wait", "inv.part-units.first"]] },
+      { "id": "menu", "do": [["open", "inv.part-units.actions"], ["wait", "inv.part-units.repair"]], "crop": "page" },
       { "id": "units", "do": [["goto", "/inventory/units"], ["wait", "inv.units.first"]] }
     ]
   }

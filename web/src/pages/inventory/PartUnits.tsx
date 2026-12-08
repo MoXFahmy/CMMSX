@@ -282,9 +282,9 @@ export function PartUnits({ part }: { part: PartDetail }) {
                   <Table.Td><Text fz="sm" c={ending ? (r.endOfLifeOn! < today ? 'red' : 'orange') : undefined}>{fmtDate(r.endOfLifeOn)}</Text></Table.Td>
                   <Table.Td ta="end">{r.repairCount > 0 ? <Text fz="sm">{r.repairCount} · {fmtPrice(r.repairCost, currency)}</Text> : '—'}</Table.Td>
                   <Table.Td>{((transact && actionsFor(r.state).length > 0) || (canSetCondition && r.state !== 'Scrapped')) && <Menu position="bottom-end">
-                    <Menu.Target><ActionIcon variant="subtle" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+                    <Menu.Target><ActionIcon {...helpFirst(i, 'inv.part-units.actions')} variant="subtle" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
                     <Menu.Dropdown>{transact && actionsFor(r.state).map((a) =>
-                      <Menu.Item key={a} color={a === 'scrap' ? 'red' : undefined} onClick={() => setActing({ unit: r, action: a })}>{t(`units.action.${a}`)}</Menu.Item>)}
+                      <Menu.Item {...(a === 'sendForRepair' ? { 'data-help': 'inv.part-units.repair' } : {})} key={a} color={a === 'scrap' ? 'red' : undefined} onClick={() => setActing({ unit: r, action: a })}>{t(`units.action.${a}`)}</Menu.Item>)}
                       {canSetCondition && r.state !== 'Scrapped' && <Menu.Item onClick={() => setSetting(r)}>{t('units.setCondition')}</Menu.Item>}</Menu.Dropdown>
                   </Menu>}</Table.Td>
                 </Table.Tr>

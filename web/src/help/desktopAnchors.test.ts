@@ -137,7 +137,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'inv.cycle.list', 'inv.cycle.today', 'inv.cycle.continue',
     'inv.pick.store', 'inv.pick.day', 'inv.pick.first', 'inv.pick.stage', 'inv.pick.ready-all', 'inv.pick.print',
     'inv.transfers.new', 'inv.transfers.first', 'inv.ship.from', 'inv.ship.to', 'inv.ship.qty', 'inv.ship.send', 'inv.ship.receive', 'inv.ship.part',
-    'inv.units.search', 'inv.units.first', 'inv.units.ending', 'inv.part-units.add', 'inv.part-units.first',
+    'inv.units.search', 'inv.units.first', 'inv.units.ending', 'inv.part-units.add', 'inv.part-units.first', 'inv.part-units.actions', 'inv.part-units.repair',
     'inv.kits.make', 'inv.kits.per-kit', 'inv.kits.save', 'inv.kits.assemble', 'inv.kits.how-many', 'inv.kits.add-part', 'inv.kits.part',
     'inv.changes.first', 'inv.change.details', 'inv.change.approve', 'inv.change.reject', 'inv.change.withdraw',
     'inv.tools.first', 'inv.tools.checkout', 'inv.tools.return', 'inv.tools.lost', 'inv.tools.overdue', 'inv.tools.to', 'inv.tools.due', 'inv.tools.save',
