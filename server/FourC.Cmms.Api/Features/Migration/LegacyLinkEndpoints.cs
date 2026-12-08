@@ -213,10 +213,13 @@ public static class LegacyLinkEndpoints
         var link = await db.LegacyLinks.FirstOrDefaultAsync(ct);
         if (link is null) return OperatorAuth.Problem(LegacyImportTexts.NoLink, StatusCodes.Status404NotFound);
         if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.StopShadowFirst);
-        if (link.SharedFromTenantId is null &&
-            await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking().Where(l => l.SharedFromTenantId == id)
-                .Join(db.Tenants.AsNoTracking(), l => l.TenantId, x => x.Id, (l, x) => x.ShadowSince).AnyAsync(s => s != null, ct))
-            return OperatorAuth.Problem(LegacyImportTexts.StopShadowFirst);
+        if (link.SharedFromTenantId is null)
+        {
+            // Two queries, so the lift on the links (rows of other organizations) never reaches the clients' own query.
+            var sharerIds = await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking().Where(l => l.SharedFromTenantId == id).Select(l => l.TenantId).ToListAsync(ct);
+            if (sharerIds.Count > 0 && await db.Tenants.AsNoTracking().AnyAsync(x => sharerIds.Contains(x.Id) && x.ShadowSince != null, ct))
+                return OperatorAuth.Problem(LegacyImportTexts.StopShadowFirst);
+        }
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
 
         var sharers = new List<(Guid Id, string Name)>();
