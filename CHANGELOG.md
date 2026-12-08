@@ -4,7 +4,7 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
-## [0.45.0] - <release date>
+## [0.45.0] - 2026-12-08
 
 **4CSQL shadow sync.** A client can keep working in 4CSQL for weeks or months while CMX **copies its live 4CSQL database every night** and shows
 the same, current data, so people learn CMX on their own data. CMX reads over a private network with a login that can only read, never writes
