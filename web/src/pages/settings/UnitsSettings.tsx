@@ -67,9 +67,9 @@ export function UnitsSettings({ editable }: { editable: boolean }) {
       </Table>
       <Modal opened={opened} onClose={m.close} title={editing.id ? t('units.edit') : t('units.new')}>
         <Stack>
-          <TextInput label={t('units.symbol')} required maxLength={30} value={editing.symbol} onChange={(e) => setEditing({ ...editing, symbol: e.currentTarget.value })} data-autofocus />
-          <TextInput label={t('lists.nameEn')} maxLength={100} placeholder={editing.symbol} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
-          <TextInput label={t('lists.nameAr')} maxLength={100} dir="rtl" value={editing.nameAr} onChange={(e) => setEditing({ ...editing, nameAr: e.currentTarget.value })} />
+          <TextInput data-help="settings.units.symbol" label={t('units.symbol')} required maxLength={30} value={editing.symbol} onChange={(e) => setEditing({ ...editing, symbol: e.currentTarget.value })} data-autofocus />
+          <TextInput data-help="settings.units.name" label={t('lists.nameEn')} maxLength={100} placeholder={editing.symbol} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
+          <TextInput data-help="settings.units.name-ar" label={t('lists.nameAr')} maxLength={100} dir="rtl" value={editing.nameAr} onChange={(e) => setEditing({ ...editing, nameAr: e.currentTarget.value })} />
           <Switch label={t('common.active')} checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.currentTarget.checked })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.units.save" loading={busy} disabled={!editing.symbol.trim()} onClick={save}>{t('common.save')}</Button></Group>
         </Stack>

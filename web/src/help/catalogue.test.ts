@@ -309,6 +309,31 @@ const CATALOGUE: Row[] = [
     n: 118, id: 'pm-points', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/points', '/pm/meters'],
     permissions: ['pm.manage', 'meters.record'], user: 'engineer',
   },
+  {
+    n: 119, id: 'inv-overview', area: 'inv', kind: 'learn', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory', '/inventory/parts', '/inventory/groups'],
+    permissions: ['inventory.view'], user: 'storekeeper',
+  },
+  {
+    n: 120, id: 'inv-part', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/parts/new', '/inventory/parts', '/inventory/parts/:id/edit'],
+    permissions: ['inventory.manage'], user: 'storekeeper',
+  },
+  {
+    n: 121, id: 'inv-stores', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['admin'], routes: ['/inventory/stores', '/settings/units', '/settings/inventory'],
+    permissions: ['inventory.manage', 'settings.manage'], user: 'admin',
+  },
+  {
+    n: 122, id: 'inv-receive', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/parts/:id', '/inventory/transactions'],
+    permissions: ['inventory.transact'], user: 'storekeeper',
+  },
+  {
+    n: 123, id: 'inv-issue', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/parts', '/inventory/parts/:id'],
+    permissions: ['inventory.transact'], user: 'storekeeper',
+  },
+  { n: 124, id: 'inv-transfer', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/transfers'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  { n: 125, id: 'inv-shortages', area: 'inv', kind: 'learn', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/shortages'], permissions: ['inventory.view'], user: 'storekeeper' },
+  { n: 126, id: 'inv-pick', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/pick-lists'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  { n: 127, id: 'inv-count', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/counts'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  { n: 128, id: 'inv-cycle', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/cycle-counts'], permissions: ['inventory.transact'], user: 'storekeeper' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

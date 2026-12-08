@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "inv-count",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/counts"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Count stock with a count list", "ar": "اجرد المخزون بقائمة جرد" },
+  "summary": {
+    "en": "Open a stock count for a store, count its shelves on the phone, then review the differences and post them.",
+    "ar": "افتح جردًا لمخزن، واجرد رفوفه من الهاتف، ثم راجع الفروق ورحّلها."
+  },
+  "keywords": {
+    "en": ["stock count", "count stock", "stocktake", "inventory count", "physical count", "count list", "differences", "post count", "shelf count", "adjustment"],
+    "ar": ["جرد", "جرد المخزون", "الجرد الفعلي", "عد المخزون", "قائمة جرد", "الفروق", "ترحيل الجرد", "جرد الرفوف", "تسوية", "عملية جرد"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.counts.new",
+      "text": { "en": "On **[[inv.tabs.counts]]**, press **[[invPhone.newCount]]**.",
+                "ar": "في تبويب **[[inv.tabs.counts]]**، اضغط زر **[[invPhone.newCount]]**." } },
+    { "shot": "new", "anchor": "inv.counts.store",
+      "text": { "en": "Fill in the **[[invPhone.store]]** and a **[[common.name]]** that says what you count.",
+                "ar": "املأ حقل **[[invPhone.store]]**، وحقل **[[common.name]]** باسم يوضح ما ستجرده." } },
+    { "shot": "new", "anchor": "inv.counts.open",
+      "text": { "en": "Press **[[invPhone.openCount]]** to start the count.",
+                "ar": "اضغط زر **[[invPhone.openCount]]** لبدء الجرد." } },
+    { "shot": "listed", "note": "tip",
+      "text": { "en": "Then count the shelves with the phone app, even without signal.",
+                "ar": "ثم اجرد الرفوف من تطبيق الهاتف، حتى دون شبكة." } },
+    { "shot": "listed", "anchor": "inv.counts.first",
+      "text": { "en": "When the counting is done, select the count in the list.",
+                "ar": "بعد انتهاء الجرد، اختر الجرد من القائمة." } },
+    { "shot": "drawer",
+      "text": { "en": "Each line shows what is **[[invPhone.expected]]**, what was **[[invPhone.counted]]** and the **[[invPhone.difference]]**.",
+                "ar": "يعرض كل سطر عمود **[[invPhone.expected]]** وعمود **[[invPhone.counted]]** وعمود **[[invPhone.difference]]**." } },
+    { "shot": "drawer", "anchor": "inv.counts.post",
+      "text": { "en": "Check the differences, then press the post button above the list. Each difference becomes a stock adjustment.",
+                "ar": "راجع الفروق، ثم اضغط زر الترحيل أعلى القائمة. ويصبح كل فرق تسوية في المخزون." } }
+  ],
+  "related": ["tech-count", "inv-cycle", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "store": "inv-count-store", "count": "inv-count-list" },
+    "start": "/inventory/counts",
+    "shots": [
+      { "id": "list", "do": [["goto", "/inventory/counts"], ["wait", "inv.counts.new"]] },
+      { "id": "new", "do": [
+        ["open", "inv.counts.new"],
+        ["select", "inv.counts.store", { "en": "CAI-SEAL · Seals and gaskets store", "ar": "CAI-SEAL · مخزن موانع التسرب والحشيات" }],
+        ["fill", "inv.counts.name", { "en": "May shelf count", "ar": "جرد الرفوف لشهر مايو" }]
+      ], "crop": "modal" },
+      { "id": "listed", "do": [["press", "Escape"], ["gone", "inv.counts.open"], ["wait", "inv.counts.first"]] },
+      { "id": "drawer", "do": [["open", "inv.counts.first"], ["wait", "inv.counts.post"]], "crop": "page" }
+    ]
+  }
+}

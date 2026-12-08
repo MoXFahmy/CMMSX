@@ -129,7 +129,7 @@ export function PartFormPage() {
             <Card p={0}>
               <Group justify="space-between" p="md">
                 <Stack gap={0}><Title order={5}>{t('inv.stockLevels')}</Title><Text fz="xs" c="dimmed">{t('inv.levelsHint')}</Text></Stack>
-                <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={(stores ?? []).length <= levels.length}
+                <Button data-help="inv.part.add-store" size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={(stores ?? []).length <= levels.length}
                   onClick={() => form.insertListItem('levels', { storeId: null, bin: '', minLevel: 0, reorderLevel: 0, maxLevel: 0, reorderQuantity: 0 })}>{t('inv.addStore')}</Button>
               </Group>
               <Table.ScrollContainer minWidth={720}>

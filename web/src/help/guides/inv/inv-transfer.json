@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "inv-transfer",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/transfers"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Move stock between stores", "ar": "انقل المخزون بين المخازن" },
+  "summary": {
+    "en": "Ship parts from one store to another. They stay in transit until the receiving store receives them.",
+    "ar": "اشحن القطع من مخزن إلى آخر، فتبقى في الطريق حتى يستلمها المخزن المستلم."
+  },
+  "keywords": {
+    "en": ["transfer", "move stock", "shipment", "ship parts", "between stores", "in transit", "send parts", "receive shipment", "other site", "stock transfer"],
+    "ar": ["تحويل", "نقل المخزون", "شحنة", "شحن القطع", "بين المخازن", "في الطريق", "إرسال القطع", "استلام شحنة", "موقع آخر", "تحويل مخزني"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.transfers.new",
+      "text": { "en": "On **[[inv.tabs.transfers]]**, press **[[inv.ship.new]]**.",
+                "ar": "في تبويب **[[inv.tabs.transfers]]**، اضغط زر **[[inv.ship.new]]**." } },
+    { "shot": "ship", "anchor": "inv.ship.from",
+      "text": { "en": "Select the sending store in **[[inv.fromStore]]**.",
+                "ar": "اختر المخزن المرسل في حقل **[[inv.fromStore]]**." } },
+    { "shot": "ship", "anchor": "inv.ship.to",
+      "text": { "en": "Select the receiving store in **[[inv.toStore]]**. Its site shows in brackets after its name.",
+                "ar": "اختر المخزن المستلم في حقل **[[inv.toStore]]**. ويظهر موقعه بين قوسين بعد اسمه." } },
+    { "shot": "ship", "anchor": "inv.ship.part",
+      "text": { "en": "Fill in the **[[inv.part]]** and the **[[inv.quantity]]**. The **[[kits.addPart]]** button adds a line for another part.",
+                "ar": "املأ حقلي **[[inv.part]]** و**[[inv.quantity]]**. ويضيف زر **[[kits.addPart]]** سطرًا لقطعة أخرى." } },
+    { "shot": "ship", "anchor": "inv.ship.send",
+      "text": { "en": "Press **[[inv.ship.ship]]**. The parts leave the sending store and stay **[[inv.ship.status.InTransit]]** until received.",
+                "ar": "اضغط زر **[[inv.ship.ship]]**، فتخرج القطع من المخزن المرسل وتبقى في حالة **[[inv.ship.status.InTransit]]** حتى تُستلم." } },
+    { "shot": "sent", "anchor": "inv.transfers.first",
+      "text": { "en": "The shipment is first in the list, with its **[[inv.ship.valueInTransit]]**. Select it to open it.",
+                "ar": "تظهر الشحنة أولًا في القائمة مع عمود **[[inv.ship.valueInTransit]]**. اخترها لفتحها." } },
+    { "shot": "open", "anchor": "inv.ship.receive",
+      "text": { "en": "When the parts arrive, the receiving storekeeper opens the shipment and presses **[[inv.ship.receive]]**.",
+                "ar": "عند وصول القطع، يفتح أمين المخزن المستلم الشحنة ويضغط زر **[[inv.ship.receive]]**." } }
+  ],
+  "related": ["inv-shortages", "inv-receive", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "inv-transfer-part", "to": "inv-transfer-to" },
+    "start": "/inventory/transfers",
+    "shots": [
+      { "id": "list", "do": [["goto", "/inventory/transfers"], ["wait", "inv.transfers.new"]] },
+      { "id": "ship", "do": [
+        ["open", "inv.transfers.new"],
+        ["wait", "inv.ship.from"],
+        ["select", "inv.ship.from", "CAI-MAIN · Cairo main store"],
+        ["select", "inv.ship.to", { "en": "SITE-B · Site B store (Alexandria Distribution Center)", "ar": "SITE-B · مخزن الموقع ب (Alexandria Distribution Center)" }],
+        ["fill", "inv.ship.part", "ELC-MCB-C10"],
+        ["select", "inv.ship.part", { "en": "ELC-MCB-C10 · Miniature circuit breaker C10 (8 EA)", "ar": "ELC-MCB-C10 · قاطع دائرة مصغر C10 (8 EA)" }],
+        ["fill", "inv.ship.qty", "3"]
+      ], "crop": "modal" },
+      { "id": "sent", "do": [["click", "inv.ship.send"], ["gone", "inv.ship.send"], ["wait", "inv.transfers.first"]] },
+      { "id": "open", "do": [["open", "inv.transfers.first"], ["wait", "inv.ship.receive"]], "crop": "modal" }
+    ]
+  }
+}

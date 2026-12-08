@@ -2343,5 +2343,202 @@
       { "post": "/api/meters/{id}/readings", "body": { "value": 2710, "readAt": "2026-05-11T08:00:00Z" } }
     ],
     "field": "id"
+  },
+  "inv-part-group": {
+    "//": "The guide's own part group, Belts and pulleys (PeopleEndpoints.MapLookup at /part-groups), chosen in the new part form; the guide saves its part B-52 in it.",
+    "create": "/api/part-groups",
+    "as": "admin",
+    "body": { "code": "BELT", "name": { "en": "Belts and pulleys", "ar": "السيور والبكرات" }, "isActive": true },
+    "field": "id"
+  },
+  "inv-receive-part": {
+    "//": "The guide's own panel filter in the Cairo main store (InventoryEndpoints.cs), 6 on hand after a receipt at 14.50 on 11 May 2026; the guide receives 10 more at that last price.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "FLT-PNL-495",
+      "name": { "en": "Panel filter G4 495x495x48", "ar": "فلتر لوحي G4 مقاس 495x495x48" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 14.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "F-02-1", "minLevel": 4, "reorderLevel": 6, "maxLevel": 30, "reorderQuantity": 20 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 6, "unitCost": 14.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-issue-part": {
+    "//": "The guide's own bearing in the Cairo main store, 12 on hand; the guide issues 2 to its job and fills in a return of 1 without saving it.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "BRG-6204-2RS",
+      "name": { "en": "Deep groove ball bearing 6204-2RS", "ar": "محمل كريات 6204-2RS" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 5.9,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "B-04-3", "minLevel": 4, "reorderLevel": 6, "maxLevel": 24, "reorderQuantity": 12 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 12, "unitCost": 5.9, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-issue-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, that its bearings are issued to (WorkOrderEndpoints.cs); the number is typed in the job box.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearings on the conveyor idler", "ar": "استبدال محامل بكرة السير الناقل الحرة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "number"
+  },
+  "inv-transfer-to": {
+    "//": "The guide's own receiving store at the Alexandria site (InventoryEndpoints.cs). SITE-B sorts after ALX-MAIN, so ALX-MAIN stays the first store in every list.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "SITE-B", "name": { "en": "Site B store", "ar": "مخزن الموقع ب" }, "siteId": "{site-alx}", "isActive": true },
+    "field": "id"
+  },
+  "inv-transfer-part": {
+    "//": "The guide's own circuit breaker in the Cairo main store, 8 on hand; the guide ships 3 to SITE-B, another site, so they stay in transit.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "ELC-MCB-C10",
+      "name": { "en": "Miniature circuit breaker C10", "ar": "قاطع دائرة مصغر C10" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 7.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "E-01-2", "minLevel": 4, "reorderLevel": 6, "maxLevel": 30, "reorderQuantity": 20 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 8, "unitCost": 7.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-shortages-part": {
+    "//": "The guide's own pump impeller with no stock anywhere, so the job below is short of it (InventoryEndpoints.cs /inventory/shortages).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "PMP-IMP-150",
+      "name": { "en": "Pump impeller 150 mm", "ar": "دفّاعة مضخة 150 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 320,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "inv-shortages-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, with 4 impellers planned from the Cairo main store, which has none: one line short for work (PlanningEndpoints.cs). The seed plans no parts.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the impeller on the process water pump", "ar": "استبدال دفّاعة مضخة مياه العمليات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/planned-parts", "body": { "partId": "{inv-shortages-part}", "storeId": "{store-main}", "quantity": 4 } }],
+    "field": "id"
+  },
+  "inv-pick-store": {
+    "//": "The guide's own workshop store at the Cairo site with its staging bin STG-01 (InventoryEndpoints.cs). CAI-WSH sorts after ALX-MAIN, so ALX-MAIN stays the first store.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "CAI-WSH", "name": { "en": "Cairo workshop store", "ar": "مخزن ورشة القاهرة" }, "siteId": "{site-cai}", "isActive": true, "stagingBin": "STG-01" },
+    "field": "id"
+  },
+  "inv-pick-part": {
+    "//": "The guide's own coupling element in the workshop store, 6 on hand in bin B-01-4.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CPL-JAW-L75",
+      "name": { "en": "Jaw coupling element L75", "ar": "عنصر قارنة فكية L75" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 6.4,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-pick-store}", "bin": "B-01-4", "minLevel": 2, "reorderLevel": 3, "maxLevel": 12, "reorderQuantity": 6 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-pick-store}", "quantity": 6, "unitCost": 6.4, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-pick-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, with 2 coupling elements planned from the workshop store: the one line of that store's pick list (PickListEndpoints.cs). The guide stages it; nothing is marked ready.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the coupling element on the cooling water pump", "ar": "استبدال عنصر القارنة في مضخة مياه التبريد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/planned-parts", "body": { "partId": "{inv-pick-part}", "storeId": "{inv-pick-store}", "quantity": 2 } }],
+    "field": "id"
+  },
+  "inv-count-store": {
+    "//": "The guide's own seals store at the Cairo site (InventoryEndpoints.cs). CAI-SEAL sorts after ALX-MAIN, so ALX-MAIN stays the first store.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "CAI-SEAL", "name": { "en": "Seals and gaskets store", "ar": "مخزن موانع التسرب والحشيات" }, "siteId": "{site-cai}", "isActive": true },
+    "field": "id"
+  },
+  "inv-count-part-1": {
+    "//": "The guide's own O-rings in the seals store, 40 on hand.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "SEAL-OR-50",
+      "name": { "en": "O-ring 50 x 3 mm", "ar": "حلقة دائرية مانعة للتسرب 50 × 3 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 0.8,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-count-store}", "bin": "S-01-1", "minLevel": 10, "reorderLevel": 20, "maxLevel": 80, "reorderQuantity": 40 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-count-store}", "quantity": 40, "unitCost": 0.8, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-count-part-2": {
+    "//": "The guide's own flange gaskets in the seals store, 12 on hand.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "GSK-FLG-DN50",
+      "name": { "en": "Flange gasket DN50", "ar": "حشية شفة DN50" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 2.6,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-count-store}", "bin": "S-01-2", "minLevel": 4, "reorderLevel": 6, "maxLevel": 24, "reorderQuantity": 12 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-count-store}", "quantity": 12, "unitCost": 2.6, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-count-list": {
+    "//": "The guide's own open count of the seals store, opened by Karim Saleh (StockCountEndpoints.cs) and counted on his phone through the app's own change route (TechActions.cs count.line): 38 O-rings and 11 gaskets, two differences. It is the newest count, so it is first in the list; it is never posted.",
+    "create": "/api/stock-counts",
+    "as": "storekeeper",
+    "body": { "storeId": "{inv-count-store}", "name": { "en": "May shelf count", "ar": "جرد الرفوف لشهر مايو" } },
+    "then": [
+      { "post": "/api/tech/actions", "body": { "clientId": "5c0e1a44-0440-4c13-9f3e-000000000001", "type": "count.line", "payload": { "countId": "{id}", "partId": "{inv-count-part-1}", "quantity": 38 } } },
+      { "post": "/api/tech/actions", "body": { "clientId": "5c0e1a44-0440-4c13-9f3e-000000000002", "type": "count.line", "payload": { "countId": "{id}", "partId": "{inv-count-part-2}", "quantity": 11 } } }
+    ],
+    "field": "id"
   }
 }

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "inv-part",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/parts/new", "/inventory/parts", "/inventory/parts/:id/edit"],
+  "permissions": ["inventory.manage"],
+  "title": { "en": "Add a part", "ar": "أضف قطعة" },
+  "summary": {
+    "en": "Create a spare part with its group, unit, store, bin and price, so the store can stock and issue it.",
+    "ar": "أنشئ قطعة غيار بمجموعتها ووحدتها ومخزنها ورفها وسعرها، ليتمكن المخزن من تخزينها وصرفها."
+  },
+  "keywords": {
+    "en": ["new part", "add part", "spare part", "part number", "create part", "part group", "unit", "bin", "standard price", "preferred supplier", "serial number"],
+    "ar": ["قطعة جديدة", "إضافة قطعة", "قطعة غيار", "رقم القطعة", "إنشاء قطعة", "مجموعة القطع", "الوحدة", "الرف", "السعر القياسي", "المورد المفضل", "الرقم التسلسلي"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.parts.new",
+      "text": { "en": "Press **[[inv.newPart]]**.",
+                "ar": "اضغط زر **[[inv.newPart]]**." } },
+    { "shot": "form", "anchor": "inv.part.number",
+      "text": { "en": "Fill in **[[inv.partNumber]]**, **[[common.description]]**, **[[inv.group]]** and **[[inv.unit]]**.",
+                "ar": "املأ حقول **[[inv.partNumber]]** و**[[common.description]]** و**[[inv.group]]** و**[[inv.unit]]**." } },
+    { "shot": "form", "anchor": "inv.part.store",
+      "text": { "en": "Press **[[inv.addStore]]**, then fill in the **[[inv.store]]** and the **[[inv.bin]]** where the part is kept.",
+                "ar": "اضغط زر **[[inv.addStore]]**، ثم املأ حقل **[[inv.store]]** وحقل **[[inv.bin]]** الذي تُحفظ فيه القطعة." } },
+    { "shot": "form", "anchor": "inv.part.price",
+      "text": { "en": "Fill in the **[[inv.standardPrice]]** and the **[[inv.preferredSupplier]]**.",
+                "ar": "املأ حقلي **[[inv.standardPrice]]** و**[[inv.preferredSupplier]]**." } },
+    { "shot": "form", "anchor": "inv.part.serial", "note": "info",
+      "text": { "en": "Tick **[[units.serialTracked]]** when each piece has its own serial number. For a tool, then tick **[[qual.part.isTool]]** as well.",
+                "ar": "ضع علامة في خانة **[[units.serialTracked]]** إذا كان لكل قطعة رقم تسلسلي خاص بها. وإن كانت أداة، فضع علامة بعدها في خانة **[[qual.part.isTool]]** أيضًا." } },
+    { "shot": "form", "anchor": "inv.part.save",
+      "text": { "en": "Press **[[common.create]]**.",
+                "ar": "اضغط زر **[[common.create]]**." } },
+    { "shot": "saved", "anchor": "inv.part-page.levels",
+      "text": { "en": "The part's page opens. Its store and bin show under **[[inv.stockLevels]]**, ready to receive stock.",
+                "ar": "تُفتح صفحة القطعة، ويظهر مخزنها ورفها في تبويب **[[inv.stockLevels]]**، جاهزةً لاستلام المخزون." } }
+  ],
+  "related": ["inv-receive", "inv-stores", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "group": "inv-part-group" },
+    "start": "/inventory/parts",
+    "shots": [
+      { "id": "list", "do": [["goto", "/inventory/parts"], ["wait", "inv.parts.new"]] },
+      { "id": "form", "do": [
+        ["open", "inv.parts.new"],
+        ["fill", "inv.part.number", "B-52"],
+        ["fill", "inv.part.description", { "en": "V-belt B-52", "ar": "سير على شكل V مقاس B-52" }],
+        ["select", "inv.part.group", { "en": "Belts and pulleys", "ar": "السيور والبكرات" }],
+        ["select", "inv.part.unit", "pcs · Pieces"],
+        ["click", "inv.part.add-store"],
+        ["select", "inv.part.store", "CAI-MAIN · Cairo main store"],
+        ["fill", "inv.part.bin", "A-03-2"],
+        ["fill", "inv.part.price", "85"],
+        ["select", "inv.part.supplier", "Delta Industrial Supply"]
+      ] },
+      { "id": "saved", "do": [["click", "inv.part.save"], ["wait", "inv.part-page.levels"]] }
+    ]
+  }
+}

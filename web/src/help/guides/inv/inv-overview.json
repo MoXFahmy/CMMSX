@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "inv-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory", "/inventory/parts", "/inventory/groups"],
+  "permissions": ["inventory.view"],
+  "title": { "en": "Stores and stock: how CMX counts parts", "ar": "المخازن والرصيد: كيف يحسب CMX القطع" },
+  "summary": {
+    "en": "Each part has stock in one or more stores. Every change to that stock is a movement you can trace.",
+    "ar": "لكل قطعة رصيد في مخزن واحد أو أكثر، وكل تغيير في هذا الرصيد حركة يمكن تتبّعها."
+  },
+  "keywords": {
+    "en": ["inventory", "stock", "parts", "spare parts", "stores", "on hand", "stock movement", "re-order", "part list", "warehouse", "bin"],
+    "ar": ["المخزون", "الرصيد", "القطع", "قطع الغيار", "المخازن", "الكمية المتوفرة", "حركة مخزون", "إعادة الطلب", "قائمة القطع", "المستودع", "الرف"]
+  },
+  "steps": [
+    { "shot": "parts", "anchor": "inv.parts.first",
+      "text": { "en": "Each row is one part, with its **[[inv.onHand]]** in all stores together. Select a store under **[[inv.store]]** to see one store.",
+                "ar": "كل صف قطعة واحدة، ويعرض عمود **[[inv.onHand]]** رصيدها في كل المخازن معًا. اختر مخزنًا من قائمة **[[inv.store]]** لترى رصيده وحده." } },
+    { "shot": "parts", "anchor": "inv.parts.search",
+      "text": { "en": "To find a part, type its number, its description or its barcode in the search box.",
+                "ar": "للعثور على قطعة، اكتب رقمها أو وصفها أو الباركود الخاص بها في خانة البحث." } },
+    { "shot": "parts", "anchor": "inv.parts.below-reorder",
+      "text": { "en": "Tick **[[inv.belowReorder]]** to list the parts that need ordering.",
+                "ar": "ضع علامة في خانة **[[inv.belowReorder]]** لعرض القطع التي تحتاج إلى طلب." } },
+    { "shot": "parts", "anchor": "inv.page.stock-movement",
+      "text": { "en": "Every change to stock is a movement: a receipt, an issue, a return, a transfer or an adjustment. Each one starts from **[[inv.stockMovement]]**.",
+                "ar": "كل تغيير في الرصيد حركة: استلام أو صرف أو إرجاع أو تحويل أو تسوية. وتبدأ كل حركة من زر **[[inv.stockMovement]]**." } },
+    { "shot": "parts", "anchor": "inv.tabs",
+      "text": { "en": "The tabs hold the rest, such as **[[inv.tabs.stores]]**, **[[inv.tabs.groups]]**, **[[inv.tabs.counts]]** and **[[inv.tabs.pick-lists]]**.",
+                "ar": "وتضم التبويبات الباقي، مثل تبويب **[[inv.tabs.stores]]** وتبويب **[[inv.tabs.groups]]** وتبويب **[[inv.tabs.counts]]** وتبويب **[[inv.tabs.pick-lists]]**." } }
+  ],
+  "related": ["inv-part", "inv-receive", "inv-issue", "inv-count"],
+  "capture": {
+    "user": "storekeeper",
+    "start": "/inventory/parts",
+    "shots": [
+      { "id": "parts", "do": [["goto", "/inventory/parts"], ["wait", "inv.parts.first"]] }
+    ]
+  }
+}

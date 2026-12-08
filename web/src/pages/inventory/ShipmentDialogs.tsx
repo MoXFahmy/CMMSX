@@ -87,7 +87,7 @@ export function NewShipmentDialog({ onClose, defaultFromStoreId }: { onClose: ()
         {rows.map((r, ri) => (
           <Group key={r.key} align="flex-end" wrap="nowrap">
             <div style={{ flex: 1 }}>
-              <PartPicker value={r.partId} label={t('inv.part')} storeId={from} initial={r.part}
+              <PartPicker helpProps={helpFirst(ri, 'inv.ship.part')} value={r.partId} label={t('inv.part')} storeId={from} initial={r.part}
                 onChange={(id, part) => change(r.key, { partId: id, part: part ? { id: part.id, partNumber: part.partNumber, name: part.name } : null })} />
             </div>
             <NumberInput {...helpFirst(ri, 'inv.ship.qty')} label={t('inv.quantity')} w={110} min={0} decimalScale={3} value={r.quantity} onChange={(v) => change(r.key, { quantity: v === '' ? '' : Number(v) })} />
