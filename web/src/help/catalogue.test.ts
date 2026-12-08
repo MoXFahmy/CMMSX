@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MENU_MODULES } from '@/components/menuModules';
@@ -126,6 +127,33 @@ const CATALOGUE: Row[] = [
     n: 58, id: 'map-place', area: 'map', kind: 'task', device: 'desktop', module: 'maps', roles: ['engineer', 'admin'], routes: ['/assets/:id/edit', '/locations', '/settings/import'],
     permissions: ['assets.edit'], user: 'admin',
   },
+  { n: 59, id: 'asset-overview', area: 'asset', kind: 'learn', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['assets.view'], user: 'engineer' },
+  { n: 60, id: 'asset-add', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets', '/assets/new'], permissions: ['assets.create'], user: 'engineer' },
+  {
+    n: 61, id: 'asset-edit-move', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id', '/assets/:id/edit'],
+    permissions: ['assets.edit', 'assets.transfer'], user: 'engineer',
+  },
+  { n: 62, id: 'asset-components', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['assets.create'], user: 'engineer' },
+  {
+    n: 63, id: 'asset-specs', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'],
+    permissions: ['assets.edit', 'assets.nameplate'], user: 'engineer',
+  },
+  { n: 64, id: 'asset-measurements', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['meters.record'], user: 'engineer' },
+  { n: 65, id: 'asset-downtime', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['assets.edit'], user: 'engineer' },
+  {
+    n: 66, id: 'asset-history', area: 'asset', kind: 'learn', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'],
+    permissions: ['assets.view', 'workorders.view'], user: 'engineer',
+  },
+  {
+    n: 67, id: 'asset-parts-files', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer', 'storekeeper'], routes: ['/assets/:id'],
+    permissions: ['assets.edit'], user: 'engineer',
+  },
+  { n: 68, id: 'asset-compare', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/compare', '/assets'], permissions: ['assets.view'], user: 'engineer' },
+  {
+    n: 69, id: 'asset-labels', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer', 'admin'], routes: ['/assets', '/locations'],
+    permissions: ['assets.edit'], user: 'engineer',
+  },
+  { n: 70, id: 'asset-safety', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['permits.manage'], user: 'engineer' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
@@ -192,6 +220,18 @@ describe('the guide catalogue (D41)', () => {
 
   it('has one file per guide name, so no folder hides a second copy', () => {
     expect(guides.size, 'two guide files share a name in different folders').toBe(Object.keys(files).length);
+  });
+
+  it('finds the asset guides\' capture scripts and the sample datasheet they upload (Task 7, E10, E11)', () => {
+    const shots = (p: string) => fileURLToPath(new URL(`../../../scripts/help-shots/${p}`, import.meta.url));
+    for (const id of ['asset-specs', 'asset-parts-files']) {
+      const script = guides.get(id)?.guide.capture.script;
+      expect({ id, script }).toEqual({ id, script: `scenarios/${id}.mjs` });
+      expect(existsSync(shots(script!)), `${id}: scripts/help-shots/${script} is missing`).toBe(true);
+    }
+    const pdf = shots('files/pump-datasheet.pdf');
+    expect(existsSync(pdf), 'scripts/help-shots/files/pump-datasheet.pdf is missing').toBe(true);
+    expect(readFileSync(pdf).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
 
   it('keeps guides 6 to 49 on the phone and offline, and leaves offline off the first five', () => {

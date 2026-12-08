@@ -234,6 +234,7 @@ export function AssetsPage() {
           recordsPerPageOptions={PAGE_SIZES} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
           sortStatus={sort} onSortStatusChange={lp.setSort}
           selectedRecords={selected} onSelectedRecordsChange={setSelected}
+          allRecordsSelectionCheckboxProps={{ 'aria-label': 'Select all records', 'data-help': 'asset.list.select-all' } as CheckboxProps}
           getRecordSelectionCheckboxProps={(_, i) => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'asset.list.select-first') } as CheckboxProps)}
           rowClassName={() => 'clickable-row'} onRowClick={({ record }) => navigate(`/assets/${record.id}`)}
           paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}

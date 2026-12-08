@@ -200,7 +200,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
         </Alert>
       );
     }
-    return <NameplateReview key={reading.id} reading={reading} onSave={save} onDiscard={discard} />;
+    return <div data-help="asset.nameplate.review"><NameplateReview key={reading.id} reading={reading} onSave={save} onDiscard={discard} /></div>;
   };
 
   return (

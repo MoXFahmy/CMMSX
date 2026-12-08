@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "asset-parts-files",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer", "storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.edit"],
+  "title": { "en": "List an asset's spare parts and attach files", "ar": "أدرج قطع غيار الأصل وأرفق الملفات" },
+  "summary": {
+    "en": "Keep the list of spare parts an asset takes, and attach its manuals, drawings and photos.",
+    "ar": "احتفظ بقائمة قطع الغيار التي يحتاجها الأصل، وأرفق أدلته ورسوماته وصوره."
+  },
+  "keywords": {
+    "en": ["spare parts", "parts list", "bill of materials", "bom", "copy parts", "attach file", "manual", "drawing", "datasheet", "photos", "documents"],
+    "ar": ["قطع الغيار", "قائمة القطع", "قائمة المواد", "قائمة مكونات", "نسخ القطع", "إرفاق ملف", "دليل", "رسم", "نشرة البيانات", "الصور", "المستندات"]
+  },
+  "steps": [
+    { "shot": "parts", "anchor": "asset.tab.parts",
+      "text": { "en": "Open the asset and select **[[assetParts.tab]]**. The parts listed come first when parts are planned for its work.",
+                "ar": "افتح الأصل واختر **[[assetParts.tab]]**. وتظهر القطع المدرجة أولًا عند تخطيط القطع لأعماله." } },
+    { "shot": "parts", "anchor": "asset.parts.edit",
+      "text": { "en": "Press **[[assetParts.edit]]**.",
+                "ar": "اضغط **[[assetParts.edit]]**." } },
+    { "shot": "parts", "anchor": "asset.parts.copy-from", "note": "tip",
+      "text": { "en": "For a twin of another asset, press **[[assetParts.copyFrom]]** to take its list.",
+                "ar": "إن كان الأصل مماثلًا لأصل آخر، فاضغط **[[assetParts.copyFrom]]** لأخذ قائمته." } },
+    { "shot": "edit", "anchor": "asset.parts.save",
+      "text": { "en": "Add parts in **[[assetParts.addPart]]**, then press **[[common.save]]**. Each part keeps a **[[inv.quantity]]** and a **[[assetParts.note]]**.",
+                "ar": "أضف القطع من **[[assetParts.addPart]]**، ثم اضغط **[[common.save]]**. ولكل قطعة **[[inv.quantity]]** و**[[assetParts.note]]**." } },
+    { "shot": "files", "anchor": "asset.tab.files",
+      "text": { "en": "Select **[[assets.files]]**.",
+                "ar": "اختر **[[assets.files]]**." } },
+    { "shot": "files", "anchor": "files.upload",
+      "text": { "en": "Drop manuals, drawings or photos in the box, or press it to choose them. Each file can be up to 25 MB.",
+                "ar": "اسحب الأدلة أو الرسومات أو الصور إلى المربع، أو اضغطه لاختيارها. ويصل حجم كل ملف إلى 25 ميجابايت." } },
+    { "shot": "uploaded", "anchor": "files.list", "note": "info",
+      "text": { "en": "The file joins the list. Select its name to open it. Press **⋯** beside it to download or delete it.",
+                "ar": "يظهر الملف في القائمة. اختر اسمه لفتحه، واضغط **⋯** بجواره لتنزيله أو حذفه." } }
+  ],
+  "related": ["asset-overview", "asset-specs", "tech-find-part"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-parts-files-asset" },
+    "start": "/assets/{asset}",
+    "script": "scenarios/asset-parts-files.mjs",
+    "shots": [
+      { "id": "parts", "do": [["tab", "parts"]] },
+      { "id": "edit", "do": [["click", "asset.parts.edit"]] },
+      { "id": "files", "do": [["tab", "files"]] },
+      { "id": "uploaded", "do": [["wait", "files.list"]] }
+    ]
+  }
+}

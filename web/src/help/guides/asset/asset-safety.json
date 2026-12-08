@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "asset-safety",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["permits.manage"],
+  "title": { "en": "Build an asset's safety plan", "ar": "أنشئ خطة السلامة للأصل" },
+  "summary": {
+    "en": "List the hazards, permit types and isolation points of an asset. New work orders for the asset copy its plan.",
+    "ar": "أدرج مخاطر الأصل وأنواع تصاريحه ونقاط عزله. وتنسخ أوامر العمل الجديدة للأصل هذه الخطة."
+  },
+  "keywords": {
+    "en": ["safety plan", "isolation point", "lockout", "loto", "lock out tag out", "hazards", "permit types", "energy source", "isolation", "suggest with ai"],
+    "ar": ["خطة السلامة", "نقطة عزل", "الإغلاق والتعليق", "عزل الطاقة", "قفل وبطاقة", "المخاطر", "أنواع التصاريح", "مصدر الطاقة", "العزل", "اقتراح بالذكاء الاصطناعي"]
+  },
+  "steps": [
+    { "shot": "plan", "anchor": "asset.tab.safety", "note": "warning",
+      "text": { "en": "Open the asset and select **[[safety.plan.tab]]**.",
+                "ar": "افتح الأصل واختر **[[safety.plan.tab]]**." } },
+    { "shot": "plan", "anchor": "asset.safety.points", "note": "warning",
+      "text": { "en": "**[[safety.plan.points]]** must cover every energy source. A point left out leaves energy on during the work.",
+                "ar": "يجب أن تغطي **[[safety.plan.points]]** كل مصادر الطاقة؛ فالنقطة المنسية تترك الطاقة موصولة أثناء العمل." } },
+    { "shot": "plan", "anchor": "asset.safety.new-point", "note": "warning",
+      "text": { "en": "Add a point from **[[safety.plan.addPoint]]**, or press **[[safety.plan.newPoint]]** if it is not there yet.",
+                "ar": "أضف نقطة من **[[safety.plan.addPoint]]**، أو اضغط **[[safety.plan.newPoint]]** إن لم تكن موجودة بعد." } },
+    { "shot": "new", "anchor": "settings.safety.point-energy", "note": "warning",
+      "text": { "en": "Type its **[[common.code]]**, and in **[[safety.points.where]]** say where it is. Then select its **[[safety.points.energy]]**, **[[safety.points.lock]]** and **[[safety.points.verify]]**.",
+                "ar": "اكتب **[[common.code]]**، وفي **[[safety.points.where]]** اكتب موضعها. ثم اختر **[[safety.points.energy]]** و**[[safety.points.lock]]** و**[[safety.points.verify]]**." } },
+    { "shot": "plan", "anchor": "asset.safety.suggest", "note": "warning",
+      "text": { "en": "Press **[[safety.suggest.button]]** for ideas. The assistant only suggests; nothing is added until you tick it.",
+                "ar": "اضغط **[[safety.suggest.button]]** للحصول على اقتراحات. المساعد يقترح فقط، ولا يُضاف شيء حتى تحدده." } },
+    { "shot": "suggest", "anchor": "asset.safety.suggestions", "note": "warning",
+      "text": { "en": "Check each suggestion at the equipment; the assistant can be wrong. Tick the right ones, then press **[[safety.suggest.addTicked]]**.",
+                "ar": "تحقق من كل اقتراح عند المعدة نفسها، فقد يخطئ المساعد. حدد الصحيح منها، ثم اضغط **[[safety.suggest.addTicked]]**." } },
+    { "shot": null, "noShot": "The plan is copied when a work order is made, which the work order guides show.", "note": "warning",
+      "text": { "en": "Each new work order for the asset copies this plan to its **[[safety.plan.tab]]** tab. Isolate every point before work starts.",
+                "ar": "ينسخ كل أمر عمل جديد للأصل هذه الخطة إلى تبويب **[[safety.plan.tab]]** فيه. اعزل كل نقطة قبل بدء العمل." } }
+  ],
+  "related": ["asset-overview", "tech-lock-apply", "tech-safety-steps"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-safety-asset" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "plan", "do": [["tab", "safety"]] },
+      { "id": "new", "do": [["open", "asset.safety.new-point"], ["wait", "settings.safety.point-energy"], ["scroll", "settings.safety.point-energy"]], "crop": "modal" },
+      { "id": "suggest", "do": [["goto", "/assets/{asset}"], ["tab", "safety"], ["open", "asset.safety.suggest"], ["wait", "asset.safety.suggestions"]], "crop": "modal" }
+    ]
+  }
+}

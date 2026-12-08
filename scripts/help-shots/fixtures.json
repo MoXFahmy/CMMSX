@@ -873,5 +873,322 @@
     "where": { "code": "CAI-UB-CMP" },
     "pick": "first",
     "field": "id"
+  },
+  "asset-overview-asset": {
+    "//": "A fire pump (SampleData.cs) with closed work (SampleOperations.cs), so its tabs have work, parts and a plan to show; read-only.",
+    "lookup": "/api/work-orders?search=Fire%20Pump&status=Closed&pageSize=100",
+    "as": "admin",
+    "where": { "assetName": "Fire Pump" },
+    "sort": "number",
+    "pick": "first",
+    "field": "assetId"
+  },
+  "asset-add-category": {
+    "//": "The guide's own category, Water pumps, chosen in the new asset form (SupportEndpoints.cs); no asset is saved in it.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-WP", "name": { "en": "Water pumps", "ar": "مضخات المياه" }, "isActive": true },
+    "field": "id"
+  },
+  "asset-add-site": {
+    "//": "The Alexandria site (SampleData.cs), whose name starts the place's label in the form's list.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "ALX" },
+    "pick": "first",
+    "field": "name"
+  },
+  "asset-add-place": {
+    "//": "Alexandria's power room in the utilities building (SampleData.cs), chosen as the new asset's place; its path as the list shows it.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "pathName"
+  },
+  "asset-edit-move-start": {
+    "//": "Production Line 1 of Alexandria's main building (SampleData.cs), where the guide's own asset starts.",
+    "lookup": "/api/locations?search=ALX-MB-PL1",
+    "as": "admin",
+    "where": { "code": "ALX-MB-PL1" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-edit-move-asset": {
+    "//": "The guide's own labeller with one component (AssetEndpoints.cs), so the transfer window shows the components box; the guide moves both.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09101",
+      "name": { "en": "Bottle labeller", "ar": "آلة وضع الملصقات" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-edit-move-start}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/assets", "body": {
+      "assetNumber": "AST-09102",
+      "name": { "en": "Labeller motor", "ar": "محرك آلة وضع الملصقات" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-edit-move-start}",
+      "parentAssetId": "{id}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    } }],
+    "field": "id"
+  },
+  "asset-edit-move-place": {
+    "//": "The warehouse of Alexandria's main building (SampleData.cs), the place the guide moves its asset to; its path as the list shows it.",
+    "lookup": "/api/locations?search=ALX-MB-WH",
+    "as": "admin",
+    "where": { "code": "ALX-MB-WH" },
+    "pick": "first",
+    "field": "pathName"
+  },
+  "asset-components-room": {
+    "//": "Alexandria's power room (SampleData.cs), where the guide's own pump stands.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-components-parent": {
+    "//": "The guide's own pump with no components yet (AssetEndpoints.cs); the guide adds motor M-31 under it.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09103",
+      "name": { "en": "Cooling water pump", "ar": "مضخة مياه التبريد" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-components-room}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-specs-category": {
+    "//": "The guide's own category with two specification fields, power in kW and speed in rpm (SupportEndpoints.cs), for its own asset only.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-EM", "name": { "en": "Electric motors", "ar": "محركات كهربائية" }, "isActive": true },
+    "then": [
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_motor_power", "label": { "en": "Power", "ar": "القدرة" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 1, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "kW" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_motor_speed", "label": { "en": "Speed", "ar": "السرعة" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 2, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "rpm" } }
+    ],
+    "field": "id"
+  },
+  "asset-specs-asset": {
+    "//": "The guide's own motor in that category, its specifications still empty (AssetEndpoints.cs); the nameplate reading is canned, nothing is saved.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09104",
+      "name": { "en": "Conveyor drive motor", "ar": "محرك السير الناقل" },
+      "categoryId": "{asset-specs-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-measurements-asset": {
+    "//": "The guide's own fan (AssetEndpoints.cs), whose only measurement point is the next fixture's.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09105",
+      "name": { "en": "Cooling tower fan", "ar": "مروحة برج التبريد" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-measurements-point": {
+    "//": "A vibration point on that fan with alert and alarm levels and four normal readings before the capture day, 12 May 2026 (MeasurementPointEndpoints.cs).",
+    "create": "/api/measurement-points",
+    "as": "admin",
+    "body": {
+      "code": "HELP-VIB",
+      "name": { "en": "Fan vibration", "ar": "اهتزاز المروحة" },
+      "kind": "Other",
+      "unit": "mm/s",
+      "decimals": 1,
+      "validMin": 0,
+      "validMax": 50,
+      "alertHigh": 4.5,
+      "alarmHigh": 7.1,
+      "assetIds": ["{asset-measurements-asset}"],
+      "isActive": true
+    },
+    "then": [
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 2.8, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.1, "readAt": "2026-04-21T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.4, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.6, "readAt": "2026-05-05T08:00:00Z" } }
+    ],
+    "field": "id"
+  },
+  "asset-downtime-asset": {
+    "//": "The guide's own compressor with one stop already over, on 6 May 2026 (DowntimeEndpoints.cs), so availability has a stop to count.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09106",
+      "name": { "en": "Packing line air compressor", "ar": "ضاغط هواء خط التعبئة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/assets/{id}/downtime", "body": {
+      "startedAt": "2026-05-06T09:00:00Z", "endedAt": "2026-05-06T13:30:00Z", "reason": { "en": "Pressure switch failed", "ar": "تعطل مفتاح الضغط" }
+    } }],
+    "field": "id"
+  },
+  "asset-history-asset": {
+    "//": "A filling machine (SampleData.cs, it has three components) with closed work (SampleOperations.cs), so its work, costs and history are filled; read-only.",
+    "lookup": "/api/work-orders?search=Filling%20Machine&status=Closed&pageSize=100",
+    "as": "admin",
+    "where": { "assetName": "Filling Machine" },
+    "sort": "number",
+    "pick": "first",
+    "field": "assetId"
+  },
+  "asset-parts-files-seal": {
+    "//": "The 35 mm mechanical seal of SampleOperations.cs, for the guide's own parts list.",
+    "lookup": "/api/parts/lookup?search=SEAL-MECH-35",
+    "as": "admin",
+    "where": { "partNumber": "SEAL-MECH-35" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-parts-files-bearing": {
+    "//": "The 6308-ZZ bearing of SampleOperations.cs, for the guide's own parts list.",
+    "lookup": "/api/parts/lookup?search=BRG-6308-ZZ",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6308-ZZ" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-parts-files-asset": {
+    "//": "The guide's own pump with two spare parts listed (AssetPartEndpoints.cs) and no files; the guide uploads files/pump-datasheet.pdf to it.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09111",
+      "name": { "en": "Boiler feed pump", "ar": "مضخة تغذية الغلاية" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "put": "/api/assets/{id}/parts", "body": [
+      { "partId": "{asset-parts-files-seal}", "quantity": 2, "note": { "en": "Keep a spare in the store", "ar": "احتفظ بقطعة احتياطية في المخزن" } },
+      { "partId": "{asset-parts-files-bearing}", "quantity": 2 }
+    ] }],
+    "field": "id"
+  },
+  "asset-compare-category": {
+    "//": "The guide's own category with three specification fields, for its three pumps only (SupportEndpoints.cs).",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CP", "name": { "en": "Booster pumps", "ar": "مضخات رفع الضغط" }, "isActive": true },
+    "then": [
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_flow", "label": { "en": "Flow", "ar": "التدفق" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 1, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "m³/h" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_head", "label": { "en": "Head", "ar": "ارتفاع الضخ" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 2, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "m" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_power", "label": { "en": "Motor power", "ar": "قدرة المحرك" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 3, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "kW" } }
+    ],
+    "field": "id"
+  },
+  "asset-compare-a": {
+    "//": "The first of the guide's three pumps (AssetEndpoints.cs): the same flow as the others, the head and power differ.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09107",
+      "name": { "en": "Booster pump 1", "ar": "مضخة رفع الضغط 1" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "32", "help_cmp_power": "5.5" }
+    },
+    "field": "id"
+  },
+  "asset-compare-b": {
+    "//": "The second of the guide's three pumps (AssetEndpoints.cs): a higher head and a bigger motor than pump 1.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09108",
+      "name": { "en": "Booster pump 2", "ar": "مضخة رفع الضغط 2" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "36", "help_cmp_power": "7.5" }
+    },
+    "field": "id"
+  },
+  "asset-compare-c": {
+    "//": "The third of the guide's three pumps (AssetEndpoints.cs): pump 1's head with pump 2's motor, so both rows differ.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09109",
+      "name": { "en": "Booster pump 3", "ar": "مضخة رفع الضغط 3" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "32", "help_cmp_power": "7.5" }
+    },
+    "field": "id"
+  },
+  "asset-labels-place": {
+    "//": "Alexandria's power room (SampleData.cs): the guide's own pump stands there, and the guide shows the room's QR label button.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-labels-asset": {
+    "//": "The guide's own pump in that room (AssetEndpoints.cs), found in the list by its number.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09110",
+      "name": { "en": "Transfer pump P-7", "ar": "مضخة النقل P-7" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-labels-place}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "asset-safety-asset": {
+    "//": "The centrifugal pump that SamplePermits.cs gives a safety plan: hazards ELEC and MECH, points MCC2-B14 and SUCT-VLV, permit type ELEC; read-only.",
+    "lookup": "/api/isolation-points",
+    "as": "admin",
+    "where": { "code": "MCC2-B14" },
+    "pick": "first",
+    "field": "assetId"
   }
 }

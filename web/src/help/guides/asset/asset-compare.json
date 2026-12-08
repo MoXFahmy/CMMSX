@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "asset-compare",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/assets/compare", "/assets"],
+  "permissions": ["assets.view"],
+  "title": { "en": "Compare assets side by side", "ar": "قارن الأصول جنبًا إلى جنب" },
+  "summary": {
+    "en": "Compare two to six assets of one category: their brand, model and specifications, with the differences marked.",
+    "ar": "قارن من أصلين إلى ستة أصول من فئة واحدة: علامتها التجارية وطرازها ومواصفاتها، مع تمييز الفروق."
+  },
+  "keywords": {
+    "en": ["compare", "compare assets", "side by side", "differences", "specifications", "twin assets", "same category", "brand", "model"],
+    "ar": ["مقارنة", "مقارنة الأصول", "جنبًا إلى جنب", "الفروق", "المواصفات", "أصول متماثلة", "نفس الفئة", "العلامة التجارية", "الطراز"]
+  },
+  "steps": [
+    { "shot": "bulk", "anchor": "asset.list.select-all",
+      "text": { "en": "Filter the list by **[[assets.category]]**. Then tick two to six assets, or the top box for all.",
+                "ar": "صفِّ القائمة حسب **[[assets.category]]**، ثم حدد من أصلين إلى ستة أصول، أو المربع العلوي لتحديدها كلها." } },
+    { "shot": "bulk", "anchor": "asset.list.compare",
+      "text": { "en": "Press **[[assets.compare]]** in the bar above the list.",
+                "ar": "اضغط **[[assets.compare]]** في الشريط أعلى القائمة." } },
+    { "shot": "table", "anchor": "asset.compare.table",
+      "text": { "en": "Each column is one asset. Each row is a detail, such as a specification with its unit.",
+                "ar": "يمثل كل عمود أصلًا واحدًا، ويمثل كل صف بيانًا، مثل مواصفة مع وحدتها." } },
+    { "shot": "table", "anchor": "asset.compare.only-differences",
+      "text": { "en": "**[[compare.differs]]** marks a row whose values differ. Turn on **[[compare.onlyDifferences]]** to hide the rest.",
+                "ar": "تميّز علامة **[[compare.differs]]** الصف الذي تختلف قيمه. فعّل **[[compare.onlyDifferences]]** لإخفاء بقية الصفوف." } },
+    { "shot": "diff", "anchor": "asset.compare.table",
+      "text": { "en": "Only the rows that differ stay on the screen.",
+                "ar": "تبقى على الشاشة الصفوف المختلفة فقط." } }
+  ],
+  "related": ["asset-specs", "asset-overview", "asset-add"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "asset-compare-category", "a": "asset-compare-a", "b": "asset-compare-b", "c": "asset-compare-c" },
+    "start": "/assets",
+    "shots": [
+      { "id": "bulk", "do": [["goto", "/assets?categoryId={category}"], ["check", "asset.list.select-all"]] },
+      { "id": "table", "do": [["click", "asset.list.compare"], ["wait", "asset.compare.table"]] },
+      { "id": "diff", "do": [["check", "asset.compare.only-differences"]] }
+    ]
+  }
+}

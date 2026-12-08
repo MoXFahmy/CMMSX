@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "asset-downtime",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.edit"],
+  "title": { "en": "Record downtime and see availability", "ar": "سجّل التوقفات واعرض نسبة الإتاحة" },
+  "summary": {
+    "en": "Record when an asset stops and when it runs again. See its availability over the last 30 days.",
+    "ar": "سجّل وقت توقف الأصل ووقت عودته للعمل. واعرض نسبة إتاحته خلال آخر 30 يومًا."
+  },
+  "keywords": {
+    "en": ["downtime", "breakdown", "stop", "asset down", "back running", "availability", "uptime", "stoppage", "reason", "running time"],
+    "ar": ["التوقفات", "عطل", "توقف", "الأصل متوقف", "عاد للعمل", "الإتاحة", "وقت التشغيل", "توقف الإنتاج", "السبب", "ساعات التشغيل"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "asset.tab.downtime",
+      "text": { "en": "Open the asset and select **[[downtime.tab]]**.",
+                "ar": "افتح الأصل واختر **[[downtime.tab]]**." } },
+    { "shot": "tab", "anchor": "asset.downtime.add",
+      "text": { "en": "Press **[[downtime.addStop]]** when the asset stops.",
+                "ar": "اضغط **[[downtime.addStop]]** عند توقف الأصل." } },
+    { "shot": "form", "anchor": "asset.downtime.reason",
+      "text": { "en": "The **[[downtime.start]]** is now and **[[downtime.stillDown]]** is ticked. Type the **[[downtime.reason]]** for the stop.",
+                "ar": "تُضبط **[[downtime.start]]** على الآن، ويكون مربع **[[downtime.stillDown]]** محددًا. اكتب **[[downtime.reason]]** للتوقف." } },
+    { "shot": "form", "anchor": "asset.downtime.save", "note": "tip",
+      "text": { "en": "Press **[[common.save]]**. For a stop already over, first untick **[[downtime.stillDown]]** and set the **[[downtime.end]]**.",
+                "ar": "اضغط **[[common.save]]**. ولتوقف انتهى بالفعل، ألغِ أولًا تحديد مربع **[[downtime.stillDown]]** واضبط **[[downtime.end]]**." } },
+    { "shot": "down", "anchor": "asset.downtime.running",
+      "text": { "en": "The asset shows as down. Press **[[downtime.backRunning]]** when it runs again.",
+                "ar": "يظهر الأصل متوقفًا. اضغط **[[downtime.backRunning]]** عندما يعمل مجددًا." } },
+    { "shot": "down", "anchor": "asset.downtime.availability", "note": "info",
+      "text": { "en": "**[[downtime.availability30]]** is the share of planned running time the asset was not stopped.",
+                "ar": "**[[downtime.availability30]]** هي نسبة وقت التشغيل المخطط الذي لم يكن فيه الأصل متوقفًا." } }
+  ],
+  "related": ["asset-overview", "tech-downtime", "asset-history"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-downtime-asset" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "tab", "do": [["tab", "downtime"]] },
+      { "id": "form", "do": [["click", "asset.downtime.add"], ["fill", "asset.downtime.reason", { "en": "Motor tripped on overload", "ar": "فصل المحرك بسبب الحمل الزائد" }]], "crop": "modal" },
+      { "id": "down", "do": [["click", "asset.downtime.save"], ["wait", "asset.downtime.running"]] }
+    ]
+  }
+}

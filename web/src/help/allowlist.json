@@ -1,10 +1,6 @@
 [
   {"screen": "/approvals", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/assets", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/assets/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/assets/compare", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/assets/health", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/assets/new", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/contracts", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/contracts/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/contracts/:id/edit", "reason": "Help 2 (0.44.0) writes the guide for this screen."},

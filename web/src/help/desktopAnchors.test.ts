@@ -51,6 +51,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'asset.health.score', 'asset.health.calculate', 'asset.health.inputs',
     'asset.safety.points', 'asset.safety.new-point', 'asset.safety.suggest',
     'list.views', 'list.save-view', 'list.bulk',
+    'asset.transfer.location', 'asset.list.select-all', 'asset.nameplate.review', 'asset.safety.suggestions',
   ],
   health: ['health.list.filters', 'health.list.first', 'health.list.reasons', 'health.list.export'],
   fmea: [

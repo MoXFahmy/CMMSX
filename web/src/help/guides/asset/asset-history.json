@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "asset-history",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.view", "workorders.view"],
+  "title": { "en": "See an asset's work history and costs", "ar": "اعرض سجل أعمال الأصل وتكاليفه" },
+  "summary": {
+    "en": "See every job on an asset, its costs year by year, and each change made to its record.",
+    "ar": "اعرض كل الأعمال على الأصل، وتكاليفه سنة بسنة، وكل تغيير أُجري على سجله."
+  },
+  "keywords": {
+    "en": ["history", "work history", "maintenance history", "costs", "cost per year", "labour cost", "parts cost", "changes", "who changed", "audit"],
+    "ar": ["السجل", "سجل الأعمال", "سجل الصيانة", "التكاليف", "التكلفة السنوية", "تكلفة العمالة", "تكلفة القطع", "التغييرات", "من غيّر", "التدقيق"]
+  },
+  "steps": [
+    { "shot": "work", "anchor": "asset.tab.work",
+      "text": { "en": "Open the asset and select **[[assets.workOrders]]**.",
+                "ar": "افتح الأصل واختر **[[assets.workOrders]]**." } },
+    { "shot": "work", "anchor": "asset.work.list",
+      "text": { "en": "Every job on the asset is listed, newest first. Select a row to open the job.",
+                "ar": "تظهر كل أعمال الأصل، الأحدث أولًا. اختر صفًا لفتح العمل." } },
+    { "shot": "costs", "anchor": "asset.tab.costs",
+      "text": { "en": "Select **[[costs.tab]]** to see what the asset has cost, year by year.",
+                "ar": "اختر **[[costs.tab]]** لترى ما كلّفه الأصل سنة بسنة." } },
+    { "shot": "costs", "anchor": "asset.costs.with-components",
+      "text": { "en": "Turn on **[[rep.withComponents]]** to add its components' costs.",
+                "ar": "فعّل **[[rep.withComponents]]** لإضافة تكاليف مكوناته." } },
+    { "shot": "table", "anchor": "asset.costs.table",
+      "text": { "en": "The table splits each year into **[[costs.labour]]**, **[[costs.parts]]**, **[[costs.other]]**, **[[contractors.cost]]** and **[[costs.downtime]]**, with a **[[costs.total]]**.",
+                "ar": "يقسّم الجدول كل سنة إلى **[[costs.labour]]** و**[[costs.parts]]** و**[[costs.other]]** و**[[contractors.cost]]** و**[[costs.downtime]]**، مع **[[costs.total]]**." } },
+    { "shot": "history", "anchor": "asset.history.list",
+      "text": { "en": "Select **[[assets.history]]** to see every change to the asset's record, who made it and when.",
+                "ar": "اختر **[[assets.history]]** لترى كل تغيير على سجل الأصل، ومن أجراه ومتى." } }
+  ],
+  "related": ["asset-overview", "asset-downtime", "asset-components"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-history-asset" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "work", "do": [["tab", "work"]] },
+      { "id": "costs", "do": [["tab", "costs"]] },
+      { "id": "table", "do": [["scroll", "asset.costs.table"]] },
+      { "id": "history", "do": [["tab", "history"]] }
+    ]
+  }
+}

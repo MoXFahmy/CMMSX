@@ -308,7 +308,7 @@ function TransferModal({ opened, onClose, asset }: { opened: boolean; onClose: (
     <Modal opened={opened} onClose={onClose} title={t('assets.transferTitle', { name: asset.assetNumber })} size="lg">
       <form onSubmit={submit}>
         <Stack>
-          <PlacePicker helpProps={{ 'data-help': 'asset.transfer.to' }} mode="form" withAsset={false} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: null }}
+          <PlacePicker helpProps={{ 'data-help': 'asset.transfer.to' }} locationHelp={{ 'data-help': 'asset.transfer.location' }} mode="form" withAsset={false} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: null }}
             onChange={(pv) => form.setValues({ siteId: pv.siteId, locationId: pv.locationId })}
             errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId }} />
           <Textarea data-help="asset.transfer.reason" label={t('assets.transferReason')} autosize minRows={2} {...form.getInputProps('reason')} />
