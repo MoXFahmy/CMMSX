@@ -54,6 +54,11 @@ jobs:
       MAIL_DOMAIN: ${{ vars.CMMS_MAIL_DOMAIN }}
       MAIL_FROM_ADDRESS: ${{ vars.CMMS_MAIL_FROM_ADDRESS }}
       MAIL_ALLOWED_ORGS: ${{ vars.CMMS_MAIL_ALLOWED_ORGS }}
+      # 4CSQL shadow sync (0.45.0), all four or none: the VPC, address range, route table and security group of a client's 4CSQL database server. Empty = no network change. See docs/DEPLOY_AWS.md.
+      LEGACY_VPC_ID: ${{ vars.CMMS_LEGACY_VPC_ID }}
+      LEGACY_VPC_CIDR: ${{ vars.CMMS_LEGACY_VPC_CIDR }}
+      LEGACY_ROUTE_TABLE_ID: ${{ vars.CMMS_LEGACY_ROUTE_TABLE_ID }}
+      LEGACY_SQL_SG_ID: ${{ vars.CMMS_LEGACY_SQL_SG_ID }}
       # Client console (0.29.4), all optional: the first operator's address, a copy of subscription reminders, allowed networks. See docs/CLIENT_CONSOLE.md.
       OPERATOR_BOOTSTRAP_EMAIL: ${{ vars.CMMS_OPERATOR_BOOTSTRAP_EMAIL }}
       OPERATOR_NOTIFY_EMAIL: ${{ vars.CMMS_OPERATOR_NOTIFY_EMAIL }}
@@ -417,6 +422,10 @@ jobs:
               MailDomain="$MAIL_DOMAIN" \
               MailFromAddress="$MAIL_FROM_ADDRESS" \
               MailAllowedOrganizations="$MAIL_ALLOWED_ORGS" \
+              LegacyVpcId="$LEGACY_VPC_ID" \
+              LegacyVpcCidr="$LEGACY_VPC_CIDR" \
+              LegacyRouteTableId="$LEGACY_ROUTE_TABLE_ID" \
+              LegacySqlSecurityGroupId="$LEGACY_SQL_SG_ID" \
               OperatorBootstrapEmail="$OPERATOR_BOOTSTRAP_EMAIL" \
               OperatorNotifyEmail="$OPERATOR_NOTIFY_EMAIL" \
               OperatorAllowedNetworks="$OPERATOR_ALLOWED_NETWORKS" \

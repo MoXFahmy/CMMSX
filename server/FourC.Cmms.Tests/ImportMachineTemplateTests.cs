@@ -108,10 +108,10 @@ public class ImportMachineTemplateTests
         Assert.Contains("Resource: !Sub \"${ImportsBucket.Arn}/*\"", r);
         // ListBucket on the bucket itself, so a backup that expired reads as 404 rather than 403 (ruling R27).
         Assert.Matches(@"Action: s3:ListBucket.*\n\s+Resource: !GetAtt ImportsBucket\.Arn\n", r);
-        // The machine never deletes (ruling R25): nothing but that one read.
+        // The machine never deletes (ruling R25): nothing but those reads, and (0.45.0) the saved 4CSQL links' secrets.
         Assert.DoesNotContain("DeleteObject", r);
         Assert.DoesNotContain("PutObject", r);
-        Assert.Equal(2, Regex.Matches(r, @"Action: (?!sts:)").Count);
+        Assert.Equal(3, Regex.Matches(r, @"Action: (?!sts:)").Count);
         Assert.Contains("TaskRoleArn: !GetAtt ImportTaskRole.Arn", Block("ImportTaskDefinition"));
     }
 
@@ -159,5 +159,91 @@ public class ImportMachineTemplateTests
                  })
             Assert.Contains(setting, app);
         Assert.DoesNotContain("Import__TaskDefinition, Value: !Sub", app);
+    }
+
+    private const string LinkSecretArn = "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:cmms/legacy-link/*";
+
+    [Fact]
+    public void Legacy_network_is_off_unless_all_four_values_are_given()
+    {
+        foreach (var (name, pattern) in new[]
+                 {
+                     ("LegacyVpcId", "^(vpc-[0-9a-f]+)?$"), ("LegacyRouteTableId", "^(rtb-[0-9a-f]+)?$"),
+                     ("LegacySqlSecurityGroupId", "^(sg-[0-9a-f]+)?$"),
+                 })
+        {
+            var p = Regex.Match(Cmms, $@"(?ms)^  {name}:\n(.*?)(?=^  [A-Za-z]+:|^[A-Za-z]+:)").Value;
+            Assert.True(p.Length > 0, $"parameter {name} not found");
+            Assert.Contains("Default: \"\"", p);
+            Assert.Contains($"AllowedPattern: '{pattern}'", p);
+        }
+        var cidr = Regex.Match(Cmms, @"(?ms)^  LegacyVpcCidr:\n(.*?)(?=^  [A-Za-z]+:|^[A-Za-z]+:)").Value;
+        Assert.Contains("Default: \"\"", cidr);
+        var cidrPattern = Regex.Match(cidr, @"AllowedPattern: '(.*)'").Groups[1].Value;
+        Assert.Matches(cidrPattern, "172.31.0.0/16");
+        Assert.Matches(cidrPattern, ""); // empty is allowed
+        Assert.DoesNotMatch(cidrPattern, "172.31.0.0/33");
+        Assert.DoesNotMatch(cidrPattern, "172.31.0/16");
+
+        var cond = Regex.Match(Cmms, @"(?ms)^  HasLegacyNetwork: !And\n(.*?)(?=^  [A-Za-z]+:|^[A-Za-z]+:)").Value;
+        foreach (var name in new[] { "LegacyVpcId", "LegacyVpcCidr", "LegacyRouteTableId", "LegacySqlSecurityGroupId" })
+            Assert.Contains($"- !Not [!Equals [!Ref {name}, \"\"]]", cond);
+
+        foreach (var name in new[] { "LegacyPeering", "LegacyRoute", "LegacyReturnRoute", "LegacySqlIngress" })
+            Assert.Contains("Condition: HasLegacyNetwork", Block(name));
+    }
+
+    [Fact]
+    public void Legacy_peering_joins_the_two_networks_and_opens_only_sql_from_the_import_machine()
+    {
+        var peering = Block("LegacyPeering");
+        Assert.Contains("Type: AWS::EC2::VPCPeeringConnection", peering);
+        Assert.Contains("VpcId: !Ref Vpc", peering);
+        Assert.Contains("PeerVpcId: !Ref LegacyVpcId", peering);
+        Assert.Contains("Value: cmms-legacy", peering);
+        // Same account and Region: accepted without a role.
+        Assert.DoesNotContain("PeerRoleArn", peering);
+        Assert.DoesNotContain("PeerOwnerId", peering);
+        Assert.DoesNotContain("PeerRegion", peering);
+
+        // Out: the table both import machine subnets use. Back: the server's own table.
+        var route = Block("LegacyRoute");
+        Assert.Contains("RouteTableId: !Ref PublicRouteTable", route);
+        Assert.Contains("DestinationCidrBlock: !Ref LegacyVpcCidr", route);
+        Assert.Contains("VpcPeeringConnectionId: !Ref LegacyPeering", route);
+        foreach (var subnet in new[] { "PublicSubnet1Routes", "PublicSubnet2Routes" })
+            Assert.Contains("RouteTableId: !Ref PublicRouteTable", Block(subnet));
+        var back = Block("LegacyReturnRoute");
+        Assert.Contains("RouteTableId: !Ref LegacyRouteTableId", back);
+        Assert.Contains("DestinationCidrBlock: !Ref VpcCidr", back);
+        Assert.Contains("VpcPeeringConnectionId: !Ref LegacyPeering", back);
+
+        var ingress = Block("LegacySqlIngress");
+        Assert.Contains("Type: AWS::EC2::SecurityGroupIngress", ingress);
+        Assert.Contains("DependsOn: LegacyPeering", ingress);
+        Assert.Contains("GroupId: !Ref LegacySqlSecurityGroupId", ingress);
+        Assert.Matches(@"IpProtocol: tcp\n\s+FromPort: 1433\n\s+ToPort: 1433\n\s+SourceSecurityGroupId: !Ref ImportMachineSecurityGroup", ingress);
+        Assert.Contains("Description: CMX import machine (shadow sync)", ingress);
+        Assert.DoesNotContain("CidrIp", ingress);
+        // The machine's own group still takes no connections.
+        Assert.DoesNotContain("SecurityGroupIngress", Block("ImportMachineSecurityGroup"));
+    }
+
+    [Fact]
+    public void Only_the_import_machine_reads_a_link_secret_and_the_app_only_writes_it()
+    {
+        var machine = Block("ImportTaskRole");
+        Assert.Contains("Action: secretsmanager:GetSecretValue", machine);
+        Assert.Contains($"Resource: !Sub \"{LinkSecretArn}\"", machine);
+
+        var app = Block("TaskRole");
+        var policy = app[app.IndexOf("PolicyName: legacy-link-secrets", StringComparison.Ordinal)..];
+        foreach (var action in new[] { "secretsmanager:CreateSecret", "secretsmanager:PutSecretValue", "secretsmanager:DeleteSecret", "secretsmanager:DescribeSecret" })
+            Assert.Contains(action, policy);
+        Assert.Contains($"Resource: !Sub \"{LinkSecretArn}\"", policy);
+        // The app never reads a secret's value, and gets no wider secret grant.
+        Assert.DoesNotContain("GetSecretValue", app);
+        Assert.DoesNotContain("secretsmanager:*", app);
+        Assert.Equal(1, Regex.Matches(app, "secret:cmms/legacy-link/").Count);
     }
 }
