@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "pur-proposal",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/purchasing/proposal"],
+  "permissions": ["purchasing.create"],
+  "title": { "en": "Turn the reorder proposal into orders", "ar": "حوّل مقترح إعادة الطلب إلى أوامر" },
+  "summary": {
+    "en": "Tick the lines of the re-order proposal, set their quantities and suppliers, and make draft purchase orders.",
+    "ar": "حدد سطور مقترح إعادة الطلب، واضبط كمياتها ومورديها، وأنشئ أوامر شراء مسودة."
+  },
+  "keywords": {
+    "en": ["re-order proposal", "reorder", "replenish", "order qty", "supplier", "draft orders", "create orders", "re-order point", "low stock", "below minimum", "restock"],
+    "ar": ["مقترح إعادة الطلب", "إعادة الطلب", "تجديد المخزون", "كمية الطلب", "المورد", "أوامر مسودة", "إنشاء أوامر", "نقطة إعادة الطلب", "مخزون منخفض", "أقل من الحد الأدنى", "إعادة التخزين"]
+  },
+  "steps": [
+    { "shot": "proposal", "anchor": "pur.proposal.tick",
+      "text": { "en": "On **[[po.tabs.proposal]]**, tick each line to order. It lists the stock at or below its re-order point.",
+                "ar": "في تبويب **[[po.tabs.proposal]]**، ضع علامة على كل سطر تريد طلبه. ويعرض التبويب المخزون الذي بلغ نقطة إعادة الطلب أو نزل عنها." } },
+    { "shot": "proposal", "anchor": "pur.proposal.qty",
+      "text": { "en": "Change the **[[po.orderQty]]** if needed. It starts at a suggested quantity.",
+                "ar": "عدّل حقل **[[po.orderQty]]** عند الحاجة. ويبدأ الحقل بكمية مقترحة." } },
+    { "shot": "proposal", "anchor": "pur.proposal.first",
+      "text": { "en": "Select the **[[po.supplier]]** of each ticked line that has none.",
+                "ar": "اختر المورد من قائمة **[[po.supplier]]** لكل سطر محدد ليس له مورد." } },
+    { "shot": "proposal", "anchor": "pur.proposal.order",
+      "text": { "en": "Press the create button at the top. It makes one draft order for each supplier and site.",
+                "ar": "اضغط زر الإنشاء في الأعلى. فيُنشئ أمر مسودة لكل مورد وموقع." } },
+    { "shot": "proposal", "note": "info",
+      "text": { "en": "Submit each draft order for approval, as with any other order.",
+                "ar": "أرسل كل أمر مسودة للاعتماد، كأي أمر آخر." } }
+  ],
+  "related": ["pur-approve", "inv-levels", "pur-overview", "inv-shortages"],
+  "capture": {
+    "user": "storekeeper",
+    "start": "/purchasing/proposal",
+    "shots": [
+      { "id": "proposal", "do": [
+        ["goto", "/purchasing/proposal"],
+        ["wait", "pur.proposal.tick"],
+        ["check", "pur.proposal.tick"],
+        ["fill", "pur.proposal.qty", "10"],
+        ["wait", "pur.proposal.order"]
+      ] }
+    ]
+  }
+}

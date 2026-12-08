@@ -97,7 +97,7 @@ export function PartDetailPage() {
             <Button variant={serial ? 'filled' : 'default'} leftSection={<IconPackageImport size={16} />} onClick={() => setTx({ kind: 'receive' })}>{t('inv.tx.receive')}</Button>
           </>}
           <Menu position="bottom-end">
-            <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon data-help="inv.part-page.actions" variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {can(P.inventoryTransact) && !serial && actions.filter((a) => a.kind !== 'issue' && a.kind !== 'receive').map((a) =>
                 <Menu.Item key={a.kind} leftSection={<a.icon size={16} />} onClick={() => setTx({ kind: a.kind })}>{t(`inv.tx.${a.kind}`)}</Menu.Item>)}

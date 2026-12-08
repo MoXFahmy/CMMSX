@@ -334,6 +334,35 @@ const CATALOGUE: Row[] = [
   { n: 126, id: 'inv-pick', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/pick-lists'], permissions: ['inventory.transact'], user: 'storekeeper' },
   { n: 127, id: 'inv-count', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/counts'], permissions: ['inventory.transact'], user: 'storekeeper' },
   { n: 128, id: 'inv-cycle', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/cycle-counts'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  // Task 14 (G9). inv-stock-take, inv-units: the screens gate on inventory.transact, not inventory.manage (the brief's), so that is what they need.
+  { n: 129, id: 'inv-stock-take', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/stock-take'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  {
+    n: 130, id: 'inv-levels', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper', 'engineer'], routes: ['/inventory/stock-levels', '/inventory/parts/:id'],
+    permissions: ['inventory.manage'], user: 'storekeeper',
+  },
+  { n: 131, id: 'inv-kits', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/parts/:id'], permissions: ['inventory.manage'], user: 'storekeeper' },
+  {
+    n: 132, id: 'inv-units', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/units', '/inventory/parts/:id'],
+    permissions: ['inventory.transact'], user: 'storekeeper',
+  },
+  { n: 133, id: 'inv-tools', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/tools'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  {
+    n: 134, id: 'inv-undo', area: 'inv', kind: 'task', device: 'desktop', module: 'inventory', roles: ['storekeeper'], routes: ['/inventory/stock-changes/:id', '/inventory/stock-levels'],
+    permissions: ['inventory.manage'], user: 'storekeeper',
+  },
+  {
+    n: 135, id: 'pur-overview', area: 'pur', kind: 'learn', device: 'desktop', module: 'purchasing', roles: ['storekeeper', 'engineer'], routes: ['/purchasing', '/purchasing/requests'],
+    permissions: ['purchasing.view'], user: 'storekeeper',
+  },
+  {
+    n: 136, id: 'pur-request', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['engineer', 'storekeeper'],
+    routes: ['/purchasing/requests/new', '/purchasing/requests', '/purchasing/requests/:id', '/purchasing/requests/:id/edit'], permissions: ['purchasing.request'], user: 'storekeeper',
+  },
+  {
+    n: 137, id: 'pur-approve', area: 'pur', kind: 'task', device: 'desktop', module: 'approvals', roles: ['engineer', 'admin'], routes: ['/approvals', '/purchasing/requests/:id', '/purchasing/orders/:id'],
+    permissions: ['purchasing.approveRequests', 'purchasing.approve'], user: 'engineer',
+  },
+  { n: 138, id: 'pur-proposal', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper'], routes: ['/purchasing/proposal'], permissions: ['purchasing.create'], user: 'storekeeper' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

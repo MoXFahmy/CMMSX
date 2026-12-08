@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "pur-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper", "engineer"],
+  "since": "0.44.0",
+  "routes": ["/purchasing", "/purchasing/requests"],
+  "permissions": ["purchasing.view"],
+  "title": { "en": "Purchasing: from request to receipt", "ar": "المشتريات: من الطلب إلى الاستلام" },
+  "summary": {
+    "en": "How a purchase request becomes an approved order, and how the goods then reach the store.",
+    "ar": "كيف يصبح طلب الشراء أمرًا معتمدًا، وكيف تصل البضاعة بعدها إلى المخزن."
+  },
+  "keywords": {
+    "en": ["purchasing", "buying", "purchase request", "purchase order", "approval", "supplier", "draft", "receive goods", "re-order proposal", "procurement", "companies"],
+    "ar": ["المشتريات", "الشراء", "طلب شراء", "أمر شراء", "الاعتماد", "المورد", "مسودة", "استلام البضاعة", "مقترح إعادة الطلب", "التوريد", "الشركات"]
+  },
+  "steps": [
+    { "shot": "requests", "anchor": "pur.tabs",
+      "text": { "en": "**[[po.title]]** holds **[[po.tabs.orders]]**, **[[po.tabs.requests]]**, **[[po.tabs.proposal]]** and **[[po.tabs.companies]]**, each on its own tab.",
+                "ar": "تضم صفحة **[[po.title]]** تبويبات **[[po.tabs.orders]]** و**[[po.tabs.requests]]** و**[[po.tabs.proposal]]** و**[[po.tabs.companies]]**." } },
+    { "shot": "requests", "anchor": "pur.requests.first",
+      "text": { "en": "Buying often starts with a purchase request for parts or services. The requester saves it as a draft, then submits it for approval.",
+                "ar": "يبدأ الشراء غالبًا بطلب شراء لقطع أو خدمات. ويحفظه مقدّم الطلب كمسودة، ثم يرسله للاعتماد." } },
+    { "shot": "requests", "note": "info",
+      "text": { "en": "Someone allowed to approve requests, other than the requester, approves it or returns it.",
+                "ar": "يعتمده شخص له صلاحية اعتماد الطلبات غير مقدّم الطلب، أو يعيده إليه." } },
+    { "shot": "orders", "anchor": "pur.orders.first",
+      "text": { "en": "The buyer then orders the approved lines from a supplier. Each purchase order is approved too.",
+                "ar": "ثم يطلب المشتري البنود المعتمدة من مورد. ويُعتمد كل أمر شراء أيضًا." } },
+    { "shot": "orders",
+      "text": { "en": "An approved order can be sent to the supplier. When the goods arrive, the store receives them against the order.",
+                "ar": "يمكن إرسال الأمر المعتمد إلى المورد. وعند وصول البضاعة يستلمها المخزن مقابل الأمر." } },
+    { "shot": "orders", "note": "tip",
+      "text": { "en": "**[[po.tabs.proposal]]** lists the parts at or below their re-order point, ready to order.",
+                "ar": "يعرض تبويب **[[po.tabs.proposal]]** القطع التي بلغت نقطة إعادة الطلب أو نزلت عنها، جاهزة للطلب." } }
+  ],
+  "related": ["pur-request", "pur-approve", "pur-proposal", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "request": "pur-approve-request" },
+    "start": "/purchasing/requests",
+    "shots": [
+      { "id": "requests", "do": [["goto", "/purchasing/requests"], ["wait", "pur.requests.first"]] },
+      { "id": "orders", "do": [["goto", "/purchasing"], ["wait", "pur.orders.first"]] }
+    ]
+  }
+}

@@ -92,7 +92,7 @@ export function RequestFormPage() {
         title={editing ? t('pr.editTitle', { number: r?.number }) : t('pr.new')} actions={buttons({ 'data-help': 'pur.request.save' })} />
       <Card>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
+          <Select data-help="pur.request.site" label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
           <DateInput data-help="pur.request.needed-by" label={t('pr.neededBy')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('neededBy')} />
           <MultiSelect label={t('pr.recipients')} description={t('pr.recipientsHint')} searchable clearable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))}
             {...form.getInputProps('recipientIds')} />

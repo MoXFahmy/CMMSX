@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, NumberInput, Progress, Select, Stack, Tabs, Text, TextInput, Tooltip, Alert } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, NumberInput, Progress, Select, Stack, Tabs, Text, TextInput, Tooltip, Alert, type CheckboxProps } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -205,6 +205,7 @@ function ProposalTab() {
         <DataTable<ProposalItem>
           minHeight={220} withTableBorder={false} striped verticalSpacing={6} fetching={isFetching} records={data ?? []} idAccessor={key}
           selectedRecords={picking ? selected : undefined} onSelectedRecordsChange={picking ? setSelected : undefined}
+          getRecordSelectionCheckboxProps={(_, i) => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'pur.proposal.tick') } as CheckboxProps)}
           noRecordsText={t('po.proposalEmpty')}
           columns={[
             { accessor: 'partNumber', title: t('inv.part'), width: 260, render: (r) => <Stack gap={0}>

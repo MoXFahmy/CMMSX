@@ -2558,5 +2558,178 @@
     "where": { "partId": "{inv-count-part-2}", "counted": 11 },
     "pick": "first",
     "field": "partId"
+  },
+  "inv-levels-part": {
+    "//": "The guide's own hydraulic return filter in the Cairo main store (InventoryEndpoints.cs), 5 on hand, with levels min 1, re-order at 2 and max 6; the guide sets them to 2, 4 and 10 in the part form and saves them. 5 on hand stays above both re-order points, so the part is never in the re-order proposal.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "FLT-HYD-R10",
+      "name": { "en": "Hydraulic return filter 10 µm", "ar": "فلتر راجع هيدروليكي 10 ميكرون" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 38,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "F-03-2", "minLevel": 1, "reorderLevel": 2, "maxLevel": 6, "reorderQuantity": 4 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 5, "unitCost": 38, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-kits-kit": {
+    "//": "The guide's own kit part, not yet a kit (InventoryEndpoints.cs; KitPanel.tsx shows Make this a kit). The guide makes it a kit of the two parts below and saves it; it never assembles one.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "K-WP-SEAL",
+      "name": { "en": "Pump seal kit", "ar": "طقم حشوة المضخة" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 0,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "inv-kits-part-1": {
+    "//": "The kit's O-rings, the guide's own part (the seed's parts have English names only), 40 on hand in the Cairo main store at 1.20. The picker lists the first 30 parts by number, and CP- sorts within them.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CP-ORING-48",
+      "name": { "en": "O-ring NBR 48 x 3 mm", "ar": "حلقة دائرية NBR مقاس 48 × 3 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1.2,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "C-02-1", "minLevel": 10, "reorderLevel": 20, "maxLevel": 80, "reorderQuantity": 40 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 40, "unitCost": 1.2, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-kits-part-2": {
+    "//": "The kit's casing gasket, the guide's own part, 10 on hand in the Cairo main store at 9.50.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CP-GSK-CASE",
+      "name": { "en": "Pump casing gasket", "ar": "حشية غلاف المضخة" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 9.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "C-02-2", "minLevel": 2, "reorderLevel": 4, "maxLevel": 16, "reorderQuantity": 8 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 10, "unitCost": 9.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-units-part": {
+    "//": "The guide's own serial-numbered motor, with two units found in the Cairo main store (SerialUnitEndpoints.cs FoundInput). The seed's only serial-numbered part is a tool (SampleQualifications.cs TOOL-IT-01).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "M-75",
+      "name": { "en": "Motor M-75", "ar": "محرك M-75" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1450,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true
+    },
+    "then": [
+      { "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "M75-26-0141" } },
+      { "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "M75-26-0142" } }
+    ],
+    "field": "id"
+  },
+  "inv-tools-tool": {
+    "//": "The guide's own tool, with one unit in the Cairo main store's crib (InventoryEndpoints.cs, ToolEndpoints.cs). ALN- sorts first among the tools (Tools lists them by part number), so its row is the first with a check-out button.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "ALN-LSR-01",
+      "name": { "en": "Laser shaft alignment kit", "ar": "جهاز محاذاة الأعمدة بالليزر" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 9800,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 25
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "LA-25-0217" } }],
+    "field": "id"
+  },
+  "inv-tools-person": {
+    "//": "Samir Nabil M001, the engineer's person (capture.mjs), picked by name in the check-out dialog, which lists everyone when there is no job. People have one name, so it reads the same in Arabic.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "M001" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "inv-undo-rec": {
+    "//": "A level the optimiser would change in the Cairo main store, the first by part number (StockOptimisationReadEndpoints.cs; the sample data's calculation). The storekeeper proposes it below.",
+    "lookup": "/api/stock-optimisation?storeId={store-main}&changesOnly=true&sort=part&pageSize=5",
+    "as": "storekeeper",
+    "in": "rows",
+    "pick": "first",
+    "field": "id"
+  },
+  "inv-undo-change": {
+    "//": "The guide's own proposed change, made by Karim Saleh through the endpoint Propose selected calls (StockLevelChangeEndpoints.cs POST /stock-level-changes), so only he sees Withdraw. Levels need approval by default, so it stays Proposed; it is never withdrawn.",
+    "create": "/api/stock-level-changes",
+    "as": "storekeeper",
+    "body": { "recommendationIds": ["{inv-undo-rec}"], "note": { "en": "Levels from the last 12 months of use", "ar": "مستويات من استهلاك آخر 12 شهرًا" } },
+    "field": "id"
+  },
+  "pur-request-part": {
+    "//": "The guide's own bearing with no stock and no levels, so it is never in the re-order proposal. The guide raises a draft request for 6 of it and never submits it.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "BRG-NU207-E",
+      "name": { "en": "Cylindrical roller bearing NU 207 E", "ar": "محمل بكرات أسطوانية NU 207 E" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 46,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-approve-request": {
+    "//": "A request Karim Saleh raised at the Cairo site and submitted (PurchaseRequestEndpoints.cs); Samir Nabil holds purchasing.approveRequests and did not raise it, so Approve shows for him. Demo Suit has no approval levels; the mail goes to the capture accounts that may approve.",
+    "create": "/api/purchase-requests",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "neededBy": "2026-05-19",
+      "lines": [
+        { "description": { "en": "Pressure gauge 0–16 bar, 100 mm dial", "ar": "مقياس ضغط 0–16 بار بقرص 100 مم" }, "unitOfMeasure": "EA", "quantity": 4, "estimatedUnitPrice": 35 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-requests/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-approve-supplier": { "lookup": "/api/suppliers/lookup", "as": "admin", "where": { "code": "ATCO" }, "pick": "first", "field": "id" },
+  "pur-approve-order": {
+    "//": "An order to Atlas Copco Service that Karim Saleh made and submitted (PurchasingEndpoints.cs). With no approval levels, Approve shows to anyone with purchasing.approve within their limit; the capture users have no limit.",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-approve-supplier}",
+      "shippingCost": 0,
+      "lines": [
+        { "description": { "en": "Service kit for compressor GA37, 4000 h", "ar": "طقم صيانة الضاغط GA37 لـ 4000 ساعة" }, "unitOfMeasure": "SET", "quantity": 1, "unitPrice": 620, "discountPercent": 0 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
   }
 }

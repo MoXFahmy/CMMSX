@@ -16,6 +16,10 @@ import { formKey } from '@/components/formInit';
 import { toolFields } from '@/pages/people/qualifications';
 import { helpFirst } from '@/help/shell/anchor';
 
+/** The help anchors of the first store's Min, Re-order at and Max boxes (guide inv-levels); the re-order quantity has none. */
+const levelHelp = (k: string, i: number) =>
+  k === 'minLevel' ? helpFirst(i, 'inv.part.min') : k === 'reorderLevel' ? helpFirst(i, 'inv.part.reorder') : k === 'maxLevel' ? helpFirst(i, 'inv.part.max') : {};
+
 type Level = { storeId: string | null; bin: string; minLevel: number | ''; reorderLevel: number | ''; maxLevel: number | ''; reorderQuantity: number | ''; quantityOnHand?: number };
 type Values = {
   partNumber: string; name: string; specification: string; manufacturer: string; manufacturerPartNumber: string; unitOfMeasure: string; groupId: string | null;
@@ -142,7 +146,7 @@ export function PartFormPage() {
                         <Table.Td><Select {...helpFirst(i, 'inv.part.store')} size="xs" aria-label={t('inv.store')} data={(stores ?? []).filter((s) => s.id === l.storeId || !usedStores.includes(s.id)).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
                           disabled={!!l.quantityOnHand} {...form.getInputProps(`levels.${i}.storeId`)} /></Table.Td>
                         <Table.Td><TextInput {...helpFirst(i, 'inv.part.bin')} size="xs" aria-label={t('inv.bin')} {...form.getInputProps(`levels.${i}.bin`)} /></Table.Td>
-                        {(['minLevel', 'reorderLevel', 'maxLevel', 'reorderQuantity'] as const).map((k) => <Table.Td key={k}><NumberInput size="xs" min={0} decimalScale={3} aria-label={k} {...form.getInputProps(`levels.${i}.${k}`)} /></Table.Td>)}
+                        {(['minLevel', 'reorderLevel', 'maxLevel', 'reorderQuantity'] as const).map((k) => <Table.Td key={k}><NumberInput {...levelHelp(k, i)} size="xs" min={0} decimalScale={3} aria-label={k} {...form.getInputProps(`levels.${i}.${k}`)} /></Table.Td>)}
                         <Table.Td><ActionIcon variant="subtle" color="red" disabled={!!l.quantityOnHand} aria-label={t('common.delete')} onClick={() => form.removeListItem('levels', i)}><IconTrash size={14} /></ActionIcon></Table.Td>
                       </Table.Tr>
                     ))}

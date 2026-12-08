@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "inv-tools",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/tools"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Lend tools: check out, return, mark lost", "ar": "أعِر الأدوات: الصرف والإعادة والتسجيل كمفقودة" },
+  "summary": {
+    "en": "Check a tool out to a person and see which tools are out or late. Then take each one back, or mark it lost.",
+    "ar": "اصرف أداة لشخص، واعرف الأدوات المصروفة أو المتأخرة، ثم استرجعها أو سجّلها كمفقودة."
+  },
+  "keywords": {
+    "en": ["tools", "tool crib", "check out tool", "lend tool", "return tool", "overdue tools", "due back", "lost tool", "mark lost", "tool holder", "tool hours"],
+    "ar": ["الأدوات", "مخزن الأدوات", "صرف أداة", "إعارة أداة", "إعادة أداة", "أدوات متأخرة", "موعد الإعادة", "أداة مفقودة", "تسجيل كمفقودة", "حامل الأداة", "ساعات الأداة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.tools.checkout",
+      "text": { "en": "On **[[qual.tools.title]]**, press **[[qual.tools.checkout]]** on a tool that is **[[qual.tools.state.inCrib]]**.",
+                "ar": "في صفحة **[[qual.tools.title]]**، اضغط زر **[[qual.tools.checkout]]** لأداة حالتها **[[qual.tools.state.inCrib]]**." } },
+    { "shot": "out", "anchor": "inv.tools.to",
+      "text": { "en": "In **[[qual.tools.checkoutPerson]]**, select who takes the tool.",
+                "ar": "في قائمة **[[qual.tools.checkoutPerson]]**، اختر من سيأخذ الأداة." } },
+    { "shot": "out", "anchor": "inv.tools.due",
+      "text": { "en": "Set **[[qual.tools.dueBack]]**, then press **[[qual.tools.checkout]]**. Left empty, the tool is due back at the end of today.",
+                "ar": "املأ حقل **[[qual.tools.dueBack]]**، ثم اضغط زر **[[qual.tools.checkout]]**. وإذا تُرك فارغًا فموعد الإعادة نهاية اليوم." } },
+    { "shot": "back", "anchor": "inv.tools.first",
+      "text": { "en": "The tool now shows **[[qual.tools.state.out]]**, and **[[qual.tools.where]]** names who has it.",
+                "ar": "تظهر الأداة الآن بحالة **[[qual.tools.state.out]]**، ويذكر عمود **[[qual.tools.where]]** من معه الأداة." } },
+    { "shot": "back", "anchor": "inv.tools.overdue",
+      "text": { "en": "Select **[[qual.tools.state.overdue]]** in the **[[qual.tools.allStates]]** list to see the tools not back on time.",
+                "ar": "اختر خيار **[[qual.tools.state.overdue]]** من قائمة **[[qual.tools.allStates]]** لترى الأدوات التي تأخرت إعادتها." } },
+    { "shot": "back", "anchor": "inv.tools.return",
+      "text": { "en": "Press **[[qual.tools.return]]** when the tool comes back.",
+                "ar": "اضغط زر **[[qual.tools.return]]** عند عودة الأداة." } },
+    { "shot": "back", "anchor": "inv.tools.lost", "note": "warning",
+      "text": { "en": "Press **[[qual.tools.lost]]** only when a tool will not come back. The tool is then scrapped.",
+                "ar": "لا تضغط زر **[[qual.tools.lost]]** إلا إذا كانت الأداة لن تعود. فتُشطب الأداة عندئذٍ." } }
+  ],
+  "related": ["wo-tools", "tech-tool-out", "tech-tool-return", "inv-units"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "tool": "inv-tools-tool", "person": "inv-tools-person" },
+    "start": "/inventory/tools",
+    "shots": [
+      { "id": "list", "do": [["goto", "/inventory/tools"], ["wait", "inv.tools.checkout"]] },
+      { "id": "out", "do": [["open", "inv.tools.checkout"], ["wait", "inv.tools.to"], ["select", "inv.tools.to", "{person}"]], "crop": "modal" },
+      { "id": "back", "do": [["click", "inv.tools.save"], ["gone", "inv.tools.save"], ["wait", "inv.tools.return"]] }
+    ]
+  }
+}

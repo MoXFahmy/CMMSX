@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "inv-kits",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/parts/:id"],
+  "permissions": ["inventory.manage"],
+  "title": { "en": "Make a kit of parts", "ar": "اصنع طقمًا من القطع" },
+  "summary": {
+    "en": "Make a part a kit of other parts, with how many of each go into one kit.",
+    "ar": "اجعل قطعة طقمًا من قطع أخرى، مع عدد ما يدخل من كل قطعة في الطقم الواحد."
+  },
+  "keywords": {
+    "en": ["kit", "make a kit", "kit of parts", "bill of materials", "components", "per kit", "assemble", "break apart", "kit cost", "service kit", "seal kit"],
+    "ar": ["طقم", "صنع طقم", "طقم قطع", "قائمة المواد", "المكونات", "في الطقم", "تجميع", "تفكيك", "تكلفة الطقم", "طقم صيانة", "طقم حشوات"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "inv.part-page.tab-kits",
+      "text": { "en": "Add the kit as a part of its own, then select **[[kits.tab]]** on its page.",
+                "ar": "أضف الطقم كقطعة مستقلة، ثم اختر تبويب **[[kits.tab]]** في صفحتها." } },
+    { "shot": "tab", "anchor": "inv.kits.make",
+      "text": { "en": "Press **[[kits.makeKit]]**.",
+                "ar": "اضغط زر **[[kits.makeKit]]**." } },
+    { "shot": "edit", "anchor": "inv.kits.add-part",
+      "text": { "en": "Press **[[kits.addPart]]** for each part that goes into the kit.",
+                "ar": "اضغط زر **[[kits.addPart]]** لكل قطعة تدخل في الطقم." } },
+    { "shot": "edit", "anchor": "inv.kits.part",
+      "text": { "en": "On each line, select the **[[inv.part]]**.",
+                "ar": "اختر في كل سطر قطعة من قائمة **[[inv.part]]**." } },
+    { "shot": "edit", "anchor": "inv.kits.per-kit",
+      "text": { "en": "Fill in **[[kits.perKit]]**: how many of the part go into one kit.",
+                "ar": "املأ حقل **[[kits.perKit]]** بعدد ما يدخل من القطعة في الطقم الواحد." } },
+    { "shot": "edit", "anchor": "inv.kits.save",
+      "text": { "en": "Check **[[kits.costOfOne]]**, then press **[[common.save]]**.",
+                "ar": "راجع قسم **[[kits.costOfOne]]**، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "ready", "anchor": "inv.kits.assemble",
+      "text": { "en": "The kit's parts now show on the tab. Press **[[kits.assemble]]** to take the parts out of a store and put kits in.",
+                "ar": "تظهر قطع الطقم الآن في التبويب. واضغط زر **[[kits.assemble]]** لإخراج القطع من المخزن وإدخال الأطقم." } }
+  ],
+  "related": ["inv-part", "inv-issue", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "kit": "inv-kits-kit", "part1": "inv-kits-part-1", "part2": "inv-kits-part-2" },
+    "start": "/inventory/parts/{kit}",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/inventory/parts/{kit}"], ["tab", "kit"], ["wait", "inv.kits.make"]] },
+      { "id": "edit", "do": [
+        ["open", "inv.kits.make"],
+        ["wait", "inv.kits.add-part"],
+        ["click", "inv.kits.add-part"],
+        ["select", "inv.kits.part", { "en": "CP-ORING-48 · O-ring NBR 48 x 3 mm", "ar": "CP-ORING-48 · حلقة دائرية NBR مقاس 48 × 3 مم" }],
+        ["fill", "inv.kits.per-kit", "2"],
+        ["click", "inv.kits.add-part"],
+        ["select", "inv.kits.part", { "en": "CP-GSK-CASE · Pump casing gasket", "ar": "CP-GSK-CASE · حشية غلاف المضخة" }]
+      ], "crop": "modal" },
+      { "id": "ready", "do": [["click", "inv.kits.save"], ["gone", "inv.kits.save"], ["wait", "inv.kits.assemble"]] }
+    ]
+  }
+}

@@ -147,14 +147,15 @@ function KitEditor({ partId, kit, currency, onClose }: { partId: string; kit: Ki
         {lines.map((l, li) => (
           <Group key={l.key} align="flex-end" wrap="nowrap">
             <div style={{ flex: 1 }}>
-              <PartPicker value={l.partId} label={t('inv.part')} withStock={false} initial={l.part}
+              {/* The help anchor is on the newest line, the one Add a part has just made (guide inv-kits). */}
+              <PartPicker value={l.partId} label={t('inv.part')} withStock={false} initial={l.part} helpProps={helpFirst(lines.length - 1 - li, 'inv.kits.part')}
                 onChange={(id, part) => change(l.key, { partId: id, part: part ? { id: part.id, partNumber: part.partNumber, name: part.name } : null, averageCost: part?.averageCost ?? 0 })} />
             </div>
             <NumberInput {...helpFirst(li, 'inv.kits.per-kit')} label={t('kits.perKit')} w={120} min={0} decimalScale={3} value={l.quantity} onChange={(v) => change(l.key, { quantity: v === '' ? '' : Number(v) })} />
             <ActionIcon variant="subtle" color="red" mb={4} aria-label={t('common.delete')} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><IconTrash size={16} /></ActionIcon>
           </Group>
         ))}
-        <Group><Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => { setLines((ls) => [...ls, { key: next, partId: null, part: null, quantity: 1, averageCost: 0 }]); setNext(next + 1); }}>{t('kits.addPart')}</Button></Group>
+        <Group><Button data-help="inv.kits.add-part" size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => { setLines((ls) => [...ls, { key: next, partId: null, part: null, quantity: 1, averageCost: 0 }]); setNext(next + 1); }}>{t('kits.addPart')}</Button></Group>
         <Text fz="sm">{t('kits.costOfOne')}: <b>{fmtPrice(kitTotal(filled.map((l) => ({ quantityPerKit: Number(l.quantity), averageCost: l.averageCost }))), currency)}</b></Text>
         {error && <Alert color="red" p="xs">{error}</Alert>}
         <Group justify="space-between">

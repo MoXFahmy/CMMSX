@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "inv-units",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/units", "/inventory/parts/:id"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Track serial-numbered units and repairs", "ar": "تتبّع الوحدات ذات الأرقام التسلسلية وإصلاحاتها" },
+  "summary": {
+    "en": "Register serial-numbered units, see the state and place of each one, and send units for repair.",
+    "ar": "سجّل الوحدات ذات الأرقام التسلسلية، واعرف حالة كل وحدة ومكانها، وأرسل الوحدات للإصلاح."
+  },
+  "keywords": {
+    "en": ["serial number", "serial units", "unit", "register unit", "found unit", "fitted unit", "repair", "send for repair", "back from repair", "end of life", "rotable"],
+    "ar": ["رقم تسلسلي", "الوحدات التسلسلية", "وحدة", "تسجيل وحدة", "وحدة موجودة", "وحدة مركّبة", "إصلاح", "إرسال للإصلاح", "عودة من الإصلاح", "نهاية العمر", "قطع قابلة للإصلاح"]
+  },
+  "steps": [
+    { "shot": "part", "anchor": "inv.part-page.tab-units",
+      "text": { "en": "On a serial-numbered part's page, select **[[units.tab]]**.",
+                "ar": "في صفحة قطعة ذات أرقام تسلسلية، اختر تبويب **[[units.tab]]**." } },
+    { "shot": "part", "anchor": "inv.part-units.add",
+      "text": { "en": "Press **[[units.register]]** to add units. Select **[[units.registerFound]]** for one in a store, or **[[units.registerFitted]]** for one on an asset.",
+                "ar": "اضغط زر **[[units.register]]** لإضافة وحدات. واختر خيار **[[units.registerFound]]** لوحدة في مخزن، أو خيار **[[units.registerFitted]]** لوحدة مركّبة على أصل." } },
+    { "shot": "part", "anchor": "inv.part-units.first",
+      "text": { "en": "Each row is one unit. **[[common.status]]** shows if it is in store, fitted, at repair or scrapped, and **[[units.where]]** says where.",
+                "ar": "كل سطر وحدة واحدة. ويبيّن عمود **[[common.status]]** هل هي في المخزن أو مركّبة أو قيد الإصلاح أو مُتلفة، ويذكر عمود **[[units.where]]** مكانها." } },
+    { "shot": "part",
+      "text": { "en": "Press **⋯** on a unit's row, then select **[[units.action.sendForRepair]]**. Select **[[units.action.backFromRepair]]** the same way when it returns.",
+                "ar": "اضغط زر **⋯** في سطر الوحدة، ثم اختر خيار **[[units.action.sendForRepair]]**. واختر خيار **[[units.action.backFromRepair]]** بالطريقة نفسها عند عودتها." } },
+    { "shot": "units", "anchor": "inv.units.search",
+      "text": { "en": "Search **[[units.allUnits]]** by serial, asset or part number to find any unit of any part.",
+                "ar": "ابحث في صفحة **[[units.allUnits]]** بالرقم التسلسلي أو رقم الأصل أو رقم القطعة للعثور على أي وحدة." } },
+    { "shot": "units", "anchor": "inv.units.ending",
+      "text": { "en": "Turn on **[[units.endingSoon]]** to see the units near the end of their life.",
+                "ar": "فعّل خيار **[[units.endingSoon]]** لترى الوحدات التي يقترب عمرها من نهايته." } }
+  ],
+  "related": ["tech-units", "inv-part", "inv-tools"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "inv-units-part" },
+    "start": "/inventory/parts/{part}",
+    "shots": [
+      { "id": "part", "do": [["goto", "/inventory/parts/{part}"], ["tab", "units"], ["wait", "inv.part-units.first"]] },
+      { "id": "units", "do": [["goto", "/inventory/units"], ["wait", "inv.units.first"]] }
+    ]
+  }
+}

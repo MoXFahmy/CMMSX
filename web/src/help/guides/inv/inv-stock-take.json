@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "inv-stock-take",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.44.0",
+  "routes": ["/inventory/stock-take"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Do a full stock take", "ar": "أجرِ جردًا كاملًا لمخزن" },
+  "summary": {
+    "en": "Count every part of one store on one sheet, then post the differences as stock adjustments.",
+    "ar": "اجرد كل قطع مخزن واحد في كشف واحد، ثم رحّل الفروق كتسويات في المخزون."
+  },
+  "keywords": {
+    "en": ["stock take", "full count", "stocktake", "count sheet", "print count sheet", "counted", "difference", "system quantity", "post count", "adjustment", "year-end count"],
+    "ar": ["الجرد", "جرد كامل", "جرد المخزن", "كشف الجرد", "طباعة كشف الجرد", "المعدود", "الفرق", "كمية النظام", "ترحيل الجرد", "تسوية", "جرد نهاية السنة"]
+  },
+  "steps": [
+    { "shot": "page", "note": "tip",
+      "text": { "en": "Count at a quiet time, when no stock comes in or goes out.",
+                "ar": "اجرد في وقت هادئ، لا يدخل فيه المخزون ولا يخرج." } },
+    { "shot": "page", "anchor": "inv.stock-take.start",
+      "text": { "en": "On **[[inv.tabs.stock-take]]**, select the store to count in the list at the top.",
+                "ar": "في تبويب **[[inv.tabs.stock-take]]**، اختر المخزن الذي ستجرده من القائمة في الأعلى." } },
+    { "shot": "sheet",
+      "text": { "en": "Press **[[inv.printSheet]]**, then count every shelf with the printed sheet.",
+                "ar": "اضغط زر **[[inv.printSheet]]**، ثم اجرد كل رف بالكشف المطبوع." } },
+    { "shot": "sheet", "anchor": "inv.counts.qty",
+      "text": { "en": "Fill in **[[inv.counted]]** for each part you counted. **[[inv.difference]]** shows how far it is from **[[inv.systemQty]]**.",
+                "ar": "املأ عمود **[[inv.counted]]** لكل قطعة جردتها. ويبيّن عمود **[[inv.difference]]** الفرق بينها وبين عمود **[[inv.systemQty]]**." } },
+    { "shot": "sheet", "anchor": "inv.stock-take.post",
+      "text": { "en": "Check the differences, then press the post button. Each difference becomes a stock adjustment dated today.",
+                "ar": "راجع الفروق، ثم اضغط زر الترحيل. ويصبح كل فرق تسوية في المخزون بتاريخ اليوم." } },
+    { "shot": "sheet", "note": "info",
+      "text": { "en": "Parts left empty are not posted, so their stock stays as it is.",
+                "ar": "لا تُرحَّل القطع المتروكة فارغة، فيبقى رصيدها كما هو." } }
+  ],
+  "related": ["inv-count", "inv-cycle", "tech-count"],
+  "capture": {
+    "user": "storekeeper",
+    "start": "/inventory/stock-take",
+    "shots": [
+      { "id": "page", "do": [["goto", "/inventory/stock-take"], ["wait", "inv.stock-take.start"]] },
+      { "id": "sheet", "do": [
+        ["select", "inv.stock-take.start", "CAI-MAIN · Cairo main store"],
+        ["wait", "inv.counts.qty"],
+        ["fill", "inv.counts.qty", "12"]
+      ] }
+    ]
+  }
+}
