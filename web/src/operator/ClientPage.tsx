@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Modal, SimpleGrid, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Modal, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -269,6 +269,31 @@ export function HeaderActions({ client: c, signedIn, owner, onOpen, onClear, onS
   );
 }
 
+/**
+ * The Practice switch (0.45.0, Owner only): a practice copy sends no e-mail, no push and nothing to a supplier, and may use another client's live
+ * link. The server refuses it for a client in shadow sync, and says so. Support sees whether the client is one.
+ */
+export function PracticeSwitch({ clientId, practice, owner, onChanged }: { clientId: string; practice: boolean; owner: boolean; onChanged: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const change = async (next: boolean) => {
+    setBusy(true);
+    try { await operatorApi(`/clients/${clientId}/practice`, { method: 'PUT', json: { practice: next } }); await onChanged(); done(next ? 'Marked as a practice copy.' : 'No longer a practice copy.'); }
+    catch (e) { failed(e); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card withBorder p="md">
+      <Group justify="space-between" align="flex-start" wrap="wrap">
+        <div>
+          <Text fw={600}>Practice copy</Text>
+          <Text c="dimmed" fz="sm">A practice copy sends no e-mail, no push and nothing to suppliers. It may use another client's live link.</Text>
+        </div>
+        {owner ? <Switch aria-label="Practice copy" checked={practice} disabled={busy} onChange={(e) => void change(e.currentTarget.checked)} /> : <Text fz="sm">{practice ? 'Yes' : 'No'}</Text>}
+      </Group>
+    </Card>
+  );
+}
+
 /** One client: state and dates, plan, usage, twelve months of history, administrators, exports, the client's log, and the owner's actions (suspend, reactivate, delete). */
 export function ClientPage() {
   const { id = '' } = useParams();
@@ -293,7 +318,7 @@ export function ClientPage() {
   const u = c.usage;
   return (
     <>
-      <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}</Group>}
+      <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}{c.practice && <StatusChip tone="waiting" label="Practice copy" size="md" />}</Group>}
         actions={<HeaderActions client={c} signedIn={me != null} owner={owner} onOpen={open.open} onClear={clear.open} onSuspend={suspend.open} onReactivate={reactivate.open} onDelete={del.open} />}/>
       <Stack>
         {c.state !== 'Active' && (
@@ -323,9 +348,10 @@ export function ClientPage() {
             {((c.officeLimit != null && u.office > c.officeLimit) || (c.technicianLimit != null && u.technicians > c.technicianLimit)) && <Badge color="red" variant="light" mt="sm">Over a limit</Badge>}
           </Card>
         </SimpleGrid>
+        <PracticeSwitch clientId={c.id} practice={!!c.practice} owner={owner} onChanged={refresh} />
         <Card withBorder p="md"><Text fw={600} mb="sm">Last 12 months</Text><History months={c.history} /></Card>
         <Admins client={c} owner={owner} onChanged={refresh} />
-        <DataImport clientId={c.id} clientName={c.name} owner={owner} onChanged={refresh} />
+        <DataImport clientId={c.id} clientName={c.name} owner={owner} practice={!!c.practice} onChanged={refresh} />
         <Exports client={c} owner={owner} onChanged={refresh} />
         <Card withBorder p="md"><Text fw={600} mb="sm">Operator log for this client</Text><LogTable entries={c.log} showClient={false} /></Card>
         <Visits visits={c.visits ?? []} />

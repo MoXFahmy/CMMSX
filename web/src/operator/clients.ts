@@ -31,6 +31,8 @@ export type ClientVisit = { operatorName: string; startedAt: string; endedAt: st
 export type ClientDetail = {
   id: string; name: string; slug: string; kind: PlanKind; state: ClientState; startsOn: string | null; endsOn: string | null; notes: string | null;
   defaultLanguage: string; suspendedManually: boolean; stateChangedAt: string | null; setupSince: string | null; wentLiveAt: string | null; readOnlyUntil: string | null; deletionDueOn: string | null;
+  /** A practice copy sends no e-mail, no push and nothing to suppliers (0.45.0). Absent from an older server: false. */
+  practice?: boolean;
   officeLimit: number | null; technicianLimit: number | null; usage: UsageFigures; admins: ClientAdmin[]; history: HistoryMonth[]; exports: ClientExport[]; log: LogEntry[]; visits: ClientVisit[];
 };
 

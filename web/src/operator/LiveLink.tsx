@@ -1,0 +1,128 @@
+import { Alert, Button, Group, NativeSelect, PasswordInput, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { operatorApi } from './api';
+import { CLIENTS_KEY, type ClientRow } from './clients';
+import {
+  PASSWORD_SAVED, StopShadowFirst, atOf, dataImportPath, dateOf, linkFormProblem, testLine,
+  type DataImportView, type LegacyLinkView, type LinkForm,
+} from './dataImport';
+import { ConfirmModal, done } from './ui';
+
+const EMPTY: LinkForm = { server: '', port: '1433', database: '', login: '', password: '' };
+type Act = (name: string, run: () => Promise<unknown>, ok?: string) => Promise<void>;
+
+/** The latest test of the link, with its facts (the server's version, the database) for an Owner, or the fixed words of why it failed. */
+function LastTest({ link, tz }: { link: LegacyLinkView; tz: string }) {
+  const t = link.lastTest;
+  if (!t) return <Text fz="sm" c="dimmed">Not tested yet.</Text>;
+  return (
+    <Stack gap={4}>
+      <Text fz="sm">Last test: {testLine(t, tz)}</Text>
+      {t.status === 'Failed' && t.error && <Alert color="red" role="alert" p="xs">{t.error}</Alert>}
+    </Stack>
+  );
+}
+
+/**
+ * The link's details, typed fresh each time. Nothing here is ever filled from the server (it holds no copy to send), the password field is
+ * always empty, and no value is logged. A new save asks for a new check of the link.
+ */
+function LinkFormCard({ clientId, saved, disabled, act }: { clientId: string; saved: boolean; disabled: boolean; act: Act }) {
+  const [form, setForm] = useState<LinkForm>(EMPTY);
+  const [problem, setProblem] = useState<string | null>(null);
+  const set = (k: keyof LinkForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.currentTarget.value }));
+  const save = async () => {
+    const p = linkFormProblem(form);
+    setProblem(p);
+    if (p) return;
+    const body = { server: form.server.trim(), port: form.port.trim() === '' ? 1433 : Number(form.port), database: form.database.trim(), login: form.login.trim(), password: form.password };
+    await act('link-save', () => operatorApi(dataImportPath(clientId, '/link'), { method: 'PUT', json: body }), 'The live link is saved. Test it, then check the data.');
+    setForm(EMPTY); // saved: the server never shows these again
+  };
+  return (
+    <Stack gap="xs">
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }} spacing="xs">
+        <TextInput label="Server" size="xs" autoComplete="off" value={form.server} onChange={set('server')} disabled={disabled} />
+        <TextInput label="Port" size="xs" inputMode="numeric" autoComplete="off" value={form.port} onChange={set('port')} disabled={disabled} />
+        <TextInput label="Database" size="xs" autoComplete="off" value={form.database} onChange={set('database')} disabled={disabled} />
+        <TextInput label="Login" size="xs" autoComplete="off" value={form.login} onChange={set('login')} disabled={disabled} />
+        <PasswordInput label="Password" size="xs" autoComplete="new-password" description={saved ? PASSWORD_SAVED : undefined} value={form.password} onChange={set('password')} disabled={disabled} />
+      </SimpleGrid>
+      {problem && <Text c="red" fz="sm" role="alert">{problem}</Text>}
+      <Group gap="xs"><Button size="compact-sm" variant="default" onClick={() => void save()} disabled={disabled}>Save</Button></Group>
+    </Stack>
+  );
+}
+
+/** A practice copy uses another client's link: it has no form of its own (D4). */
+function UseLinkOf({ clientId, clientName, hasOwn, disabled, act, onChanged }: { clientId: string; clientName: string; hasOwn: boolean; disabled: boolean; act: Act; onChanged: () => Promise<unknown> }) {
+  const q = useQuery({ queryKey: CLIENTS_KEY, queryFn: () => operatorApi<ClientRow[]>('/clients') });
+  const [from, setFrom] = useState('');
+  const [asking, setAsking] = useState(false);
+  const others = (q.data ?? []).filter((c) => c.id !== clientId).sort((a, b) => a.name.localeCompare(b.name));
+  const share = () => operatorApi(dataImportPath(clientId, '/link/shared'), { method: 'PUT', json: { fromClientId: from } });
+  const use = () => act('link-share', share, 'This practice copy now uses that link. Check the data next.');
+  return (
+    <Group gap="xs" align="flex-end" wrap="wrap">
+      <NativeSelect label="Use the link of" size="xs" w={260} value={from} onChange={(e) => setFrom(e.currentTarget.value)} disabled={disabled}
+        data={[{ value: '', label: 'Choose a client' }, ...others.map((c) => ({ value: c.id, label: c.name }))]} />
+      <Button size="compact-sm" variant="default" disabled={disabled || !from} onClick={() => (hasOwn ? setAsking(true) : void use())}>Use this link</Button>
+      <ConfirmModal opened={asking} onClose={() => setAsking(false)} title={`Replace ${clientName}'s own link`} confirmLabel="Use that link"
+        onConfirm={async () => { await share(); await onChanged(); done('This practice copy now uses that link. Check the data next.'); }}>
+        The link saved for this client is deleted, and the link of the client you chose is used instead.
+      </ConfirmModal>
+    </Group>
+  );
+}
+
+/**
+ * The Live link part of the Data import section (0.45.0). An Owner has the form, Test link and Remove (a practice copy picks another client's
+ * link instead of a form); Support is told only that a link is saved and when it was last used: no details, no test facts, no buttons.
+ */
+export function LiveLinkPart({ clientId, clientName, view, owner, practice, disabled, busy, act, onChanged }: {
+  clientId: string; clientName: string; view: Pick<DataImportView, 'link' | 'shadow' | 'nightTimeZone'>; owner: boolean; practice: boolean;
+  /** True while a check, import or sync is waiting or running: nothing about the link changes then. */
+  disabled: boolean; busy: string | null; act: Act; onChanged: () => Promise<unknown>;
+}) {
+  const link = view.link;
+  const tz = view.nightTimeZone;
+  const [removing, setRemoving] = useState(false);
+  if (!owner) {
+    return (
+      <Stack gap={6}>
+        <Text fw={600} fz="sm">Live link</Text>
+        <Text fz="sm">{link?.saved ? `A live link is saved (${dateOf(link.savedAt, tz)}). Last used: ${link.lastUsedAt ? dateOf(link.lastUsedAt, tz) : 'never'}.` : 'No live link.'}</Text>
+      </Stack>
+    );
+  }
+  const saved = !!link?.saved;
+  const shared = link?.sharedFrom ?? null;
+  return (
+    <Stack gap={6}>
+      <Text fw={600} fz="sm">Live link</Text>
+      {practice
+        ? <UseLinkOf clientId={clientId} clientName={clientName} hasOwn={saved && !shared} disabled={disabled} act={act} onChanged={onChanged} />
+        : <LinkFormCard clientId={clientId} saved={saved} disabled={disabled} act={act} />}
+      {saved && link && (
+        <>
+          <Text fz="sm">
+            {shared ? `Using the link of ${shared.name} since ${atOf(link.savedAt, tz)} (set by ${link.savedBy})` : `Saved ${atOf(link.savedAt, tz)} by ${link.savedBy}`}. Last used: {link.lastUsedAt ? atOf(link.lastUsedAt, tz) : 'never'}.
+          </Text>
+          <LastTest link={link} tz={tz} />
+          <Group gap="xs" align="center">
+            <Button size="compact-sm" variant="default" loading={busy === 'link-test'} disabled={disabled} onClick={() => void act('link-test', () => operatorApi(dataImportPath(clientId, '/link/test'), { method: 'POST', json: {} }), 'The test is queued.')}>Test link</Button>
+            <Button size="compact-sm" variant="default" color="red" disabled={disabled || !!view.shadow} onClick={() => setRemoving(true)}>Remove</Button>
+            {view.shadow && <Text fz="sm" c="dimmed" role="status">{StopShadowFirst}</Text>}
+          </Group>
+          <ConfirmModal opened={removing} onClose={() => setRemoving(false)} title="Remove the live link" confirmLabel="Remove"
+            onConfirm={async () => { await operatorApi(dataImportPath(clientId, '/link'), { method: 'DELETE' }); await onChanged(); done('The live link was removed.'); }}>
+            {shared
+              ? `${clientName} stops using the link of ${shared.name}. That client's link stays.`
+              : 'The saved server, login and password are deleted, and so is the link of every practice copy that uses this one. You would need to enter them again.'}
+          </ConfirmModal>
+        </>
+      )}
+    </Stack>
+  );
+}

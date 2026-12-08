@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { renderHtml } from '@/test/render';
+import { renderHtml, renderSeeded } from '@/test/render';
 import { DeletionCard, deletionProgress } from './DeletionsPage';
 import { DataImportBody } from './DataImportSection';
-import type { DataImportView, LegacyJob } from './dataImport';
+import type { DataImportView, LegacyJob, LegacyJobDetail, LegacyLinkView } from './dataImport';
 import { DELETE_TIMED_OUT, EXPORT_FIRST, canDelete, recentExport } from './DeleteClientModal';
 import { barHeights } from './History';
 import { changeLines } from './LogTable';
 import { RESET_WARNING, operatorStatus } from './OperatorsPage';
-import { Admins, CLEAR_NETWORKS_NOTE, RESET_TWO_STEP_NOTE, downloadPath, exportBusy } from './ClientPage';
+import { Admins, CLEAR_NETWORKS_NOTE, PracticeSwitch, RESET_TWO_STEP_NOTE, downloadPath, exportBusy } from './ClientPage';
 import type { ClientDetail, ClientExport, DeletionRecord } from './clients';
 
 const record = (over: Partial<DeletionRecord> = {}): DeletionRecord => ({
@@ -229,5 +229,134 @@ describe('recovery actions (0.30.0)', () => {
     expect(RESET_TWO_STEP_NOTE).toContain('Their password stays');
     expect(RESET_TWO_STEP_NOTE).toContain('CWorks support');
     expect(CLEAR_NETWORKS_NOTE).toContain('sign in from anywhere again at once');
+  });
+});
+
+
+describe('the live link and shadow sync (0.45.0)', () => {
+  const link: LegacyLinkView = { saved: true, savedAt: '2026-12-08T10:00:00Z', savedBy: 'Mohamed', sharedFrom: null, lastTest: { id: 't1', status: 'Done', createdAt: '2026-12-08T10:05:00Z', finishedAt: '2026-12-08T10:06:00Z', error: null, facts: { sqlVersion: '15.0.2000', edition: 'Standard', database: 'FourCDB', sizeMb: 2048, legacyVersion: '9.4', snapshot: true } }, lastUsedAt: '2026-12-08T11:00:00Z' };
+  const job = (over: Partial<LegacyJob>): LegacyJob => ({
+    id: 'j', kind: 'Check', status: 'Done', backupId: null, linkId: 'l1', startedBy: 'Mohamed', createdAt: '2026-12-08T11:00:00Z', notBefore: null, startedAt: '2026-12-08T11:00:00Z', heartbeatAt: null,
+    finishedAt: '2026-12-08T11:10:00Z', stage: null, step: 0, steps: 9, done: 0, total: 0, measuredMb: 512, error: null, warnings: 0, ...over,
+  });
+  const linkCheck = job({ id: 'lc' });
+  const sync = (i: number, over: Partial<LegacyJob> = {}) => job({ id: `s${i}`, kind: 'Sync', startedBy: i % 2 ? 'Nightly sync' : 'Mohamed', createdAt: `2026-12-0${i}T20:00:00Z`, startedAt: `2026-12-0${i}T20:00:00Z`, finishedAt: `2026-12-0${i}T20:30:00Z`, ...over });
+  const view = (over: Partial<DataImportView> = {}): DataImportView => ({
+    setupSince: null, wentLiveAt: null, backup: null, lastCheck: null, jobs: [], databaseMb: 1229, limitMb: 9216, nightStart: '22:00', nightEnd: '06:00', nightTimeZone: 'Africa/Cairo', largeMb: 200,
+    importBlocker: 'Choose a SQL Server backup (.bak) of up to 15 GB.', link, linkCheck, shadow: null, ...over,
+  });
+  const render = (v: DataImportView, owner: boolean, practice = false) => renderHtml(<DataImportBody clientId="c1" clientName="OFOQ Midar" view={v} owner={owner} practice={practice} onChanged={async () => {}} />);
+
+  it('gives an Owner the form with an empty password field, Test link and Remove', () => {
+    const html = render(view(), true);
+    expect(html).toContain('Live link');
+    for (const word of ['Server', 'Port', 'Database', 'Login', 'Password', 'Save', 'Test link', 'Remove']) expect(html).toContain(word);
+    expect(html).toContain('Saved; type a new one to change it');
+    expect(html).toContain('value="1433"');
+    expect(html).toContain('FourCDB'); // the latest test's facts, Owner only
+    expect(html).toContain('Last test: passed 8 Dec 2026, 12:06');
+  });
+
+  it('never puts a saved password (or any link detail) into the form', () => {
+    const html = render(view(), true);
+    expect(html).not.toMatch(/<input[^>]*type="password"[^>]*value="[^"]/);
+    expect(html).not.toContain('value="db.');
+    const fresh = render(view({ link: { ...link, saved: false, savedAt: null, savedBy: null, lastTest: null, lastUsedAt: null } }), true);
+    expect(fresh).not.toContain('Saved; type a new one to change it');
+    expect(fresh).not.toContain('Test link');
+  });
+
+  it('shows the link\'s failed test with its error', () => {
+    const html = render(view({ link: { ...link, lastTest: { ...link.lastTest!, status: 'Failed', error: '4CSQL refused the login. Check the login and password saved in the link.', facts: undefined } } }), true);
+    expect(html).toContain('4CSQL refused the login. Check the login and password saved in the link.');
+  });
+
+  it('tells Support only that a link is saved and when it was last used: no inputs, no buttons, no facts', () => {
+    const html = render(view(), false);
+    expect(html).toContain('A live link is saved (8 Dec 2026). Last used: 8 Dec 2026.');
+    for (const word of ['Test link', 'Save', 'Password', 'Server', 'FourCDB', '15.0.2000', 'Mohamed']) expect(html).not.toContain(word);
+    expect(html).not.toMatch(/<input/);
+    expect(html).not.toMatch(/<button/);
+  });
+
+  it('tells Support when the link was never used', () => {
+    expect(render(view({ link: { ...link, lastUsedAt: null } }), false)).toContain('A live link is saved (8 Dec 2026). Last used: never.');
+  });
+
+  it('shows a practice client "Use the link of" with a client choice instead of the form', () => {
+    const html = render(view({ link: { ...link, saved: false, savedAt: null, savedBy: null, lastTest: null, lastUsedAt: null } }), true, true);
+    expect(html).toContain('Use the link of');
+    for (const word of ['Password', 'Port', 'Login']) expect(html).not.toContain(word);
+    expect(html).not.toContain('Start shadow sync');
+  });
+
+  it('names the link a practice client uses', () => {
+    const html = render(view({ link: { ...link, sharedFrom: { id: 'c9', name: 'OFOQ Midar' } } }), true, true);
+    expect(html).toContain('Using the link of OFOQ Midar');
+  });
+
+  it('offers a Backup file / Live link choice for Check and Import, with the link as an option only once saved', () => {
+    const html = render(view(), true);
+    expect(html).toContain('Backup file');
+    expect(html).toContain('Live link');
+    const none = render(view({ link: { ...link, saved: false, savedAt: null, savedBy: null, lastTest: null, lastUsedAt: null } }), true);
+    expect(none).toMatch(/<input[^>]*disabled[^>]*value="link"|<input[^>]*value="link"[^>]*disabled/);
+  });
+
+  it('offers Start shadow sync once the link is checked, and Support none of it', () => {
+    const html = render(view(), true);
+    expect(html).toContain('Start shadow sync');
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[^])*Start shadow sync/);
+    const unchecked = render(view({ linkCheck: null }), true);
+    expect(unchecked).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[^])*Start shadow sync/);
+    expect(render(view(), false)).not.toContain('Start shadow sync');
+  });
+
+  it('shows a shadow client\'s controls, its state and the list of syncs', () => {
+    const jobs = [sync(3), sync(2, { status: 'Failed', error: '4CSQL refused the login. Check the login and password saved in the link.' }), sync(1), linkCheck];
+    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs, setupSince: '2026-12-01T10:00:00Z' }), true);
+    expect(html).toContain('Shadow since 1 Dec 2026, 12:00, started by Mohamed');
+    for (const word of ['Sync now', 'Sync now and apply removals', 'Final sync', 'Stop shadow sync']) expect(html).toContain(word);
+    expect(html).not.toContain('Start shadow sync');
+    expect(html).toContain('Nightly sync');
+    expect(html).toContain('Failed: 4CSQL refused the login. Check the login and password saved in the link.');
+    expect(html.match(/Synced/g)).toHaveLength(2);
+  });
+
+  it('lets Support see a shadow client\'s state and syncs, with no buttons to change them', () => {
+    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs: [sync(1)] }), false);
+    expect(html).toContain('Shadow since 1 Dec 2026, 12:00, started by Mohamed');
+    expect(html).toContain('Nightly sync');
+    for (const word of ['Sync now', 'Final sync', 'Stop shadow sync', 'Start shadow sync']) expect(html).not.toContain(word);
+  });
+
+  it('shows the selected sync\'s report: counts with Removed, what was held, the comparison and the stock differences', () => {
+    const report: NonNullable<LegacyJobDetail['report']> = {
+      counts: { Asset: { created: 2, updated: 5, removed: 3 } }, warnings: [], legacyVersion: '9.4', seconds: 90, mirror: true,
+      held: [{ kind: 'Work request', wouldRemove: 15, reason: 'empty' }],
+      comparison: ['sites', 'assets', 'stockOnHand'].map((key) => ({ key, source: 5, cmx: key === 'assets' ? 4 : 5, matches: key !== 'assets' })),
+      stockDiffs: [{ part: 'Bolt M8', stored: 10, cmx: 8, ledger: 8 }], stockDiffCount: 1,
+    };
+    const detail: LegacyJobDetail = { ...sync(1), report };
+    const html = renderSeeded(
+      <DataImportBody clientId="c1" clientName="OFOQ Midar" view={view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs: [sync(1)] })} owner onChanged={async () => {}} />,
+      [[['operator', 'data-import-job', 'c1', 's1'], detail]]);
+    expect(html).toContain('Removed');
+    expect(html).toContain('Work request: 15 not removed (4CSQL returned none)');
+    expect(html).toContain('Assets');
+    expect(html).toContain('Differs');
+    expect(html).toContain('Bolt M8');
+  });
+});
+
+describe('the Practice switch (0.45.0)', () => {
+  it('is the Owner\'s, says what a practice copy is, and is off for Support', () => {
+    const owner = renderHtml(<PracticeSwitch clientId="c1" practice={false} owner onChanged={async () => {}} />);
+    expect(owner).toContain('Practice copy');
+    expect(owner).toContain('type="checkbox"');
+    expect(owner).toContain('sends no e-mail');
+    const support = renderHtml(<PracticeSwitch clientId="c1" practice owner={false} onChanged={async () => {}} />);
+    expect(support).toContain('Practice copy');
+    expect(support).not.toContain('type="checkbox"');
   });
 });
