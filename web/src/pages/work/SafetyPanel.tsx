@@ -110,7 +110,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
         </Alert>
       )}
 
-      <Card>
+      <Card data-help="wo.safety.permits">
         <Title order={5} mb="xs">{t('safety.wo.permits')}</Title>
         {data.requirements.length === 0 && <Text fz="sm" c="dimmed">{t('safety.wo.noPermits')}</Text>}
         <Stack gap="sm">

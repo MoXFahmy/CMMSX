@@ -40,7 +40,7 @@
       "text": { "en": "After every lock has come off, press **[[safety.wo.signOff]]** in **[[safety.wo.locks]]**. The job can't be completed before that.",
                 "ar": "بعد إزالة كل الأقفال، اضغط **[[safety.wo.signOff]]** في قسم **[[safety.wo.locks]]**. ولا يمكن إكمال أمر العمل قبل ذلك." } }
   ],
-  "related": ["asset-safety", "tech-lock-apply", "tech-lock-check", "tech-lock-remove", "tech-permit"],
+  "related": ["permit-request", "asset-safety", "tech-lock-apply", "tech-lock-remove", "tech-permit"],
   "capture": {
     "user": "engineer",
     "fixtures": { "wo": "wo-safety-wo" },

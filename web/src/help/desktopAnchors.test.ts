@@ -29,7 +29,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
   ],
   map: [
     'map.tabs', 'map.site', 'map.colour', 'map.canvas', 'map.list', 'map.not-on-map', 'map.select-area', 'map.give-person', 'map.give-crew', 'map.report-here',
-    'map.pick.canvas', 'map.pick.save',
+    'map.pick.canvas', 'map.pick.save', 'map.area', 'map.give-who',
   ],
   asset: [
     'labels.page.print', 'labels.page.layout',
@@ -85,7 +85,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'wo.tasks.add', 'wo.tasks.create', 'wo.tasks.first', 'wo.tasks.all-ok',
     'wo.plan.part', 'wo.plan.part-pick', 'wo.plan.quantity', 'wo.plan.save', 'wo.plan.issue', 'wo.plan.request-purchase', 'wo.plan.hours',
     'wo.contractors.add', 'wo.contractors.company', 'wo.contractors.hours', 'wo.contractors.rate', 'wo.contractors.done', 'wo.contractors.save',
-    'wo.safety.points', 'wo.safety.add-from-plan', 'wo.safety.request-permit', 'wo.safety.sign-off',
+    'wo.safety.points', 'wo.safety.add-from-plan', 'wo.safety.request-permit', 'wo.safety.sign-off', 'wo.safety.permits',
     'wo.print.page',
   ],
   wg: [
@@ -96,13 +96,14 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'permit.list.board', 'permit.list.filters', 'permit.list.first',
     'permit.page.status', 'permit.page.conditions', 'permit.page.approve', 'permit.page.issue', 'permit.page.suspend', 'permit.page.close',
     'permit.page.cancel', 'permit.page.gas', 'permit.page.print',
-    'permit.dialog.reason', 'permit.dialog.hand-back', 'permit.dialog.save',
+    'permit.dialog.reason', 'permit.dialog.hand-back', 'permit.dialog.save', 'permit.dialog.questions',
     'permit.board.columns', 'permit.board.list', 'permit.print.page',
   ],
   plan: [
     'plan.board.week', 'plan.board.trade', 'plan.board.team', 'plan.board.jobs', 'plan.board.first-job', 'plan.board.first-person',
     'plan.board.group-team', 'plan.board.first-team', 'plan.board.away', 'plan.board.undo',
     'plan.availability.add', 'plan.availability.person', 'plan.availability.type', 'plan.availability.from', 'plan.availability.to', 'plan.availability.save',
+    'plan.availability.employee',
     'plan.timesheet.tabs', 'plan.timesheet.me', 'plan.timesheet.add', 'plan.timesheet.hours', 'plan.timesheet.save', 'plan.timesheet.first',
   ],
   pm: [

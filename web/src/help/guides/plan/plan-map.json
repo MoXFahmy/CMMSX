@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "plan-map",
+  "kind": "task",
+  "device": "desktop",
+  "module": "planning",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/map"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Select jobs on the map and give them out", "ar": "اختر أعمالًا على الخريطة وأسندها" },
+  "summary": {
+    "en": "Draw an area on the map around jobs that are close together. Then give them all to one person or one team at once.",
+    "ar": "ارسم منطقة على الخريطة حول أعمال متقاربة. ثم أسندها كلها إلى شخص واحد أو فريق واحد دفعة واحدة."
+  },
+  "keywords": {
+    "en": ["map", "area", "rectangle", "polygon", "select area", "nearby jobs", "assign on map", "give to a person", "give to a crew", "route", "bulk assign"],
+    "ar": ["الخريطة", "منطقة", "مستطيل", "مضلّع", "تحديد منطقة", "أعمال قريبة", "الإسناد من الخريطة", "إسناد إلى شخص", "إسناد إلى طاقم", "مسار", "إسناد جماعي"]
+  },
+  "steps": [
+    { "shot": "work", "anchor": "map.tabs",
+      "text": { "en": "On the map, select **[[map.work]]**.",
+                "ar": "في الخريطة، اختر **[[map.work]]**." } },
+    { "shot": "work", "anchor": "map.select-area",
+      "text": { "en": "Under **[[map.selectArea]]**, press **[[map.rectangle]]**.",
+                "ar": "ضمن **[[map.selectArea]]**، اضغط **[[map.rectangle]]**." } },
+    { "shot": "work", "anchor": "map.canvas",
+      "text": { "en": "Drag across the jobs on the map to draw the area.",
+                "ar": "اسحب فوق الأعمال على الخريطة لرسم المنطقة." } },
+    { "shot": "area", "anchor": "map.area",
+      "text": { "en": "The jobs inside are listed, all ticked. Untick any you want to leave out.",
+                "ar": "تُسرد الأعمال التي داخل المنطقة، وكلها محددة. ألغِ تحديد ما تريد استبعاده." } },
+    { "shot": "given", "anchor": "map.give-person",
+      "text": { "en": "Select a person, then press **[[map.giveToPerson]]**. The panel then says how many jobs were given.",
+                "ar": "اختر شخصًا، ثم اضغط **[[map.giveToPerson]]**. وتذكر اللوحة بعدها عدد الأعمال التي أُسندت." } },
+    { "shot": "given", "anchor": "map.give-crew",
+      "text": { "en": "Or select a team, then press **[[map.giveToCrew]]**. The team joins each job, with its members who work at the site.",
+                "ar": "أو اختر فريقًا، ثم اضغط **[[map.giveToCrew]]**. وينضم الفريق إلى كل عمل، مع أعضائه الذين يعملون في الموقع." } }
+  ],
+  "related": ["plan-board", "plan-crew", "map-view"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo1": "plan-map-wo-1", "wo2": "plan-map-wo-2", "wo3": "plan-map-wo-3", "site": "plan-map-site", "person": "plan-map-person" },
+    "start": "/map?workOrderId={wo2}&siteId={site}",
+    "script": "scenarios/plan-map.mjs",
+    "shots": [
+      { "id": "work", "do": [["goto", "/map?workOrderId={wo2}&siteId={site}"], ["wait", "map.list"]] },
+      { "id": "area", "do": [["click", "map.select-area"], ["wait", "map.give-person"]] },
+      { "id": "given", "do": [["select", "map.give-who", "{person}"], ["click", "map.give-person"], ["wait", "map.give-person"]] }
+    ]
+  }
+}

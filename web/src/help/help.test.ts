@@ -107,6 +107,13 @@ describe('the guard over the real content', () => {
     expect(checkWords(guides)).toEqual([]);
   });
 
+  it('puts a warning on every step of every permits guide (D4, Task 11)', () => {
+    const permits = guides.filter((g) => g.module === 'permits');
+    expect(permits.length).toBeGreaterThanOrEqual(6);
+    const notWarned = permits.flatMap((g) => g.steps.map((s, i) => ({ guide: g.id, step: i + 1, note: s.note }))).filter((s) => s.note !== 'warning');
+    expect(notWarned).toEqual([]);
+  });
+
   it('links only to what exists (group 8)', () => {
     expect(checkLinks(guides, sources.paths, sources.modules, whatsNew, fixtureNames)).toEqual([]);
   });

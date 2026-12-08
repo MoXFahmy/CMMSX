@@ -264,6 +264,26 @@ const CATALOGUE: Row[] = [
     n: 97, id: 'wg-track', area: 'wg', kind: 'task', device: 'desktop', module: 'work-groups', roles: ['engineer'], routes: ['/work-groups/:id'],
     permissions: ['workorders.edit', 'workorders.execute'], user: 'engineer',
   },
+  { n: 98, id: 'permit-overview', area: 'permit', kind: 'learn', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/permits'], permissions: ['workorders.view'], user: 'engineer' },
+  { n: 99, id: 'permit-request', area: 'permit', kind: 'task', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/work-orders/:id'], permissions: ['workorders.execute'], user: 'engineer' },
+  {
+    n: 100, id: 'permit-issue', area: 'permit', kind: 'task', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/permits/:id'],
+    permissions: ['permits.approve', 'permits.issue'], user: 'engineer',
+  },
+  { n: 101, id: 'permit-suspend', area: 'permit', kind: 'task', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/permits/:id'], permissions: ['permits.issue'], user: 'engineer' },
+  { n: 102, id: 'permit-board', area: 'permit', kind: 'task', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/permits/board'], permissions: ['workorders.view'], user: 'engineer' },
+  { n: 103, id: 'permit-print', area: 'permit', kind: 'task', device: 'desktop', module: 'permits', roles: ['engineer'], routes: ['/permits/:id'], permissions: ['workorders.view'], user: 'engineer' },
+  { n: 104, id: 'plan-board', area: 'plan', kind: 'task', device: 'desktop', module: 'planning', roles: ['engineer'], routes: ['/planning'], permissions: ['workorders.edit'], user: 'engineer' },
+  { n: 105, id: 'plan-crew', area: 'plan', kind: 'task', device: 'desktop', module: 'planning', roles: ['engineer'], routes: ['/planning'], permissions: ['workorders.edit'], user: 'engineer' },
+  {
+    n: 106, id: 'plan-availability', area: 'plan', kind: 'task', device: 'desktop', module: 'availability', roles: ['engineer', 'admin'],
+    routes: ['/planning/availability', '/settings/availability-types'], permissions: ['workorders.edit'], user: 'admin',
+  },
+  {
+    n: 107, id: 'plan-timesheet', area: 'plan', kind: 'task', device: 'desktop', module: 'timesheet', roles: ['engineer'], routes: ['/planning/timesheet'],
+    permissions: ['workorders.edit', 'workorders.execute'], user: 'engineer',
+  },
+  { n: 108, id: 'plan-map', area: 'plan', kind: 'task', device: 'desktop', module: 'planning', roles: ['engineer'], routes: ['/map'], permissions: ['workorders.edit'], user: 'engineer' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "plan-availability",
+  "kind": "task",
+  "device": "desktop",
+  "module": "availability",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/planning/availability", "/settings/availability-types"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Record time away and extra shifts", "ar": "سجّل الغياب والنوبات الإضافية" },
+  "summary": {
+    "en": "Record holidays, training and extra shifts for a person or a team. The planning board counts them in each person's hours.",
+    "ar": "سجّل الإجازات والتدريب والنوبات الإضافية لشخص أو لفريق. وتحتسبها لوحة التخطيط في ساعات كل شخص."
+  },
+  "keywords": {
+    "en": ["availability", "time away", "holiday", "leave", "sick leave", "training", "extra shift", "overtime shift", "absence", "availability types", "capacity", "hours available"],
+    "ar": ["التوافر", "الغياب", "إجازة", "إجازة مرضية", "تدريب", "نوبة إضافية", "وردية إضافية", "غياب", "أنواع التوافر", "السعة", "الساعات المتاحة"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "plan.availability.add",
+      "text": { "en": "On the **[[availability.title]]** page, press **[[availability.add]]**.",
+                "ar": "في صفحة **[[availability.title]]**، اضغط **[[availability.add]]**." } },
+    { "shot": "filled", "anchor": "plan.availability.type",
+      "text": { "en": "Select the **[[availability.type]]**, such as holiday, training or an extra shift. An extra shift also needs **[[availability.hoursPerDay]]**.",
+                "ar": "اختر **[[availability.type]]**، مثل إجازة أو تدريب أو نوبة إضافية. وتحتاج النوبة الإضافية أيضًا إلى **[[availability.hoursPerDay]]**." } },
+    { "shot": "filled", "anchor": "plan.availability.employee",
+      "text": { "en": "Select the person in the **[[availability.person]]** box. For a whole team, switch to **[[teams.team]]** first.",
+                "ar": "اختر الشخص في مربع **[[availability.person]]**. ولفريق كامل، انتقل إلى **[[teams.team]]** أولًا." } },
+    { "shot": "filled", "anchor": "plan.availability.from",
+      "text": { "en": "Fill in **[[availability.from]]** and **[[availability.to]]**. Leave **[[availability.to]]** empty for a single day.",
+                "ar": "املأ **[[availability.from]]** و**[[availability.to]]**. واترك **[[availability.to]]** فارغًا ليوم واحد." } },
+    { "shot": "ready", "anchor": "plan.availability.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "saved", "note": "info",
+      "text": { "en": "The entry shows in the list, and the planning board counts it in their hours available.",
+                "ar": "يظهر القيد في القائمة، وتحتسبه لوحة التخطيط في ساعاتهم المتاحة." } },
+    { "shot": "types", "anchor": "settings.lookup.new", "note": "info",
+      "text": { "en": "An administrator adds the types in **[[nav.settings]]** › **[[availability.types]]**, with **[[availability.newType]]**.",
+                "ar": "يضيف المسؤول الأنواع من **[[nav.settings]]** › **[[availability.types]]**، عبر **[[availability.newType]]**." } }
+  ],
+  "related": ["plan-board", "plan-crew", "plan-timesheet"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "type": "plan-availability-type", "person": "plan-availability-person" },
+    "start": "/planning/availability",
+    "shots": [
+      { "id": "page", "do": [["goto", "/planning/availability"], ["wait", "plan.availability.add"]] },
+      { "id": "filled", "do": [
+        ["open", "plan.availability.add"], ["wait", "plan.availability.type"],
+        ["select", "plan.availability.type", "{type}"],
+        ["select", "plan.availability.employee", "{person}"]
+      ], "crop": "modal" },
+      { "id": "ready", "do": [["scroll", "plan.availability.save"]], "crop": "modal" },
+      { "id": "saved", "do": [["click", "plan.availability.save"], ["gone", "plan.availability.save"]] },
+      { "id": "types", "do": [["goto", "/settings/availability-types"], ["wait", "settings.lookup.new"]] }
+    ]
+  }
+}

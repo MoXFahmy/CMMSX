@@ -250,7 +250,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
     <Stack gap="md">
       {permit.contractorNote && <Alert color="yellow" variant="light">{permit.contractorNote}</Alert>}
       {type.questions.length > 0 && (
-        <Stack gap="xs">
+        <Stack data-help="permit.dialog.questions" gap="xs">
           <Text fw={600}>{t('permits.questions')}</Text>
           {type.questions.map((q, i) => (
             <Group key={i} justify="space-between" wrap="nowrap" align="flex-start">

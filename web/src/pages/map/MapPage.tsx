@@ -431,7 +431,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
           </Stack>
         )}
         {selection && tab === 'work' && (
-          <Paper withBorder p="xs">
+          <Paper data-help="map.area" withBorder p="xs">
             <AreaGive key={selection.key} jobs={selection.jobs} siteId={siteId} filters={filters} onClose={() => setSelection(null)}
               onGiven={() => { void qc.invalidateQueries({ queryKey: ['map'] }); void qc.invalidateQueries({ queryKey: ['work-orders'] }); }} />
           </Paper>

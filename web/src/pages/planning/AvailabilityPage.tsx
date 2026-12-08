@@ -113,7 +113,7 @@ export function AvailabilityPage() {
           <SegmentedControl data-help="plan.availability.person" value={form.values.who} onChange={(v) => form.setFieldValue('who', v as Values['who'])}
             data={[{ value: 'person', label: t('availability.person') }, { value: 'team', label: t('teams.team') }]} />
           {form.values.who === 'person'
-            ? <Select label={t('availability.person')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
+            ? <Select data-help="plan.availability.employee" label={t('availability.person')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
             : <Select label={t('teams.team')} required data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />}
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <DateInput data-help="plan.availability.from" label={t('availability.from')} required valueFormat="DD MMM YYYY" {...form.getInputProps('from')} />

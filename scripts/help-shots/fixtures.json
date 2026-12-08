@@ -1844,5 +1844,314 @@
     "where": { "pmScheduleId": "{wg-track-pm}" },
     "pick": "first",
     "field": "id"
+  },
+  "permit-request-point-1": {
+    "//": "The pump motor's breaker at the Cairo site (SafetyLibraryEndpoints.cs), on the guide's own job so its Safety tab lists a lock.",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}", "code": "MCC4-B05", "where": { "en": "MCC-4 breaker 5", "ar": "القاطع 5 في لوحة MCC-4" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "permit-request-point-2": {
+    "//": "The pump's suction valve at the Cairo site (SafetyLibraryEndpoints.cs), the job's second lock.",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}", "code": "P101-V01", "where": { "en": "Pump P-101 suction valve", "ar": "صمام سحب المضخة P-101" },
+      "energyType": "Process", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "permit-request-wo": {
+    "//": "The guide's own open job at the Cairo site with both locks on it (WorkOrderSafetyEndpoints.cs) and no permit yet; the guide asks for one on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the mechanical seal on pump P-101", "ar": "تغيير الحشوة الميكانيكية للمضخة P-101" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/safety-items",
+        "body": { "items": [{ "isolationPointId": "{permit-request-point-1}", "fromAi": false }, { "isolationPointId": "{permit-request-point-2}", "fromAi": false }] }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-request-type": {
+    "//": "The electrical work type (SafetyLibrary standard lists), its name in the organization's language: the request form lists it as \"ELEC · name\".",
+    "lookup": "/api/permit-types",
+    "as": "admin",
+    "where": { "code": "ELEC" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
+  },
+  "permit-request-holder": {
+    "//": "Mona Adel T002 (SampleOperations.cs), a Cairo electrician with a valid electrical licence (SampleQualifications.cs), picked by name.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T002" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "permit-issue-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HOT" }, "pick": "first", "field": "id" },
+  "permit-issue-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T008" }, "pick": "first", "field": "id" },
+  "permit-issue-wo": {
+    "//": "The guide's own open job at the Cairo site, for the hot work permit.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Weld a support bracket on the boiler feed line", "ar": "لحام دعامة على خط تغذية الغلاية" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "assigneeIds": ["{permit-issue-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-issue-permit": {
+    "//": "A hot work permit asked for by the administrator, so the engineer may approve it (not one's own request, PermitEndpoints.cs), held by Tarek Samir; it stays Requested until the guide approves it.",
+    "create": "/api/work-orders/{permit-issue-wo}/permits",
+    "as": "admin",
+    "body": {
+      "permitTypeId": "{permit-issue-type}",
+      "description": { "en": "Weld a new bracket on the feed line; grinding and sparks near the pumps.", "ar": "لحام دعامة جديدة على خط التغذية؛ تجليخ وشرر قرب المضخات." },
+      "holderEmployeeId": "{permit-issue-holder}"
+    },
+    "field": "id"
+  },
+  "permit-suspend-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "permit-suspend-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T004" }, "pick": "first", "field": "id" },
+  "permit-suspend-wo": {
+    "//": "The guide's own job at the Alexandria site, for Sara Nabil.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the level transmitter on tank T-4", "ar": "تغيير مرسل المستوى على الخزان T-4" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-suspend-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-suspend-permit": {
+    "//": "A work at height permit asked for and issued by the engineer (the issuer can't be the holder), held by Sara Nabil; Issued, so the guide can suspend it. Work at height needs no approval and no qualification.",
+    "create": "/api/work-orders/{permit-suspend-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-suspend-type}",
+      "description": { "en": "Transmitter change on the tank roof, 6 m up, from a fixed ladder.", "ar": "تغيير المرسل على سطح الخزان على ارتفاع 6 أمتار من سلّم ثابت." },
+      "holderEmployeeId": "{permit-suspend-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-suspend-close-wo": {
+    "//": "The guide's second job at the Alexandria site, finished under its permit (below), so that permit is ready to close.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clean the light fittings in the packing hall", "ar": "تنظيف وحدات الإضاءة في صالة التعبئة" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-suspend-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-suspend-close": {
+    "//": "A work at height permit issued by the engineer, then its job started and completed (a job under a permit completes only once it is issued), so the permit's page offers Close.",
+    "create": "/api/work-orders/{permit-suspend-close-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-suspend-type}",
+      "description": { "en": "Cleaning light fittings from a mobile platform, 5 m up.", "ar": "تنظيف وحدات الإضاءة من منصة متنقلة على ارتفاع 5 أمتار." },
+      "holderEmployeeId": "{permit-suspend-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      },
+      { "post": "/api/work-orders/{permit-suspend-close-wo}/status", "body": { "status": "InProgress" } },
+      {
+        "post": "/api/work-orders/{permit-suspend-close-wo}/status",
+        "body": { "status": "Completed", "completionNotes": { "en": "Light fittings cleaned and the hall handed back.", "ar": "نُظّفت وحدات الإضاءة وسُلّمت الصالة." } }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-print-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "permit-print-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T007" }, "pick": "first", "field": "id" },
+  "permit-print-wo": {
+    "//": "The guide's own job at the Alexandria site, for Rania Fawzy.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the roof vent fan on the paint store", "ar": "تغيير مروحة التهوية على سطح مخزن الدهانات" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-print-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-print-permit": {
+    "//": "The guide's own issued work at height permit (not a sample one), so its sheet shows the description in each language; read-only in the pictures.",
+    "create": "/api/work-orders/{permit-print-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-print-type}",
+      "description": { "en": "Fan change on the store roof, 4 m up, from a scaffold tower.", "ar": "تغيير المروحة على سطح المخزن على ارتفاع 4 أمتار من برج سقالة." },
+      "holderEmployeeId": "{permit-print-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "plan-board-job": {
+    "//": "An open job with no due date and no one on it (no target deadlines in the sample organization, Deadlines.cs), so the board's No date list holds at least one card; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repaint the safety lines in the workshop", "ar": "إعادة طلاء خطوط السلامة في الورشة" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}"
+    },
+    "field": "id"
+  },
+  "plan-crew-job": {
+    "//": "As plan-board-job: an open job with no date, for the board grouped by team; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the extract fans in the canteen", "ar": "صيانة مراوح الشفط في المقصف" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}"
+    },
+    "field": "id"
+  },
+  "plan-availability-type-made": {
+    "//": "The guide's own time-away type (AvailabilityEndpoints.cs), named in the organization's language; the answer gives only its id.",
+    "create": "/api/availability-types",
+    "as": "admin",
+    "body": { "code": "FAID", "name": { "en": "First-aid course", "ar": "دورة إسعافات أولية" }, "color": "#e64980", "kind": "Away", "isActive": true },
+    "field": "id"
+  },
+  "plan-availability-type": {
+    "//": "That type's name, as the form lists it.",
+    "lookup": "/api/availability-types",
+    "as": "admin",
+    "where": { "id": "{plan-availability-type-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "plan-availability-person": {
+    "//": "Youssef Ali T005 (SampleOperations.cs), picked by name; the guide records his course for today.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T005" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "plan-timesheet-me": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "M001" }, "pick": "first", "field": "id" },
+  "plan-timesheet-wo": {
+    "//": "A job of the engineer's own (Samir Nabil M001) with 2.5 hours logged today, so his day on the timesheet has a line to correct; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the chiller plant after the power cut", "ar": "فحص وحدة التبريد المركزية بعد انقطاع الكهرباء" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "assigneeIds": ["{plan-timesheet-me}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/labor",
+        "body": { "employeeId": "{plan-timesheet-me}", "workDate": "2026-05-12", "hours": 2.5, "overtimeHours": 0, "notes": { "en": "Checked the compressors and reset the controls.", "ar": "فحص الضواغط وإعادة ضبط أدوات التحكم." } }
+      }
+    ],
+    "field": "id"
+  },
+  "plan-map-site": { "lookup": "/api/sites", "as": "admin", "where": { "code": "CAI" }, "pick": "first", "field": "id" },
+  "plan-map-wo-1": {
+    "//": "The first of three open, unassigned jobs close together at the Cairo site, each with its own spot on the map (ManagesSpot, WorkOrderEndpoints.cs), about 1.5 km from the site's point.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the leaking hydrant in the north yard", "ar": "إصلاح حنفية الحريق المسرّبة في الساحة الشمالية" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0313,
+      "longitude": 31.2234,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-wo-2": {
+    "//": "The second job, in the middle: the map opens focused on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the broken light pole by gate 2", "ar": "تغيير عمود الإنارة المكسور عند البوابة 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0310,
+      "longitude": 31.2240,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-wo-3": {
+    "//": "The third job, about 75 m from the second.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clear the blocked drain near the loading bay", "ar": "تسليك الصرف المسدود قرب رصيف التحميل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0307,
+      "longitude": 31.2247,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-person": {
+    "//": "Tarek Samir T008 (SampleOperations.cs), a Cairo technician, picked by name in the area panel; the guide gives him the three jobs.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T008" },
+    "pick": "first",
+    "field": "fullName"
   }
 }

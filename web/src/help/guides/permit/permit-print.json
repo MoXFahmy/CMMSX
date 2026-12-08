@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "permit-print",
+  "kind": "task",
+  "device": "desktop",
+  "module": "permits",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/permits/:id"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Print a permit", "ar": "اطبع التصريح" },
+  "summary": {
+    "en": "Print the permit sheet to post at the place of work. It holds the details, answers and signatures.",
+    "ar": "اطبع ورقة التصريح لتعليقها في مكان العمل. وفيها البيانات والإجابات والتوقيعات."
+  },
+  "keywords": {
+    "en": ["print permit", "permit sheet", "paper permit", "post permit", "printout", "signatures", "permit to work", "ptw"],
+    "ar": ["طباعة التصريح", "ورقة التصريح", "تصريح ورقي", "تعليق التصريح", "نسخة مطبوعة", "التوقيعات", "تصريح العمل", "اطبع التصريح"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "permit.page.print", "note": "warning",
+      "text": { "en": "On the permit, press **[[permits.print]]**. The sheet opens in a new tab.",
+                "ar": "في التصريح، اضغط **[[permits.print]]**. وتُفتح الورقة في تبويب جديد." } },
+    { "shot": "sheet", "anchor": "permit.print.page", "note": "warning",
+      "text": { "en": "It holds the permit's details, answers and signatures. Post it at the place of work.",
+                "ar": "وفيها بيانات التصريح وإجاباته وتوقيعاته. علّقها في مكان العمل." } },
+    { "shot": null, "noShot": "The browser's own print window is not part of the app, so it is not pictured.", "note": "warning",
+      "text": { "en": "Your browser's print window opens by itself. Select the printer, then print.",
+                "ar": "تُفتح نافذة الطباعة في المتصفح تلقائيًا. اختر الطابعة، ثم اطبع." } }
+  ],
+  "related": ["permit-issue", "permit-board", "permit-overview", "wo-print"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "permit": "permit-print-permit" },
+    "start": "/permits/{permit}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/permits/{permit}"], ["wait", "permit.page.print"]] },
+      { "id": "sheet", "do": [["goto", "/permits/{permit}/print"], ["wait", "permit.print.page"]], "crop": "page" }
+    ]
+  }
+}
