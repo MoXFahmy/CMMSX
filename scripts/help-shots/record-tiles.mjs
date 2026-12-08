@@ -51,7 +51,7 @@ async function record(url, { need = true } = {}) {
   }
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': 'CMX help capture map recorder' } });
+      const res = await fetch(url, { headers: { 'User-Agent': 'CMX help capture map recorder' }, signal: AbortSignal.timeout(30_000) });
       if (res.status === 204 || res.status === 404) {
         if (need) failed.push(`${res.status} ${url}`);
         return null;
