@@ -27,6 +27,7 @@ import { listItems } from '@/components/listLabels';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { formKey } from '@/components/formInit';
 import { ActiveChip } from '@/components/ActiveChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 export type V = {
   code: string; name: string; /** 0.28.0, as stored (blank clears) */ nameAr: string; description: string; siteId: string | null; locationId: string | null; assetId: string | null; tradeId: string | null; teamId: string | null; priority: string;
@@ -208,7 +209,7 @@ export function PmScheduleFormPage() {
                 <SegmentedControl size="xs" value={v.target} onChange={(x) => form.setValues({ target: x as Target, type: x === 'several' && v.type === 'Meter' ? 'FixedInterval' : v.type, meterId: x === 'asset' ? v.meterId : null })}
                   data={[{ value: 'asset', label: t('pm.targetAsset') }, { value: 'location', label: t('pm.targetLocation') }, { value: 'several', label: t('pm.targetSeveral') }, { value: 'group', label: t('assetGroups.one') }]} />
               </Group>
-              <PlacePicker mode="form" withAsset={v.target === 'asset'} value={{ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }}
+              <PlacePicker siteHelp={{ 'data-help': 'pm.form.site' }} assetHelp={{ 'data-help': 'pm.form.asset' }} mode="form" withAsset={v.target === 'asset'} value={{ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }}
                 onChange={(pv) => form.setValues({ ...pv, ...(pv.siteId !== v.siteId ? { roundAssets: [] } : {}), ...(pv.assetId !== v.assetId ? { meterId: null } : {}) })}
                 errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: v.target === 'asset' ? err('assetId') : undefined }} assetLabel={t('wo.asset')}
                 initialAsset={s?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
@@ -224,7 +225,7 @@ export function PmScheduleFormPage() {
               <Title order={5}>{t('pm.type')}</Title>
               <Radio.Group value={v.type} onChange={(x) => form.setValues({ type: x, basis: x === 'DayOfWeekInMonth' || x === 'DateOfMonth' ? 'Scheduled' : v.basis })}>
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                  {PM_TYPES.map((x) => <Radio.Card key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
+                  {PM_TYPES.map((x) => <Radio.Card {...helpFirst(x === 'Meter' ? 0 : 1, 'pm.form.type-meter')} key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
                     <Group wrap="nowrap" align="flex-start"><Radio.Indicator /><div><Text fw={500} fz="sm">{t(`pm.types.${x}`)}</Text><Text fz="xs" c="dimmed">{t(`pm.typeHints.${x}`)}</Text></div></Group>
                   </Radio.Card>)}
                 </SimpleGrid>
@@ -367,7 +368,7 @@ function GroupTarget({ form, siteId, saved, error, locked }: {
   return (
     <Stack gap="xs">
       <Group align="flex-end" wrap="wrap">
-        <Select label={t('assetGroups.one')} required searchable data={groupData(groups, siteId, v.assetGroupId)} value={v.assetGroupId}
+        <Select data-help="pm.form.group" label={t('assetGroups.one')} required searchable data={groupData(groups, siteId, v.assetGroupId)} value={v.assetGroupId}
           onChange={(x) => form.setFieldValue('assetGroupId', x)} error={error} style={{ flex: 1, minWidth: 220 }} />
         <SegmentedControl data-help="pm.form.multi-mode" size="xs" disabled={locked} value={v.multiAssetMode} onChange={(x) => form.setFieldValue('multiAssetMode', x as V['multiAssetMode'])}
           data={[{ value: 'Round', label: t('pm12.round') }, { value: 'Group', label: t('pm12.group') }]} />

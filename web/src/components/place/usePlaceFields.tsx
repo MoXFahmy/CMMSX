@@ -14,8 +14,8 @@ export type PlaceFieldsProps = {
   assetLabel?: string; assetDescription?: string; excludeAssetId?: string; initialAsset?: AssetOption | null;
   errors?: Partial<Record<keyof PlaceValue, React.ReactNode>>; required?: boolean;
   onAssetPicked?: (a: AssetOption | null) => void;
-  /** The help anchors of the location and asset boxes, each an object with one data-help key (0.44.0). */
-  locationHelp?: { 'data-help'?: string }; assetHelp?: { 'data-help'?: string };
+  /** The help anchors of the site, location and asset boxes, each an object with one data-help key (0.44.0). */
+  siteHelp?: { 'data-help'?: string }; locationHelp?: { 'data-help'?: string }; assetHelp?: { 'data-help'?: string };
 };
 
 /**
@@ -75,7 +75,7 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
   };
 
   const site = fixedSiteId ? null : (
-    <Select label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} {...siteBoxBehaviour(mode)}
+    <Select {...p.siteHelp} label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} {...siteBoxBehaviour(mode)}
       error={p.errors?.siteId} onChange={(v) => apply({ kind: 'site', siteId: v })} nothingFoundMessage={t('common.noRecords')} />
   );
   const location = !withLocation ? null : (

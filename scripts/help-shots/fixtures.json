@@ -2153,5 +2153,195 @@
     "where": { "code": "T008" },
     "pick": "first",
     "field": "fullName"
+  },
+  "pm-template-trade-made": {
+    "//": "The guide's own trade (PeopleEndpoints.cs MapLookup), bilingual, so the template form's trade list holds a name in the picture's language.",
+    "create": "/api/trades",
+    "as": "admin",
+    "body": { "code": "HELP-PUMP", "name": { "en": "Pump mechanics", "ar": "ميكانيكا المضخات" }, "isActive": true },
+    "field": "id"
+  },
+  "pm-template-trade": {
+    "//": "That trade's name, as the template form lists it; no template is saved.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "id": "{pm-template-trade-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-time-site-id": { "//": "The Dubai site (SampleData.cs), for the guide's own pump.", "lookup": "/api/sites", "as": "admin", "where": { "code": "DXB" }, "pick": "first", "field": "id" },
+  "pm-time-site": {
+    "//": "The Dubai site's name, under the asset in the form's list. Dubai: wo-create and req-submit (same worker) hold Cairo's and Alexandria's names.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "DXB" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-time-asset": {
+    "//": "The guide's own pump in Dubai (AssetEndpoints.cs), found in the new schedule's form by its number; no schedule is saved.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09122",
+      "name": { "en": "Water booster pump WB-1", "ar": "مضخة رفع ضغط المياه WB-1" },
+      "siteId": "{pm-time-site-id}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "pm-time-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-WB-M",
+      "name": { "en": "Booster pump monthly check", "ar": "الفحص الشهري لمضخة رفع الضغط" },
+      "steps": [
+        { "en": "Check the pump and its pipes for leaks", "ar": "افحص المضخة وأنابيبها بحثًا عن تسريب" },
+        { "en": "Read the outlet pressure", "ar": "اقرأ ضغط الخرج" },
+        { "en": "Listen for bearing noise", "ar": "استمع إلى صوت المحامل" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-meter-asset": {
+    "//": "The guide's own pump in Cairo (AssetEndpoints.cs), found in the new schedule's form by its number; no schedule is saved. The guide writes Cairo's name as text: wo-create (same worker) holds it as a fixture value (D48).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09123",
+      "name": { "en": "Raw water pump P-205", "ar": "مضخة المياه الخام P-205" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "pm-meter-asset-id": {
+    "//": "That pump's id, for its meter.",
+    "lookup": "/api/assets?search={pm-meter-asset}",
+    "as": "admin",
+    "where": { "assetNumber": "{pm-meter-asset}" },
+    "pick": "first",
+    "field": "id"
+  },
+  "pm-meter-meter": {
+    "//": "The pump's running-hours meter (PmEndpoints.cs) with three readings before the capture day, 12 May 2026: 1,465 h now, so the first PM is due at 1,965 h. It sorts after pm-points' MTR-AC-01.",
+    "create": "/api/meters",
+    "as": "admin",
+    "body": { "code": "MTR-P-205", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{pm-meter-asset-id}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true },
+    "then": [
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1180, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1320, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1465, "readAt": "2026-05-11T08:00:00Z" } }
+    ],
+    "field": "id"
+  },
+  "pm-meter-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-RW-500",
+      "name": { "en": "Raw water pump 500-hour service", "ar": "صيانة مضخة المياه الخام كل 500 ساعة" },
+      "steps": [
+        { "en": "Change the bearing grease", "ar": "غيّر شحم المحامل" },
+        { "en": "Check the coupling alignment", "ar": "افحص محاذاة الوصلة" },
+        { "en": "Check the mechanical seal for leaks", "ar": "افحص الحشوة الميكانيكية بحثًا عن تسريب" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-groups-site": {
+    "//": "The Cairo site's name (SampleData.cs), selected in the form: its option reads 'name (CAI)'. Cairo: asset-add (same worker) holds Alexandria's name.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "CAI" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-groups-asset-1": {
+    "//": "The first of the group's own two pumps in Cairo (AssetEndpoints.cs).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09125",
+      "name": { "en": "Cooling water pump CWP-1", "ar": "مضخة مياه التبريد CWP-1" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-groups-asset-2": {
+    "//": "The second of the group's own two pumps in Cairo (AssetEndpoints.cs).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09126",
+      "name": { "en": "Cooling water pump CWP-2", "ar": "مضخة مياه التبريد CWP-2" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-groups-asset-group": {
+    "//": "The guide's own asset group in Cairo with its two pumps (AssetGroupEndpoints.cs); Demo Suit seeds no asset group. Selected in the form by code and name.",
+    "create": "/api/asset-groups",
+    "as": "admin",
+    "body": { "code": "COOL-PUMPS", "name": { "en": "Cooling pumps", "ar": "مضخات التبريد" }, "siteId": "{site-cai}", "isActive": true },
+    "then": [{ "post": "/api/asset-groups/{id}/members", "body": { "add": ["{pm-groups-asset-1}", "{pm-groups-asset-2}"] } }],
+    "field": "id"
+  },
+  "pm-groups-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-CP-Q",
+      "name": { "en": "Cooling pump quarterly check", "ar": "الفحص الربع سنوي لمضخات التبريد" },
+      "steps": [
+        { "en": "Check the pump for leaks and noise", "ar": "افحص المضخة بحثًا عن تسريب أو صوت غير عادي" },
+        { "en": "Clean the suction strainer", "ar": "نظّف مصفاة السحب" },
+        { "en": "Read the motor current", "ar": "اقرأ تيار المحرك" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-points-asset": {
+    "//": "The guide's own compressor in Cairo (AssetEndpoints.cs), for its meter.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09124",
+      "name": { "en": "Air compressor AC-1", "ar": "ضاغط الهواء AC-1" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-points-meter": {
+    "//": "The compressor's running-hours meter (PmEndpoints.cs), 2,710 h after three readings before 12 May 2026. MTR-AC-01 sorts first on the Meters tab, so its row has the Log reading button the guide opens; no reading is saved.",
+    "create": "/api/meters",
+    "as": "admin",
+    "body": { "code": "MTR-AC-01", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{pm-points-asset}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true },
+    "then": [
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2400, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2560, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2710, "readAt": "2026-05-11T08:00:00Z" } }
+    ],
+    "field": "id"
   }
 }

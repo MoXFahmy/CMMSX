@@ -89,15 +89,15 @@ export function MeasurementPointsTab() {
       <Modal opened={open} onClose={() => setOpen(false)} title={editing ? `${t('points.edit')} · ${editing.code}` : t('points.new')} size="xl">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('pm.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="pm.points.code" label={t('pm.code')} required {...form.getInputProps('code')} />
             <TextInput data-help="pm.points.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
             <Select data-help="pm.points.kind" label={t('points.kind')} data={MEASUREMENT_KINDS.map((k) => ({ value: k, label: t(`points.kinds.${k}`) }))} {...form.getInputProps('kind')} />
             <UnitSelect label={t('points.unit')} clearable value={form.values.unit || null} onChange={(v) => form.setFieldValue('unit', v ?? '')} />
             <NumberInput label={t('points.decimals')} min={0} max={4} {...form.getInputProps('decimals')} />
           </SimpleGrid>
           <SimpleGrid data-help="pm.points.limits" cols={{ base: 1, sm: 2 }}>
-            <NumberInput label={t('points.validMin')} description={t('points.validHint')} decimalScale={4} {...form.getInputProps('validMin')} />
-            <NumberInput label={t('points.validMax')} decimalScale={4} {...form.getInputProps('validMax')} error={form.errors.validMax} />
+            <NumberInput data-help="pm.points.valid-min" label={t('points.validMin')} description={t('points.validHint')} decimalScale={4} {...form.getInputProps('validMin')} />
+            <NumberInput data-help="pm.points.valid-max" label={t('points.validMax')} decimalScale={4} {...form.getInputProps('validMax')} error={form.errors.validMax} />
           </SimpleGrid>
           <Stack gap={6}>
             <Text fz="sm" fw={500}>{t('points.levels')}</Text>

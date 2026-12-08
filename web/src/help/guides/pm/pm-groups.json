@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "pm-groups",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/pm/schedules/new", "/pm/schedules/:id"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Apply one PM to a group of assets", "ar": "طبّق صيانة وقائية واحدة على مجموعة أصول" },
+  "summary": {
+    "en": "Point one PM at an asset group. It covers the group's assets at the site, including ones added later.",
+    "ar": "وجّه صيانة وقائية واحدة إلى مجموعة أصول، فتشمل أصول المجموعة في الموقع، ومنها ما يُضاف لاحقًا."
+  },
+  "keywords": {
+    "en": ["asset group", "group of assets", "several assets", "one PM for many assets", "round", "group", "fleet", "similar assets", "group PM", "multiple assets"],
+    "ar": ["مجموعة الأصول", "مجموعة أصول", "عدة أصول", "صيانة واحدة لأصول كثيرة", "جولة", "مجموعة", "أسطول", "أصول متشابهة", "صيانة وقائية جماعية", "أصول متعددة"]
+  },
+  "steps": [
+    { "shot": "form", "anchor": "pm.form.code",
+      "text": { "en": "In **[[pm.newSchedule]]**, fill in **[[pm.code]]** and **[[common.name]]**, then select the **[[pm.task]]**.",
+                "ar": "في صفحة **[[pm.newSchedule]]**، املأ حقلي **[[pm.code]]** و**[[common.name]]**، ثم اختر القالب من قائمة **[[pm.task]]**." } },
+    { "shot": "target", "anchor": "pm.form.assets",
+      "text": { "en": "Under **[[pm.target]]**, select **[[assetGroups.one]]**, then select the **[[locations.site]]**.",
+                "ar": "في قسم **[[pm.target]]**، اختر خيار **[[assetGroups.one]]**، ثم اختر الموقع من قائمة **[[locations.site]]**." } },
+    { "shot": "target", "anchor": "pm.form.group",
+      "text": { "en": "In **[[assetGroups.one]]**, select the group. The assets it covers at the site today show below it.",
+                "ar": "من قائمة **[[assetGroups.one]]**، اختر المجموعة. وتظهر أسفلها الأصول التي تغطيها في الموقع اليوم." } },
+    { "shot": "target", "anchor": "pm.form.multi-mode",
+      "text": { "en": "Select **[[pm12.round]]** for one work order with a checklist per asset, or **[[pm12.group]]** for one work order per asset.",
+                "ar": "اختر خيار **[[pm12.round]]** لأمر عمل واحد بقائمة فحص لكل أصل، أو خيار **[[pm12.group]]** لأمر عمل لكل أصل." } },
+    { "shot": "target", "note": "info",
+      "text": { "en": "The PM follows the group: an asset added to it later is included from the next visit.",
+                "ar": "تتبع الصيانة الوقائية المجموعة: يُضمَّن الأصل المضاف إليها لاحقًا بدءًا من الزيارة التالية." } },
+    { "shot": "when", "anchor": "pm.form.every",
+      "text": { "en": "Set **[[pm.every]]** and **[[pm.unit]]**, here every 3 months.",
+                "ar": "اضبط حقلي **[[pm.every]]** و**[[pm.unit]]**، وهنا كل 3 أشهر." } },
+    { "shot": "ready", "anchor": "pm.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top of the form to save the schedule.",
+                "ar": "اضغط زر **[[common.create]]** أعلى النموذج لحفظ الجدول." } }
+  ],
+  "related": ["wg-create", "wg-track", "pm-time"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "site": "pm-groups-site", "group": "pm-groups-asset-group", "template": "pm-groups-template" },
+    "start": "/pm/schedules/new",
+    "shots": [
+      { "id": "form", "do": [
+        ["goto", "/pm/schedules/new"], ["wait", "pm.form.code"],
+        ["fill", "pm.form.code", "PM-CP-Q"],
+        ["fill", "pm.form.name", { "en": "Quarterly cooling pump check", "ar": "فحص مضخات التبريد كل ثلاثة أشهر" }],
+        ["select", "pm.form.template", { "en": "HELP-CP-Q · Cooling pump quarterly check", "ar": "HELP-CP-Q · الفحص الربع سنوي لمضخات التبريد" }]
+      ] },
+      { "id": "target", "do": [
+        ["tab", "group"],
+        ["select", "pm.form.site", "{site} (CAI)"],
+        ["select", "pm.form.group", { "en": "COOL-PUMPS · Cooling pumps", "ar": "COOL-PUMPS · مضخات التبريد" }],
+        ["scroll", "pm.form.assets"]
+      ] },
+      { "id": "when", "do": [["fill", "pm.form.every", "3"], ["scroll", "pm.form.every"]] },
+      { "id": "ready", "do": [["scroll", "pm.form.save"]] }
+    ]
+  }
+}

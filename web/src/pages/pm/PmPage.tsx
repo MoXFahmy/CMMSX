@@ -194,7 +194,7 @@ function GenerateTab() {
         <DateInput data-help="pm.generate.until" label={t('pm.generateUntil')} value={until} onChange={(v) => setUntil(v ? new Date(v) : null)} valueFormat="DD MMM YYYY" minDate={new Date()} maxDate={dayjs().add(1, 'year').toDate()} w={200} />
         <Select label={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={setSiteId} clearable placeholder={t('common.all')} w={220} />
         <Button variant="default" onClick={() => refetch()} loading={isFetching}>{t('pm.viewPm')}</Button>
-        <Button leftSection={<IconCalendarPlus size={16} />} disabled={due.length === 0} loading={busy} onClick={generate}>{t('pm.createWos')} ({due.length})</Button>
+        <Button data-help="pm.generate.create" leftSection={<IconCalendarPlus size={16} />} disabled={due.length === 0} loading={busy} onClick={generate}>{t('pm.createWos')} ({due.length})</Button>
       </Group></Card>
       <Card data-help="pm.generate.list" p={0}>
         <Title order={5} p="md">{t('pm.previewTitle')}</Title>

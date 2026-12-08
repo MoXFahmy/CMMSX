@@ -37,7 +37,7 @@
       "text": { "en": "Press **[[fmea.adopt.submit]]**. It makes the work template and one PM for each ticked asset.",
                 "ar": "اضغط **[[fmea.adopt.submit]]**، فيُنشأ قالب العمل وصيانة وقائية واحدة لكل أصل محدد." } }
   ],
-  "related": ["fmea-overview", "fmea-rate", "fmea-manual"],
+  "related": ["fmea-overview", "fmea-rate", "fmea-manual", "pm-template"],
   "capture": {
     "user": "engineer",
     "fixtures": { "category": "fmea-template-category" },

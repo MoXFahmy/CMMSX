@@ -284,6 +284,31 @@ const CATALOGUE: Row[] = [
     permissions: ['workorders.edit', 'workorders.execute'], user: 'engineer',
   },
   { n: 108, id: 'plan-map', area: 'plan', kind: 'task', device: 'desktop', module: 'planning', roles: ['engineer'], routes: ['/map'], permissions: ['workorders.edit'], user: 'engineer' },
+  {
+    n: 109, id: 'pm-overview', area: 'pm', kind: 'learn', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm', '/pm/schedules', '/pm/schedules/:id'],
+    permissions: ['pm.view'], user: 'engineer',
+  },
+  { n: 110, id: 'pm-template', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/tasks', '/pm/templates/:id'], permissions: ['pm.manage'], user: 'engineer' },
+  {
+    n: 111, id: 'pm-time', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/schedules/new', '/pm/schedules/:id', '/pm/schedules'],
+    permissions: ['pm.manage'], user: 'engineer',
+  },
+  {
+    n: 112, id: 'pm-meter', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/schedules/new', '/pm/schedules/:id', '/pm/meters'],
+    permissions: ['pm.manage'], user: 'engineer',
+  },
+  {
+    n: 113, id: 'pm-groups', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/schedules/new', '/pm/schedules/:id'],
+    permissions: ['pm.manage'], user: 'engineer',
+  },
+  { n: 114, id: 'pm-calendars', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer', 'admin'], routes: ['/pm/calendars'], permissions: ['pm.manage'], user: 'engineer' },
+  { n: 115, id: 'pm-generate', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/generate'], permissions: ['pm.generate'], user: 'engineer' },
+  { n: 116, id: 'pm-forecast', area: 'pm', kind: 'learn', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/forecast'], permissions: ['pm.view'], user: 'engineer' },
+  { n: 117, id: 'pm-review', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/review'], permissions: ['pm.manage'], user: 'engineer' },
+  {
+    n: 118, id: 'pm-points', area: 'pm', kind: 'task', device: 'desktop', module: 'pm', roles: ['engineer'], routes: ['/pm/points', '/pm/meters'],
+    permissions: ['pm.manage', 'meters.record'], user: 'engineer',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "pm-generate",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/pm/generate"],
+  "permissions": ["pm.generate"],
+  "title": { "en": "Generate PM work orders", "ar": "أنشئ أوامر عمل الصيانة الوقائية" },
+  "summary": {
+    "en": "Make work orders now for the PMs due up to a date you set.",
+    "ar": "أنشئ الآن أوامر عمل للصيانة الوقائية المستحقة حتى تاريخ تحدده."
+  },
+  "keywords": {
+    "en": ["generate", "generate work orders", "create PM work orders", "due PMs", "generate until", "automatic generation", "PM run", "make work orders", "lead time", "preview"],
+    "ar": ["إنشاء", "إنشاء أوامر العمل", "إنشاء أوامر الصيانة الوقائية", "الصيانة المستحقة", "الإنشاء حتى", "الإنشاء التلقائي", "تشغيل الصيانة الوقائية", "توليد أوامر العمل", "المهلة", "معاينة"]
+  },
+  "steps": [
+    { "shot": "preview", "anchor": "pm.generate.until",
+      "text": { "en": "On **[[pm.generate]]**, set **[[pm.generateUntil]]** to the last day to cover.",
+                "ar": "في تبويب **[[pm.generate]]**، اضبط حقل **[[pm.generateUntil]]** على آخر يوم تريد تغطيته." } },
+    { "shot": "preview", "anchor": "pm.generate.list",
+      "text": { "en": "Check **[[pm.previewTitle]]**: each row is a PM due by then, with its **[[wo.plannedStart]]** and asset.",
+                "ar": "راجع قائمة **[[pm.previewTitle]]**: كل صف صيانة وقائية مستحقة حتى ذلك اليوم، مع تاريخ **[[wo.plannedStart]]** والأصل." } },
+    { "shot": "preview", "anchor": "pm.generate.create",
+      "text": { "en": "Press **[[pm.createWos]]** to make the work orders.",
+                "ar": "اضغط زر **[[pm.createWos]]** لإنشاء أوامر العمل." } },
+    { "shot": "preview", "note": "info",
+      "text": { "en": "The note at the top says if automatic generation is on. When it is, work orders are made each day within each schedule's lead time.",
+                "ar": "تبيّن الملاحظة أعلى التبويب إن كان الإنشاء التلقائي مفعّلًا. وعندئذ تُنشأ أوامر العمل يوميًا عندما تدخل ضمن مهلة الجدول." } }
+  ],
+  "related": ["pm-forecast", "pm-time", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/pm/generate",
+    "shots": [
+      { "id": "preview", "do": [["goto", "/pm/generate"], ["fill", "pm.generate.until", "2026-05-31"], ["press", "Escape"], ["wait", "pm.generate.list"]] }
+    ]
+  }
+}

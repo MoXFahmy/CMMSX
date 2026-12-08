@@ -95,7 +95,7 @@ export function TemplateSteps({ value, onChange, editable, error, selfId }: {
         </Stack>
       ))}
       {error && <Text c="red" fz="sm">{error}</Text>}
-      {editable && <Group gap="xs"><TextInput style={{ flex: 1 }} placeholder={t('pm.addStep')} value={text} onChange={(e) => setText(e.currentTarget.value)}
+      {editable && <Group gap="xs"><TextInput data-help="pm.template.new-step" style={{ flex: 1 }} placeholder={t('pm.addStep')} value={text} onChange={(e) => setText(e.currentTarget.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <Button data-help="pm.template.add-step" variant="light" leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>}
     </Stack></Card>

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "pm-time",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/pm/schedules/new", "/pm/schedules/:id", "/pm/schedules"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Schedule a PM by date", "ar": "جدوِل صيانة وقائية حسب التاريخ" },
+  "summary": {
+    "en": "Make a PM that repeats every few days, weeks or months. Its work orders are made a few days ahead.",
+    "ar": "أنشئ صيانة وقائية تتكرر كل عدة أيام أو أسابيع أو أشهر، وتُنشأ أوامر عملها قبل موعدها بأيام."
+  },
+  "keywords": {
+    "en": ["PM schedule", "new schedule", "time based", "every month", "interval", "frequency", "fixed interval", "start date", "lead time", "days ahead", "recurring maintenance"],
+    "ar": ["جدول صيانة وقائية", "جدول جديد", "حسب الوقت", "كل شهر", "الفاصل", "التكرار", "فاصل ثابت", "تاريخ البدء", "المهلة", "قبلها بأيام", "صيانة متكررة"]
+  },
+  "steps": [
+    { "shot": "form", "anchor": "pm.form.code",
+      "text": { "en": "In **[[pm.newSchedule]]**, fill in **[[pm.code]]** and **[[common.name]]**. Left empty, **[[pm.code]]** is numbered for you.",
+                "ar": "في صفحة **[[pm.newSchedule]]**، املأ حقلي **[[pm.code]]** و**[[common.name]]**. وإن تركت حقل **[[pm.code]]** فارغًا، فيُرقَّم تلقائيًا." } },
+    { "shot": "form", "anchor": "pm.form.template",
+      "text": { "en": "In **[[pm.task]]**, select the work template its work orders follow.",
+                "ar": "من قائمة **[[pm.task]]**، اختر قالب العمل الذي تتبعه أوامر عملها." } },
+    { "shot": "asset", "anchor": "pm.form.asset",
+      "text": { "en": "In **[[wo.asset]]**, type the asset number, then select the asset from the list.",
+                "ar": "في حقل **[[wo.asset]]**، اكتب رقم الأصل، ثم اختره من القائمة." } },
+    { "shot": "when", "anchor": "pm.form.every",
+      "text": { "en": "Set **[[pm.every]]** and **[[pm.unit]]**, here every month from the **[[pm.startDate]]**.",
+                "ar": "اضبط حقلي **[[pm.every]]** و**[[pm.unit]]**، وهنا كل شهر بدءًا من التاريخ في حقل **[[pm.startDate]]**." } },
+    { "shot": "when", "anchor": "pm.form.basis", "note": "info",
+      "text": { "en": "In **[[pm.basis]]**, **[[pm.bases.Scheduled]]** keeps fixed dates. **[[pm.bases.Actual]]** counts from when the last one was done.",
+                "ar": "في قائمة **[[pm.basis]]**، يحافظ خيار **[[pm.bases.Scheduled]]** على تواريخ ثابتة. أما خيار **[[pm.bases.Actual]]** فيحسب من موعد إنجاز آخر صيانة." } },
+    { "shot": "when", "anchor": "pm.form.lead-days",
+      "text": { "en": "In **[[pm.leadDays]]**, set how many days before the due date the work order is made.",
+                "ar": "في حقل **[[pm.leadDays]]**، حدد عدد الأيام قبل تاريخ الاستحقاق التي يُنشأ فيها أمر العمل." } },
+    { "shot": "ready", "anchor": "pm.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top of the form to save the schedule.",
+                "ar": "اضغط زر **[[common.create]]** أعلى النموذج لحفظ الجدول." } }
+  ],
+  "related": ["pm-template", "pm-meter", "pm-groups", "pm-calendars", "pm-generate"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "site": "pm-time-site", "asset": "pm-time-asset", "template": "pm-time-template" },
+    "start": "/pm/schedules/new",
+    "shots": [
+      { "id": "form", "do": [
+        ["goto", "/pm/schedules/new"], ["wait", "pm.form.code"],
+        ["fill", "pm.form.code", "PM-WP-M"],
+        ["fill", "pm.form.name", { "en": "Monthly pump check", "ar": "فحص المضخة الشهري" }],
+        ["select", "pm.form.template", { "en": "HELP-WB-M · Booster pump monthly check", "ar": "HELP-WB-M · الفحص الشهري لمضخة رفع الضغط" }]
+      ] },
+      { "id": "asset", "do": [
+        ["fill", "pm.form.asset", "{asset}"],
+        ["select", "pm.form.asset", { "en": "{asset} · Water booster pump WB-1 {site}", "ar": "{asset} · مضخة رفع ضغط المياه WB-1 {site}" }],
+        ["scroll", "pm.form.asset"]
+      ] },
+      { "id": "when", "do": [["fill", "pm.form.lead-days", "5"], ["scroll", "pm.form.every"]] },
+      { "id": "ready", "do": [["scroll", "pm.form.save"]] }
+    ]
+  }
+}

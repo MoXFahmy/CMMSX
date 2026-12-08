@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "pm-calendars",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/pm/calendars"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Set shared PM calendars", "ar": "اضبط تقويمات الصيانة الوقائية المشتركة" },
+  "summary": {
+    "en": "A calendar is a named set of dates that many PMs share, such as quarterly plant shutdowns.",
+    "ar": "التقويم مجموعة تواريخ مسماة تشترك فيها جداول صيانة كثيرة، مثل توقفات المصنع كل ربع سنة."
+  },
+  "keywords": {
+    "en": ["calendar", "PM calendar", "shared calendar", "shutdown", "plant shutdown", "every quarter", "low season", "chosen dates", "dates", "new calendar", "quarterly"],
+    "ar": ["تقويم", "تقويم الصيانة الوقائية", "تقويم مشترك", "توقف", "توقف المصنع", "كل ربع سنة", "موسم الهدوء", "تواريخ مختارة", "التواريخ", "تقويم جديد", "ربع سنوي"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "pm.calendars.new",
+      "text": { "en": "On **[[pm.calendars]]**, press **[[pm12.newCalendar]]**.",
+                "ar": "في تبويب **[[pm.calendars]]**، اضغط زر **[[pm12.newCalendar]]**." } },
+    { "shot": "form", "anchor": "pm.calendars.code",
+      "text": { "en": "Fill in **[[pm.code]]** and **[[common.name]]**.",
+                "ar": "املأ حقلي **[[pm.code]]** و**[[common.name]]**." } },
+    { "shot": "form", "anchor": "pm.calendars.dates",
+      "text": { "en": "Select **[[pm12.kindInterval]]**, then fill in **[[pm.every]]**, **[[pm.unit]]** and **[[pm12.firstDate]]**. Here, every 3 months from 1 June.",
+                "ar": "اختر خيار **[[pm12.kindInterval]]**، ثم املأ حقول **[[pm.every]]** و**[[pm.unit]]** و**[[pm12.firstDate]]**. وهنا كل 3 أشهر بدءًا من 1 يونيو." } },
+    { "shot": "form", "note": "tip",
+      "text": { "en": "For dates that don't repeat, select **[[pm12.kindDates]]**, then select each day on the calendar.",
+                "ar": "للتواريخ التي لا تتكرر، اختر خيار **[[pm12.kindDates]]**، ثم حدد كل يوم في التقويم." } },
+    { "shot": "form", "anchor": "pm.calendars.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "pm.calendars.first",
+      "text": { "en": "The calendar is listed with its **[[pm.nextDue]]** date.",
+                "ar": "يظهر التقويم في القائمة مع تاريخه في عمود **[[pm.nextDue]]**." } },
+    { "shot": null, "noShot": "The Calendars list is on the schedule's own form, which this guide does not open.", "note": "info",
+      "text": { "en": "A schedule follows a calendar once you add it to the schedule's **[[pm12.calendars]]** list, under **[[pm12.moreTriggers]]**.",
+                "ar": "يتبع الجدول التقويم بعد إضافته إلى قائمة **[[pm12.calendars]]** في الجدول، ضمن قسم **[[pm12.moreTriggers]]**." } }
+  ],
+  "related": ["pm-time", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/pm/calendars",
+    "shots": [
+      { "id": "list", "do": [["goto", "/pm/calendars"], ["wait", "pm.calendars.new"]] },
+      { "id": "form", "do": [
+        ["open", "pm.calendars.new"],
+        ["tab", "Interval"],
+        ["fill", "pm.calendars.first-date", "2026-06-01"],
+        ["fill", "pm.calendars.code", "SHUT-Q"],
+        ["fill", "pm.calendars.name", { "en": "Quarterly plant shutdowns", "ar": "التوقفات الربع سنوية للمصنع" }],
+        ["fill", "pm.calendars.every", "3"]
+      ], "crop": "modal" },
+      { "id": "saved", "do": [["click", "pm.calendars.save"], ["gone", "pm.calendars.save"], ["wait", "pm.calendars.first"]] }
+    ]
+  }
+}
