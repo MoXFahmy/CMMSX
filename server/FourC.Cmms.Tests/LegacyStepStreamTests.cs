@@ -45,7 +45,7 @@ public class LegacyStepStreamTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private static async Task<List<LStep>> ReadAsync(string source, ISet<string> skipped, int page, CancellationToken ct = default)
     {
         await using var c = new SqlConnection(source);
-        await c.OpenAsync(ct);
+        await c.OpenAsync(); // never with the stop: the stop under test must reach the stream
         var rows = new List<LStep>();
         await foreach (var r in Legacy.StreamStepsAsync(c, skipped, page, ct)) rows.Add(r);
         return rows;
@@ -143,7 +143,7 @@ public class LegacyStepStreamTests(ApiFixture fx) : IClassFixture<ApiFixture>
         finally { await Synthetic4Csql.DropAsync(source); }
     }
 
-    /// <summary>A stop ends the read: before it starts, and between two pages.</summary>
+    /// <summary>A stop ends the read: at the first phase (the token reaches the stream already cancelled) and between two pages of the second.</summary>
     [SkippableFact]
     public async Task A_stop_ends_the_read()
     {
@@ -155,6 +155,7 @@ public class LegacyStepStreamTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await before.CancelAsync();
             var skipped = new HashSet<string>();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAsync(source, skipped, 3, before.Token));
+            Assert.Empty(skipped);
 
             using var during = new CancellationTokenSource();
             await using var c = new SqlConnection(source);
@@ -166,6 +167,108 @@ public class LegacyStepStreamTests(ApiFixture fx) : IClassFixture<ApiFixture>
             });
             Assert.True(seen >= 1);
             Assert.Empty(skipped); // a stop is not a failed table
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
+
+    /// <summary>A stop is seen before the next row, also when the page holds them all (page of 1000, stop after the first row).</summary>
+    [SkippableFact]
+    public async Task A_stop_inside_a_page_ends_before_the_next_row()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var source = await SourceAsync();
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            await using var c = new SqlConnection(source);
+            await c.OpenAsync();
+            var seen = 0;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in Legacy.StreamStepsAsync(c, new HashSet<string>(), 1000, stop.Token)) { if (++seen == 1) await stop.CancelAsync(); }
+            });
+            Assert.Equal(1, seen);
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
+
+    /// <summary>A table without its primary key may repeat an id: the read still works, and the first row's data is used.</summary>
+    [SkippableFact]
+    public async Task A_repeated_id_does_not_fail_the_read()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            await ExecAsync(source, "DELETE FROM workorderelements; INSERT INTO workorderelements (Woelementid, SeqNo, TaskDesc, WorkorderNo, assetno, AssetSeqNo) VALUES " +
+                "(5, 1, N'x', N'W0001', N'A1', 1), (5, 2, N'y', N'W0001', N'A1', 1), (6, 3, N'z', N'W0001', N'A1', 1)");
+            var skipped = new HashSet<string>();
+            var rows = await ReadAsync(source, skipped, 2);
+            Assert.Empty(skipped);
+            Assert.Equal([5L, 5L, 6L], rows.Select(r => r.Woelementid).Order());
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
+
+    /// <summary>"W0005" and "w0005 " are one work order to the importer: their rows arrive as one group, in the old order.</summary>
+    [SkippableFact]
+    public async Task Numbers_differing_in_case_and_trailing_space_are_one_group()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            await ExecAsync(source, "DELETE FROM workorderelements; ALTER TABLE workorderelements ADD CONSTRAINT PK_workorderelements PRIMARY KEY (Woelementid);" +
+                "INSERT INTO workorderelements (Woelementid, SeqNo, TaskDesc, WorkorderNo, assetno, AssetSeqNo) VALUES " +
+                "(1, 1, N'a', N'W0005', N'A1', 1), (2, 1, N'b', N'w0005 ', N'A1', 1), (3, 1, N'c', N'W0005', N'A1', 1), (4, 1, N'd', N'w0005 ', N'A1', 1), (9, 1, N'e', N'W0006', N'A1', 1)");
+            var rows = await ReadAsync(source, new HashSet<string>(), 3);
+            Assert.Equal(await OldOrderAsync(source), rows.Select(r => r.Woelementid));
+            Assert.Equal([1L, 2, 3, 4, 9], rows.Select(r => r.Woelementid));
+            Assert.Single(rows.Take(4).Select(r => r.WorkorderNo).Distinct()); // one group: one number for all four
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
+
+    /// <summary>The second phase fails after work orders were yielded: the stream ends there and the table is skipped.</summary>
+    [SkippableFact]
+    public async Task A_second_phase_failing_after_rows_were_yielded_skips_the_table()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var source = await SourceAsync();
+        try
+        {
+            await using var c = new SqlConnection(source);
+            await c.OpenAsync();
+            var skipped = new HashSet<string>();
+            var seen = 0;
+            await foreach (var _ in Legacy.StreamStepsAsync(c, skipped, 2))
+                if (++seen == 1) await ExecAsync(source, "ALTER TABLE workorderelements DROP COLUMN readings"); // no lock is held between pages
+            Assert.Equal(["workorderelements"], skipped);
+            Assert.InRange(seen, 1, 15);
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
+
+    /// <summary>A row deleted after the first phase is simply not yielded; the others keep their order.</summary>
+    [SkippableFact]
+    public async Task A_row_deleted_between_the_phases_is_not_yielded()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var source = await SourceAsync();
+        try
+        {
+            var old = await OldOrderAsync(source);
+            await using var c = new SqlConnection(source);
+            await c.OpenAsync();
+            var skipped = new HashSet<string>();
+            var ids = new List<long>();
+            await foreach (var r in Legacy.StreamStepsAsync(c, skipped, 1))
+            {
+                ids.Add(r.Woelementid);
+                if (ids.Count == 1) await ExecAsync(source, "DELETE FROM workorderelements WHERE Woelementid = 40");
+            }
+            Assert.Empty(skipped);
+            Assert.Equal(old.Where(i => i != 40), ids);
         }
         finally { await Synthetic4Csql.DropAsync(source); }
     }

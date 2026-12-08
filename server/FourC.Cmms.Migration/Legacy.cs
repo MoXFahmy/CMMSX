@@ -365,7 +365,7 @@ public static class Legacy
                 if (rows.TryGetValue(ids[i], out var row)) { row.WorkorderNo = groups[group].No; current.Add(row); }
                 if (i + 1 < groups[group].End) continue;
                 current.Sort(StepOrder);
-                foreach (var r in current) yield return r;
+                foreach (var r in current) { ct.ThrowIfCancellationRequested(); yield return r; } // a stop ends the read before the next row, not a page later
                 current.Clear();
                 group++;
             }
@@ -413,7 +413,9 @@ public static class Legacy
             var rows = await c.QueryAsync<LStep>(new CommandDefinition("SELECT Woelementid, SeqNo, CAST(TaskDesc AS nvarchar(max)) AS TaskDesc, WorkorderNo, " +
                 "CAST(Remarks AS nvarchar(max)) AS Remarks, assetno, CAST(readings AS nvarchar(max)) AS readings, CAST(findings AS nvarchar(max)) AS findings, AssetSeqNo " +
                 "FROM workorderelements WHERE Woelementid IN @ids OPTION (MAXDOP 1)", new { ids }, commandTimeout: 3600, cancellationToken: ct));
-            return rows.ToDictionary(r => r.Woelementid);
+            var byId = new Dictionary<long, LStep>();
+            foreach (var r in rows) byId.TryAdd(r.Woelementid, r); // a 4CSQL table without its primary key may repeat an id: the first row stays
+            return byId;
         }
         catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (SqlException) when (c.State == ConnectionState.Open) { return null; }

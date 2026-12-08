@@ -169,6 +169,8 @@ saved link. Running **Test link** first is good practice: it finds a wrong login
   import **from a backup** is refused while shadow sync is on ("Stop shadow sync first."), and an import from the link is refused ("Use
   Sync now.").
 
+Set the client's **time zone** in CMX before you start shadow sync. A mirrored due time takes the organization's zone when it is first given, and a later change of zone does not re-derive it until its date changes.
+
 ## 5. Start shadow sync
 
 **Start shadow sync** (an Owner) needs: a link of the client's own (not a shared one), a passed check of it, and the usual rule for a
