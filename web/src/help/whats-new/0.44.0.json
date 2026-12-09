@@ -16,7 +16,7 @@
       "title": { "en": "Work orders, step by step", "ar": "أوامر العمل خطوةً بخطوة" },
       "text": {
         "en": "Guides take you through a work order: create it, assign it, plan the parts, record the hours and close it.",
-        "ar": "تأخذك الأدلة في أمر العمل من بدايته إلى نهايته: أنشئه، وأسنده، وخطّط قطع الغيار، وسجّل الساعات، ثم أغلقه."
+        "ar": "ترافقك الأدلة في أمر العمل من بدايته حتى إغلاقه: أنشئه، وأسنده، وخطّط قطع الغيار، وسجّل الساعات، ثم أغلقه."
       },
       "guide": "wo-overview"
     },
@@ -42,8 +42,8 @@
       "roles": ["storekeeper"],
       "title": { "en": "Stores, from receiving to counting", "ar": "المخازن، من الاستلام إلى الجرد" },
       "text": {
-        "en": "Guides cover parts, receiving, issuing, stock counts and kits, so you can keep the store right one task at a time.",
-        "ar": "تشرح الأدلة القطع، والاستلام، والصرف، وجرد المخزون، والأطقم، لتضبط المخزن مهمةً بعد مهمة."
+        "en": "Guides cover parts, receiving, issuing, stock counts and kits, so you can keep stock accurate one task at a time.",
+        "ar": "تشرح الأدلة القطع، والاستلام، والصرف، وجرد المخزون، والأطقم، لتُبقي أرصدة المخزون دقيقة مهمةً بعد مهمة."
       },
       "guide": "inv-overview"
     },
@@ -60,8 +60,8 @@
       "roles": ["engineer", "storekeeper", "admin"],
       "title": { "en": "Reports and budgets", "ar": "التقارير والميزانيات" },
       "text": {
-        "en": "Find the report you need, run it, schedule it to arrive on its own and export it.",
-        "ar": "اعثر على التقرير الذي تريده، وشغّله، وجدوِل وصوله تلقائيًا، وصدّره."
+        "en": "Find the report you need, run it, schedule it to arrive on its own and export it. Budgets have their own guide.",
+        "ar": "اعثر على التقرير الذي تريده، وشغّله، وجدوِل وصوله تلقائيًا، وصدّره. وللميزانيات دليلها الخاص."
       },
       "guide": "rep-overview"
     },
