@@ -11,7 +11,7 @@ Everything is under `web/src/help/`.
 
 | What | Where |
 |---|---|
-| Guides, one JSON file each with both languages | `guides/<area>/<id>.json` (areas in Help 1: `start`, `help`, `tech`) |
+| Guides, one JSON file each with both languages | `guides/<area>/<id>.json` (areas: Help 1 `start`, `help`, `tech`; Help 2 the desktop areas, see part 8) |
 | The guide file's schema, for editors | `guide.schema.json` (the build checks with `format.ts`, not with the schema) |
 | Modules: title, text and icon of each module of the help centre | `modules.json` |
 | The role paths (Technician, Engineer, Store keeper, Administrator), in reading order | `paths.json` |
@@ -280,7 +280,7 @@ something outside the copy; look at them before committing. Commit the changed p
 - Pictures are WebP (quality 75, stepping down to 50 if needed), at most 150 KB each.
 - **Rewritten:** a warning above 15 MB; above 40 MB the run stops with exit code 3 and writes nothing: "Look at why, or run again with
   `HELP_SHOTS_ALLOW_CHURN=1`." A theme or font change is the usual reason; set the variable only when the change is meant.
-- **Total:** 20 MB. Above it, the summary says "Release finding" and the guard fails ("Help pictures total … MB; the budget is 20 MB.").
+- **Total:** 60 MB (20 MB in 0.43.0). Above it, the summary says "Release finding" and the guard fails ("Help pictures total … MB; the budget is 60 MB.").
 - **Search speed:** the probe types 12 fixed queries (6 English, 6 Arabic) as the engineer with 4× CPU throttling. A p95 above 80 ms is a
   release finding.
 
@@ -312,8 +312,8 @@ to it first."). Crops: `main` (default on desktop), `page`, `drawer`, `modal` an
 ### The scenario hatch
 
 A guide that needs more than the actions can name `"script": "scenarios/<id>.mjs"`. The script gets `page`, `context`, `shot`, `fixtures`,
-`lang`, `device`, `act` (run one action) and `camera` (the `fake-camera/` folder). Three exist: `tech-fingerprint` (the Android
-fingerprint bridge, faked on its page only), `tech-nameplate` and `tech-photos`. **Keep it to
+`lang`, `device`, `act` (run one action) and `camera` (the `fake-camera/` folder). Nine exist: Help 1's `tech-fingerprint` (the Android
+fingerprint bridge, faked on its page only), `tech-nameplate` and `tech-photos`, and Help 2's six (part 8). **Keep it to
 10 or fewer**; more is a builder finding. Nothing counts them for you: `ls scripts/help-shots/scenarios`.
 
 ### The fake camera
@@ -378,7 +378,7 @@ pictures, and `catalogue.test.ts` pins the guide list. Each message, and what to
 | `<where>: the English contains Arabic letters.` | Remove them (say "Arabic", not the Arabic word). |
 | `<where>: label k is not in en.json.` / `ar.json` | Fix the key, or add the label to both locale files. |
 | `<where>: label k has a placeholder, which a label token cannot fill.` | Use another label, or write the words. |
-| `<where>: phone English says "click"; use "Tap".` / `English says "click"; use "Select" or "Press".` | As it says. |
+| `<where>: phone English says "click"; use "Tap".` / `English says "click"; use "Select" or "Press".` / `English says "tap"; use "Select" or "Press".` (a desktop guide) | As it says. |
 | `<where>: "just" is not used in guides.` (also simply, easy, obviously, please) | Drop the word. |
 | `<where>: Arabic phone text says "انقر"; use "اضغط".` / `Arabic text says "انقر"; use "اضغط" or "اختر".` | As it says. |
 | `<guide> step n: a permit, lock-out or safety step needs a warning note.` | Add `"note": "warning"`. Every step of a `permits` guide, and every step whose anchor has a segment starting with permit, lockout, lock-out or safety, needs one. |
@@ -387,7 +387,7 @@ pictures, and `catalogue.test.ts` pins the guide list. Each message, and what to
 | `Module m is neither a menu module nor an extra.` / `<guide>: module m is not in modules.json.` | Fix the key. |
 | `<guide>: fixture f is not in fixtures.json.` | Add the fixture, or fix its name. |
 | `<guide> step n: shot s has no picture in en.` / `picture … is missing.` / `picture … has no box for anchor a.` | Run the capture for the guide. |
-| `Picture … is n KB; the limit is 150 KB.` / `Help pictures total n MB; the budget is 20 MB.` | Crop tighter (`region:`), or raise it with the owner. |
+| `Picture … is n KB; the limit is 150 KB.` / `Help pictures total n MB; the budget is 60 MB.` | Crop tighter (`region:`), or raise it with the owner. |
 | `Manifest en entry g/s is used by no guide.` | Run the capture; it deletes unused pictures. |
 | What's new: `whats-new/X.json: …` from the file check | Fix the file name, `version`, date, items, roles or lengths it names. |
 | `What's new v item n title: the English has "**", which What's new shows as typed; write plain text.` (also `text`, the Arabic, and `"[["`) | Remove the `**` and `[[key]]` marks; write control names in quotes (see §6). |
@@ -399,8 +399,8 @@ are not screens here (the scan skips `*` routes), so they need no entry.
 **The allowlist** (`allowlist.json`, kept sorted) has two kinds of entries:
 - permanent: `/login` and `/register` ("A signed-in redirect to the page asked for; it has nothing to explain.") and `/soon/:module`
   ("A placeholder for modules not built yet; it has nothing to explain.");
-- in 0.43.0, every desktop screen, with "Help 2 (0.44.0) writes the guide for this screen." Help 2 must leave none. Users see "No guide for
-  this screen yet." on those screens until then.
+- in 0.43.0, every desktop screen, with "Help 2 (0.44.0) writes the guide for this screen." 0.44.0 deleted them all, so only the three
+  permanent entries remain (part 8, item 5).
 
 **The stale rule.** An entry whose screen has a guide now, or no longer exists, fails the guard. Adding a guide therefore means deleting its
 entry in the same change.
@@ -450,14 +450,85 @@ The release routine is in [VERSIONING.md, "Definition of done: help"](VERSIONING
 
 ## 7. Costs to watch
 
-- **Repository size.** Pictures are committed (WebP, not Git LFS and not S3; C15). The repository grows by about 13 MB at 0.43.0 and about
-  45 MB at 0.44.0, then 2–8 MB per release. Note `git count-objects -vH` in the release notes.
+- **Repository size.** Pictures are committed (WebP, not Git LFS and not S3; C15). The repository grew by about 13 MB at 0.43.0 and by the
+  figure in part 8, item 4 at 0.44.0, then 2–8 MB per release. Note `git count-objects -vH` in the release notes.
 - **CI time.** CI's security job checks out with `fetch-depth: 0` (for gitleaks), so it fetches every picture ever committed on each run.
   Watch its time after Help 2 (0.44.0). The other jobs check out one commit only.
 - **The first load.** Help must not enter the first download: only `web/src/help/shell/**` and `virtual:cmx-help/meta` may be imported
-  outside `src/help/`. The build's budgets: the main chunk +4 KB gzip at most, help code 25 KB gzip, each language module 40 KB gzip.
+  outside `src/help/`. The build's budgets are in part 8, item 4.
 
-## 8. Later
+## 8. Desktop help (Help 2, 0.44.0)
+
+0.44.0 adds 123 desktop guides, in 20 new areas under `guides/` (`home`, `dash`, `acct`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`,
+`wg`, `permit`, `plan`, `pm`, `inv`, `pur`, `con`, `rep`, `ppl`, `adm` beside Help 1's `start`, `help` and `tech`; an id starts with its
+folder's name). They follow parts 2 to 7. What is different on the desktop:
+
+1. **Desktop words.**
+   - English: "Select" for menu items, tabs, list rows and options; "Press" for buttons. Arabic: "اختر" and "اضغط".
+   - The guard refuses three things in a desktop guide: Help 1's two messages, English "click" (`English says "click"; use "Select" or
+     "Press".`) and Arabic "انقر" (`Arabic text says "انقر"; use "اضغط" or "اختر".`), and the new one for "tap" (`English says "tap"; use
+     "Select" or "Press".`). A phone guide keeps "Tap" and "اضغط", and its own "click" and "انقر" messages.
+2. **Desktop anchors.**
+   - `DESKTOP_ANCHORS` in `web/src/help/desktopAnchors.test.ts` lists every desktop anchor, one array per area (`shell`, `home`, `dash`,
+     `account`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`, `wg`, `permit`, `plan`, `pm`, `inv`, `pur`, `appr`, `con`, `rep`,
+     `ppl`, `settings`). It is apart from the phone's `TECH_ANCHORS`, and its test asserts, as theirs does, that each anchor is in the
+     source exactly once.
+   - **Naming:** `<area>.<screen>.<control>`, using those areas. A control that shows in two places (an empty state and a header) carries one
+     literal through a shared props object (the object-key form of part 3). A list row uses `helpFirst`.
+   - **Safety segments:** only permit, lock-out and safety controls have a segment `permit`, `lockout` or `safety`: `permit.*`,
+     `wo.safety.*`, `asset.safety.*`, `wo.tab.safety`, `asset.tab.safety` and `settings.safety.*`. The guard asks for a warning note on
+     any step whose anchor has one, so a stray segment would force a false warning.
+   - **Shared components** carry one anchor for all their uses: `LookupTable` (symptoms, remedies, cancel reasons, availability types,
+     contract types), `Attachments` (files on assets, work orders, orders and contracts), `ListTools` (views on every list) and
+     `StockTxModal` (every stock movement). Guides on different screens name the same anchor.
+3. **Desktop capture.**
+   - **Crops:** the default is `main`. Menus, an app's record drawers and print pages use `page`; `drawer` is the help centre's own;
+     dialogs use `modal`; `region:<anchor>` pictures one card.
+   - **Nothing that changes what everyone sees is saved.** A guide fills in and shows the form, its last step's anchor is the unpressed
+     Save, and the text tells the reader to press it. This holds for the organization (with numbering and maps), notifications, security,
+     lists, inventory settings, asset health, stock optimisation, the bulletin, print layouts, purchasing approval levels, contract
+     settings, custom fields and permit types, and for starting a PM generation, posting a count list and saving a work-order view. A
+     guide that adds an entry of its own to a list (a category, a code, a request type, a role, a cost centre, a unit, a team, a person,
+     a store and the like) saves it, and names it with a fixture of its own.
+   - **No secret in a picture.** `adm-api-keys` stops before Make key and its key step has no picture; `acct-security` shows the
+     change-password form empty; no guide opens recovery codes.
+   - **No drag, no download, no print dialog.** `plan-board` and `plan-crew` picture the job and its target and the text says to drag;
+     `plan-map` draws its area in a scenario script. An export, a template, a PDF or a print step shows the button and the text says what
+     it gives.
+   - **`fill` and `select`** take a string or `{ "en": …, "ar": … }`. Inside the text, `[[a.b.c]]` is a label of the app, taken from the
+     capture's language file (an unknown key stops the run: "Unknown label a.b.c in <guide>."), and `{name}` is a fixture value. A record
+     shown by name in a picker comes from the guide's own lookup fixture, whose `field` is `{ "en": "name", "ar": "<the Arabic field>" }`.
+     Codes and numbers that read the same in both languages (`WP-9`, `4.2`) stay plain strings.
+   - **The Store keeper role** of the capture is `storeKeeperPermissions` in `scripts/help-shots/lib.mjs`: the inventory, purchasing,
+     supplier, report, dashboard, location, asset and work order view permissions the store guides need. It never holds `workorders.edit`,
+     `workorders.execute` or `users.manage`, so the suggested path stays the Store keeper path.
+   - **Scenario scripts: nine of the ten allowed.** Help 1's `tech-fingerprint`, `tech-nameplate` and `tech-photos`; Help 2's
+     `asset-specs`, `asset-parts-files`, `fmea-ai`, `fmea-manual`, `adm-import` and `plan-map`. The files they choose are in
+     `scripts/help-shots/files/`: `pump-datasheet.pdf` and `pump-manual.pdf` (a one-page PDF about "Water pump WP-9", written by hand,
+     with no real maker, site or person) and `adm-import-assets.csv` (three fictional assets, with latitude and longitude). Real
+     documents never go in.
+   - **AI work that runs as a background job** (`fmea-ai`, `fmea-manual`) is pictured up to the queued notice. The capture's job runner is
+     off, so the draft never arrives and its step has no picture.
+   - **New help words** live in `web/src/help/words/en.json` and `ar.json`.
+4. **Budgets.**
+   - Pictures: 60 MB in all, 150 KB each. The capture's own total is `TOTAL_BUDGET_MB` in `lib.mjs` and the guard's is
+     `PICTURE_BUDGET_MB`; both are 60.
+   - Each language module: 110 KB gzip (`HELP_BUDGETS.languageKb`; 112.6 kB in the build's decimal figures). Help code: 25 KB gzip.
+   - Help's own first-load code: at most +4 KB gzip against 0.43.0. The `data-help` attributes that 0.44.0 put on desktop controls are
+     in the first download too; they are measured and reported beside that figure (about +7 kB), not inside it.
+   - **The first 0.44.0 capture** adds about 35 MB of desktop pictures, which trips the 40 MB stop (exit code 3) of `budgetCheck`. Look at
+     the summary first: the Help 1 pictures rewritten must be 15 MB or less, otherwise find the cause. Only then run again with
+     `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about N MB at 0.44.0; the CHANGELOG has the figure.
+5. **The allowlist.** From 0.44.0 on, it holds permanent entries only (a reason that is true for good, like the three of part 5). A new
+   screen gets a guide in its own release, or an entry with a permanent reason. `release.sh` refuses an allowlist with an entry whose
+   reason starts "Help 1 " or "Help 2 " (`allowlist_clean` in `scripts/release-lib.sh`), and prints those screens.
+6. **Paths.** `paths.json` lists, for each role, the spec's guides first. Then come "the rest": every other 0.44.0 guide that holds the
+   role, in the order of `modules.json`, then of the guide's number in the spec. The Store keeper path ends with Help 1's phone guides in
+   their current order; the Technician path is unchanged. A path lists only guides of its role: a test in `catalogue.test.ts` ("lists every desktop guide in the path of each
+   role it holds, and no guide of another role") ties the paths to the guides' roles, so a guide that gains or loses a role moves in
+   `paths.json` in the same change.
+
+## 9. Later
 
 **Ask CMX** (0.35.0, parked) will read the same guides as its help source. Its `search_help(query)` will read the guide JSON, either copied
 into the API image or as a `help-index.json` the Vite plugin writes (kept out of the phone's precache), and can reuse the search's

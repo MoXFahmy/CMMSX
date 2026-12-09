@@ -4,6 +4,116 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.44.0] - 2026-12-09
+
+Help now covers **every desktop screen**. This release has the **123 desktop guides**, in English and Arabic, so the "?" finds guides on every
+desktop screen and **"No guide for this screen yet." is gone**. The three **role paths** are complete: the engineer and planner path, the
+store keeper path and the administrator path now list every guide of their role, and search knows **20 more groups of words** people use
+for the same thing. There is **no migration, and no new permission, setting, secret or stack parameter**. The only change to the app outside
+help is that **`/settings` opens Organization**. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0440).
+
+### For everyone
+- **"?"** in the top bar, or the **?** or **F1** key, now finds guides on every desktop screen: work orders, assets, planning, stores,
+  purchasing, preventive maintenance, reports, people and every Settings page.
+- **Do it now** on record pages says which record to open first ("Open an asset first.", "Open a purchase order first."), where it used
+  to open the list and say nothing.
+- **The role paths** are complete. Engineers and planners, store keepers and administrators each have their guides in reading order, with
+  the rest of their role's guides after the ones to read first.
+- **Search** knows more of the words people say: 20 new groups of words, 50 in all.
+- **What's new** has the 0.44.0 items for each role.
+
+### Help
+The 123 desktop guides of this release, all new, by group:
+- **G1, Home, dashboards, account, locations and maps (9):** `home-overview` Your home page and how to choose it; `dash-make` Make a
+  dashboard; `dash-cards` Add, move and resize dashboard cards; `acct-security` Change your password, two-step sign-in and devices;
+  `acct-language` Switch language and light or dark mode; `loc-overview` Locations: sites, buildings and areas; `loc-add` Add a site,
+  building or area; `map-view` See locations, assets and work on the map; `map-place` Place a location or asset on the map, or import
+  positions.
+- **G2, Assets (12):** `asset-overview` An asset's page: what each tab shows; `asset-add` Add an asset; `asset-edit-move` Edit an asset
+  or move it to another place; `asset-components` Add components under an asset; `asset-specs` Record specifications and read a nameplate;
+  `asset-measurements` Record and chart measurements; `asset-downtime` Record downtime and see availability; `asset-history` See an asset's
+  work history and costs; `asset-parts-files` List an asset's spare parts and attach files; `asset-compare` Compare assets side by side;
+  `asset-labels` Print QR labels; `asset-safety` Build an asset's safety plan.
+- **G3, Asset health, failure modes and work requests (10):** `health-read` Read asset health scores and their reasons; `fmea-overview`
+  Failure modes (FMEA): what they are for; `fmea-rate` Add a failure mode and rate its risk; `fmea-ai` Draft failure modes with AI;
+  `fmea-template` Turn a task into a work template and PMs; `fmea-manual` Read a maker's manual into work templates; `req-overview` Work
+  requests: from a problem to a work order; `req-submit` Report a problem (submit a work request); `req-review` Approve a request and make
+  a work order; `req-follow` Follow a request and read the requester's feedback.
+- **G4, Work orders, part 1 (10):** `wo-overview` Work orders: statuses and tabs; `wo-create` Create a work order; `wo-assign` Assign
+  people or a team; `wo-find` Find work with filters and views; `wo-tasks` Add tasks and a checklist; `wo-parts` Plan and issue parts;
+  `wo-labor` Record labour hours; `wo-contractors` Record a contractor's work and cost; `wo-costs` Read a work order's costs; `wo-complete`
+  Complete and close a work order.
+- **G5, Work orders, part 2, and work groups (7):** `wo-hold` Hold, cancel or reopen a work order; `wo-print` Print a work order;
+  `wo-safety` Add permits and locks to a work order; `wo-qualifications` Require qualifications and check who can do the job; `wo-tools`
+  Plan tools for a work order and check them out; `wg-create` Group work orders for a shutdown; `wg-track` Follow a work group's progress.
+- **G6, Permits and planning (11):** `permit-overview` Permits to work: from request to close; `permit-request` Request a permit;
+  `permit-issue` Approve and issue a permit; `permit-suspend` Suspend, re-issue or close a permit; `permit-board` Watch live permits on the
+  board; `permit-print` Print a permit; `plan-board` Plan work on the planning board; `plan-crew` Give a job to a whole crew;
+  `plan-availability` Record time away and extra shifts; `plan-timesheet` Check and correct the timesheet; `plan-map` Select jobs on the
+  map and give them out.
+- **G7, Preventive maintenance (10):** `pm-overview` Preventive maintenance: templates, schedules and generation; `pm-template` Make a
+  work template; `pm-time` Schedule a PM by date; `pm-meter` Schedule a PM by meter reading; `pm-groups` Apply one PM to a group of assets;
+  `pm-calendars` Set shared PM calendars; `pm-generate` Generate PM work orders; `pm-forecast` Forecast the PM workload; `pm-review` Review
+  PM intervals; `pm-points` Set measurement points and correct meter readings.
+- **G8, Stores, part 1 (10):** `inv-overview` Stores and stock: how CMX counts parts; `inv-part` Add a part; `inv-stores` Set up stores,
+  bins and units of measure; `inv-receive` Receive stock; `inv-issue` Issue parts to a job and take back what was not used; `inv-transfer`
+  Move stock between stores; `inv-shortages` Find shortages; `inv-pick` Prepare a pick list; `inv-count` Count stock with a count list;
+  `inv-cycle` Run ABC cycle counts.
+- **G9, Stores, part 2, and purchasing, part 1 (10):** `inv-stock-take` Do a full stock take; `inv-levels` Set min, max and reorder
+  points; `inv-kits` Make a kit of parts; `inv-units` Track serial-numbered units and repairs; `inv-tools` Lend tools: check out, return,
+  mark lost; `inv-undo` Read a stock change and correct a mistake; `pur-overview` Purchasing: from request to receipt; `pur-request` Raise
+  a purchase request; `pur-approve` Approve requests and orders; `pur-proposal` Turn the reorder proposal into orders.
+- **G10, Purchasing, part 2, and contracts (6):** `pur-order` Create a purchase order; `pur-send` Send or print a purchase order;
+  `pur-receive` Receive a purchase order; `pur-suppliers` Add a supplier, its catalogue and categories; `pur-levels` Set approval levels;
+  `con-add` Record a service contract and follow its end date.
+- **G11, Reports, budgets and people (9):** `rep-overview` Find the right report; `rep-run` Run a report and export it; `rep-schedule`
+  E-mail a report on a schedule; `rep-kpis` Read KPI trends; `rep-budgets` Set budgets and cost centres and follow spending;
+  `rep-safety-people` Permit register, lock-out log and ending qualifications; `ppl-add` Add a person, their trades and rate; `ppl-teams`
+  Make a team with a lead and a crew type; `ppl-qualifications` Record a person's qualifications.
+- **G12, Administration, part 1 (10):** `adm-organization` Set up your organization; `adm-users` Invite users, give roles and limit their
+  sites; `adm-roles` Make a role and choose its permissions; `adm-categories` Asset categories and custom fields; `adm-codes` Symptoms,
+  causes and remedies; `adm-request-types` Request types and cancel reasons; `adm-lists` Lists, brands, asset groups and numbering;
+  `adm-notifications` Choose who gets which e-mails; `adm-bulletin` Post a bulletin on everyone's home page; `adm-import` Import your data
+  from spreadsheets.
+- **G13, Administration, part 2 (9):** `adm-print` Change print layouts; `adm-security` Password rules, two-step sign-in and sign-in
+  limits; `adm-activity` The activity log and access reviews; `adm-api-keys` Make an API key; `adm-data` Storage use and a copy of your
+  data; `adm-ai` The AI assistant: limits and use; `adm-tuning` Tune asset health and stock optimisation; `adm-permits` Set up permit
+  types, hazards and isolation points; `adm-qualifications` Set up qualifications and crew types.
+- **Renamed from the design (C34), 4 of 123:** the app does something other than the design's title says, or the title broke the desktop
+  words rule, so these guides follow the app. No guide was merged or split.
+  - `plan-timesheet`, "Check and approve the timesheet", is **Check and correct the timesheet**: the Timesheet page has no approve control,
+    only day and week tabs, add, edit and delete.
+  - `plan-map`, "Pick jobs on the map and give them out", is **Select jobs on the map and give them out**: desktop guides say "Select".
+  - `pm-time`, "Schedule a PM by calendar", is **Schedule a PM by date**: "calendar" is the name of the shared Calendars tab, which
+    `pm-calendars` covers.
+  - `pm-calendars`, "Set working calendars and holidays", is **Set shared PM calendars**: a PM calendar is a named set of PM dates, not
+    working time or holidays.
+
+### For administrators and developers
+- **`release.sh` refuses a temporary allowlist.** From 0.44.0 the help allowlist (`web/src/help/allowlist.json`) holds permanent entries
+  only: the three that are left are the sign-in and sign-up redirects and the placeholder for modules not built yet. A release stops, and
+  prints the screens, while an entry's reason starts "Help 1 " or "Help 2 ". A new screen gets a guide in its own release.
+- **Budgets:** the help pictures may total **60 MB** (was 20 MB) and each language's text **110 KB gzip** (was 40 KB), enforced by the
+  build; help code stays at 25 KB gzip. Help's own first-load code may grow by 4 KB gzip at most against 0.43.0; the `data-help` attributes
+  on the desktop controls (about 7 kB) are in the first download too, and are reported beside that figure, not inside it.
+- **The desktop words rule:** the guard refuses "click", "tap" and "انقر" in a desktop guide. Desktop guides say "Select" for menu items,
+  tabs, list rows and options, "Press" for buttons; Arabic "اختر" and "اضغط".
+- **Six more scenario scripts** under `scripts/help-shots/scenarios/` (nine of the ten allowed): `asset-specs`, `asset-parts-files`,
+  `fmea-ai`, `fmea-manual`, `adm-import` and `plan-map`, with three generated sample files in `scripts/help-shots/files/` (two one-page
+  PDFs and a CSV of three fictional assets).
+- **`fill` and `select` work in both languages:** a guide's picture action may give `{ "en": …, "ar": … }`, with `[[key]]` for the app's
+  own labels and `{name}` for fixture values, so the Arabic pictures show Arabic text and options.
+- **The capture's Store keeper role** is a custom role built from `storeKeeperPermissions`; the capture organizations have cycle counting on.
+  No picture saves an organization-wide setting, shows a secret (an API key, a password, recovery codes) or performs a drag, download or
+  print.
+- **Anchors:** 22 areas of desktop `data-help` anchors, listed in `desktopAnchors.test.ts` (`DESKTOP_ANCHORS`); each is in the source once.
+- Help screenshots: 123 desktop guides added (about N MB).
+
+### Things to know
+- The Arabic of the 123 guides and of What's new was written for this release and is checked by the owner after it; fixes come in the next
+  patch.
+- Some seeded list values in the sample data (such as brands) have no Arabic name yet, so a few Arabic pictures show them in English.
+
 ## [0.43.0] - 2026-12-08
 
 In-app help, in English and Arabic. Every screen has a **"?"** that opens the guides to that screen, **Help and guides** opens the **help
