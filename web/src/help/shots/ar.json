@@ -345,7 +345,7 @@
           36
         ]
       },
-      "raw": "9d7dac6d4fe09deaf0611d375c90d1a3141a0d8dfafaaf3c21cd1fa566103666"
+      "raw": "d4bdc519a46e585a184145a2bf111370ade6fccc6a3013e175cf1daaaed9433f"
     },
     "adm-categories/fields": {
       "file": "desktop/adm-categories/fields.webp",
@@ -839,21 +839,6 @@
       },
       "raw": "6d42b126be1719b92bca1a7cb5808e8dd2ef343581503cffe421574e4105f52b"
     },
-    "adm-permits/point": {
-      "file": "desktop/adm-permits/point.webp",
-      "w": 620,
-      "h": 720,
-      "scale": 1,
-      "boxes": {
-        "settings.safety.point-code": [
-          16,
-          303,
-          588,
-          36
-        ]
-      },
-      "raw": "3bcd5e8ff5a11e2399b3ab821ae3a6423aa34658829d2d1a848137b7126fb5d3"
-    },
     "adm-permits/point-save": {
       "file": "desktop/adm-permits/point-save.webp",
       "w": 620,
@@ -868,6 +853,21 @@
         ]
       },
       "raw": "306d1dbad8b57626124f65e8a452288609e0f6af21ffd8d5b5facc3423a52286"
+    },
+    "adm-permits/points": {
+      "file": "desktop/adm-permits/points.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.safety.point-new": [
+          41,
+          373,
+          129,
+          30
+        ]
+      },
+      "raw": "d2251c63c2b0604ae5dd9f46bbc3e3ea30d153851d5d375ac1ed84ebc25a8f5e"
     },
     "adm-permits/type-form": {
       "file": "desktop/adm-permits/type-form.webp",
