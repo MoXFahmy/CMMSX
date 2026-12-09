@@ -1,5 +1,5 @@
 {
-  "version": "0.44.0",
+  "version": "0.46.0",
   "frozenAt": "2026-05-12T07:00:00Z",
   "shots": {
     "acct-language/header": {
@@ -15,7 +15,7 @@
           34
         ]
       },
-      "raw": "93348d723e0f5a02bd323ef85c9dac8e958ce9af55842e343f906fc891099df4"
+      "raw": "c5d9700022552343879506eb8efcb733586773d6c3948b14d15c39db24c85ad4"
     },
     "acct-language/menu": {
       "file": "desktop/acct-language/menu.webp",
@@ -36,7 +36,7 @@
           44
         ]
       },
-      "raw": "5071451e908b3c7867da92c8cad084670e5628670c7dcf43b3dc9b543e8654c1"
+      "raw": "92eaec701440a94a653f24ecd8681ab187ec4e80fb3a9ed133a1458f739ccc99"
     },
     "acct-security/devices": {
       "file": "desktop/acct-security/devices.webp",
@@ -72,7 +72,7 @@
           32
         ]
       },
-      "raw": "5071451e908b3c7867da92c8cad084670e5628670c7dcf43b3dc9b543e8654c1"
+      "raw": "92eaec701440a94a653f24ecd8681ab187ec4e80fb3a9ed133a1458f739ccc99"
     },
     "acct-security/password": {
       "file": "desktop/acct-security/password.webp",
@@ -4989,7 +4989,7 @@
           329
         ]
       },
-      "raw": "b837baabb56d19594c2b724301175ce9a6e15eafbbc7c75e7834743d023ca705"
+      "raw": "b368277302a65ae621e7ba0a6cef5424b0bd07252d8d4e70a8e1934f95c7bd56"
     },
     "pm-generate/preview": {
       "file": "desktop/pm-generate/preview.webp",
@@ -5016,7 +5016,7 @@
           36
         ]
       },
-      "raw": "74952e388bf1bee8fac90c9d5018dcb16b016ee338fec912a85d1f64cf45f565"
+      "raw": "d63a3ca3e4c84894809237a0ad337d39b1ccb23e5bcaabd17525ebed75404c87"
     },
     "pm-groups/form": {
       "file": "desktop/pm-groups/form.webp",
@@ -5056,24 +5056,24 @@
       "boxes": {
         "pm.form.assets": [
           357,
-          226,
+          360,
           655,
           432
         ],
         "pm.form.group": [
           488,
-          382,
+          516,
           503,
           36
         ],
         "pm.form.multi-mode": [
           378,
-          386,
+          520,
           94,
           32
         ]
       },
-      "raw": "535b3168b3a519dc77985f174f5dca30b791dd527c97d7d88cb71314a54604b0"
+      "raw": "f65aee806fade66b9da40921a7bc8cb64bd1959e8eb6e28e4c9f196e6ff72806"
     },
     "pm-groups/when": {
       "file": "desktop/pm-groups/when.webp",
@@ -5220,7 +5220,7 @@
           21
         ]
       },
-      "raw": "9ec254920d199d81a9b80510cfca6dea5607c23048c7e92886bf1b16102a83a1"
+      "raw": "f8776744c06718205e911fb2ae0ed85101c16a29750c6a938f4c4b251a29624a"
     },
     "pm-overview/tasks": {
       "file": "desktop/pm-overview/tasks.webp",
@@ -5855,7 +5855,7 @@
           36
         ]
       },
-      "raw": "82daf2fecc377f4b045c1d651dd15098cce43a59f0be10c9681a35dcd26d8e3b"
+      "raw": "b266e3bac1a7a65aed9292fd863bae47cbc31ef3e3a228139aa56164543e3f76"
     },
     "pur-order/saved": {
       "file": "desktop/pur-order/saved.webp",
@@ -5885,7 +5885,7 @@
           18
         ]
       },
-      "raw": "32b384cb95a79089e6a1aba530627c29449bd6b84c77d05c1a655d653bc5e950"
+      "raw": "7c6fffa2cb39e475562477f1fe0cd532f94e60cc955b7063358df4043ae3e971"
     },
     "pur-overview/requests": {
       "file": "desktop/pur-overview/requests.webp",
@@ -6903,7 +6903,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "93348d723e0f5a02bd323ef85c9dac8e958ce9af55842e343f906fc891099df4"
+      "raw": "c5d9700022552343879506eb8efcb733586773d6c3948b14d15c39db24c85ad4"
     },
     "start-engineer/orders": {
       "file": "desktop/start-engineer/orders.webp",
@@ -9467,7 +9467,7 @@
           36
         ]
       },
-      "raw": "9ec254920d199d81a9b80510cfca6dea5607c23048c7e92886bf1b16102a83a1"
+      "raw": "92ef224b6f21ff40fce2d776f521ce9d3b8006b43c88a466c305401b1d8ce5f4"
     },
     "wg-track/comment": {
       "file": "desktop/wg-track/comment.webp",
