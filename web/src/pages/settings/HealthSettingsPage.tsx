@@ -78,7 +78,7 @@ export function HealthSettingsView({ draft, errors, busy, outcome, onChange, onS
     <Stack gap="lg" maw={920}>
       <Text fz="sm" c="dimmed">{t('healthSettings.intro')}</Text>
 
-      <Card>
+      <Card data-help="settings.health.weights">
         <Title order={5}>{t('healthSettings.weightsTitle')}</Title>
         <Text fz="sm" c="dimmed" mb="md">{t('healthSettings.weightsHint')}</Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">

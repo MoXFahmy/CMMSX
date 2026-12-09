@@ -120,6 +120,23 @@ describe('the guard over the real content', () => {
     expect(registers.map((s) => [s.shot, s.note])).toEqual([['permits', 'warning'], ['locks', 'warning']]);
   });
 
+  it('never pictures a new API key: adm-api-keys has an unpictured, warned key step and never presses Make key (Task 18, E8)', () => {
+    const g = guides.find((x) => x.id === 'adm-api-keys');
+    expect(g, 'adm-api-keys is missing').toBeDefined();
+    const keyStep = g!.steps.filter((s) => s.shot === null && typeof s.noShot === 'string' && s.noShot.length > 0 && s.note === 'warning');
+    expect(keyStep).toHaveLength(1);
+    const presses = g!.capture.shots.flatMap((s) => s.do).filter((a) => a[0] === 'click' && a[1] === 'settings.api-keys.make');
+    expect(presses).toEqual([]);
+    expect(g!.capture.script).toBeUndefined();
+  });
+
+  it('puts a warning on every step of adm-permits, the permit types, hazards and isolation points (Task 18, D4)', () => {
+    const g = guides.find((x) => x.id === 'adm-permits');
+    expect(g, 'adm-permits is missing').toBeDefined();
+    expect(g!.steps.length).toBeGreaterThan(0);
+    expect(g!.steps.map((s, i) => ({ step: i + 1, note: s.note })).filter((s) => s.note !== 'warning')).toEqual([]);
+  });
+
   it('links only to what exists (group 8)', () => {
     expect(checkLinks(guides, sources.paths, sources.modules, whatsNew, fixtureNames)).toEqual([]);
   });

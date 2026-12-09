@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "adm-permits",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/safety"],
+  "permissions": ["permits.manage"],
+  "title": { "en": "Set up permit types, hazards and isolation points", "ar": "إعداد أنواع التصاريح والمخاطر ونقاط العزل" },
+  "summary": {
+    "en": "Set the checks each kind of permit must pass, the hazards people face at work, and the points where energy is locked off.",
+    "ar": "حدّد الفحوص التي يجب أن يجتازها كل نوع من التصاريح، والمخاطر التي يواجهها الأشخاص في العمل، والنقاط التي تُعزل عندها الطاقة."
+  },
+  "keywords": {
+    "en": ["permit to work", "permit type", "hazards", "isolation points", "lockout", "loto", "gas test", "questions", "signatures", "safety", "precautions", "energy"],
+    "ar": ["تصريح العمل", "نوع التصريح", "المخاطر", "نقاط العزل", "الإقفال", "العزل والإقفال", "اختبار الغاز", "الأسئلة", "التوقيعات", "السلامة", "الاحتياطات", "الطاقة"]
+  },
+  "steps": [
+    { "shot": "types", "anchor": "settings.safety.type-new", "note": "warning",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.safety]]**, select **[[safety.tabs.types]]**, then press **[[safety.types.new]]**. A type sets the checks its permits must pass.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.safety]]**، اختر تبويب **[[safety.tabs.types]]**، ثم اضغط زر **[[safety.types.new]]**. يحدد النوع الفحوص التي يجب أن تجتازها تصاريحه." } },
+    { "shot": "type-form", "anchor": "settings.safety.type-save", "note": "warning",
+      "text": { "en": "Set the **[[safety.types.gasTest]]**, **[[safety.types.questions]]** and **[[safety.types.extraSignatures]]**, then press **[[common.save]]**.",
+                "ar": "اضبط قسم **[[safety.types.gasTest]]** وقسم **[[safety.types.questions]]** وقسم **[[safety.types.extraSignatures]]**، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "type-form", "note": "warning",
+      "text": { "en": "A permit is issued only with every question answered **[[permitAnswer.Yes]]** or **[[permitAnswer.NotApplicable]]**, and every signature. A required gas test must pass within the hour.",
+                "ar": "لا يُصدر التصريح إلا بالإجابة عن كل سؤال بالإجابة **[[permitAnswer.Yes]]** أو الإجابة **[[permitAnswer.NotApplicable]]**، وباكتمال كل التوقيعات. ويجب أن ينجح اختبار الغاز المطلوب خلال الساعة السابقة." } },
+    { "shot": "hazards", "anchor": "settings.safety.hazard-new", "note": "warning",
+      "text": { "en": "Select **[[safety.tabs.hazards]]**, then press **[[safety.hazards.new]]**. A hazard is what can hurt people at work, with its precautions.",
+                "ar": "اختر تبويب **[[safety.tabs.hazards]]**، ثم اضغط زر **[[safety.hazards.new]]**. الخطر هو ما قد يؤذي الأشخاص في العمل، مع احتياطاته." } },
+    { "shot": "hazard", "anchor": "settings.safety.hazard-save", "note": "warning",
+      "text": { "en": "Fill in **[[common.code]]** and **[[common.name]]**, such as Slippery floors, then press **[[common.save]]**.",
+                "ar": "املأ حقل **[[common.code]]** وحقل **[[common.name]]**، مثل الأرضيات الزلقة، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "point", "anchor": "settings.safety.point-code", "note": "warning",
+      "text": { "en": "On **[[safety.tabs.points]]**, press **[[safety.points.new]]**, then fill in **[[safety.points.site]]**, **[[common.code]]**, **[[safety.points.where]]** and **[[safety.points.energy]]**.",
+                "ar": "في تبويب **[[safety.tabs.points]]**، اضغط زر **[[safety.points.new]]**، ثم املأ حقول **[[safety.points.site]]** و**[[common.code]]** و**[[safety.points.where]]** و**[[safety.points.energy]]**." } },
+    { "shot": "point-save", "anchor": "settings.safety.point-save", "note": "warning",
+      "text": { "en": "Press **[[common.save]]**, then add the point to the safety plan of each asset it feeds. Work orders copy that plan.",
+                "ar": "اضغط زر **[[common.save]]**، ثم أضف النقطة إلى خطة السلامة لكل أصل تغذيه. وتنسخ أوامر العمل هذه الخطة." } }
+  ],
+  "related": ["asset-safety", "permit-overview", "permit-issue", "wo-safety"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/safety",
+    "shots": [
+      { "id": "types", "do": [["goto", "/settings/safety"], ["tab", "types"], ["wait", "settings.safety.type-new"]] },
+      { "id": "type-form", "crop": "modal", "do": [["open", "settings.safety.type-new"], ["wait", "settings.safety.type-save"], ["scroll", "settings.safety.type-save"]] },
+      { "id": "hazards", "do": [["press", "Escape"], ["gone", "settings.safety.type-save"], ["tab", "hazards"], ["wait", "settings.safety.hazard-new"]] },
+      { "id": "hazard", "crop": "modal", "do": [["open", "settings.safety.hazard-new"], ["wait", "settings.safety.hazard-save"], ["fill", "settings.safety.hazard-code", "SLIP"], ["fill", "settings.safety.hazard-name", { "en": "Slippery floors", "ar": "الأرضيات الزلقة" }]] },
+      { "id": "point", "crop": "modal", "do": [["press", "Escape"], ["gone", "settings.safety.hazard-save"], ["tab", "points"], ["wait", "settings.safety.point-new"], ["open", "settings.safety.point-new"], ["wait", "settings.safety.point-energy"], ["select", "settings.safety.point-site", "Cairo Production Plant"], ["fill", "settings.safety.point-code", "MCC3-B07"], ["fill", "settings.safety.point-where", { "en": "MCC-3 breaker 7", "ar": "القاطع 7 في لوحة MCC-3" }], ["select", "settings.safety.point-energy", "[[safety.energy.Electrical]]"], ["scroll", "settings.safety.point-energy"]] },
+      { "id": "point-save", "crop": "modal", "do": [["scroll", "settings.safety.point-save"]] }
+    ]
+  }
+}

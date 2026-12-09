@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "adm-activity",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/activity", "/settings/security/access-reviews/:id"],
+  "permissions": ["settings.manage", "users.manage"],
+  "title": { "en": "The activity log and access reviews", "ar": "سجل النشاط ومراجعات الصلاحيات" },
+  "summary": {
+    "en": "See who changed what, and when. Every quarter, review who can sign in and decide on each person's access.",
+    "ar": "اعرف من غيّر ماذا ومتى. وراجع كل ربع سنة من يستطيع تسجيل الدخول، وقرّر بشأن صلاحيات كل شخص."
+  },
+  "keywords": {
+    "en": ["activity log", "audit trail", "history", "who changed", "changes", "export", "access review", "quarterly review", "permissions", "keep", "deactivate", "sign off"],
+    "ar": ["سجل النشاط", "سجل التدقيق", "السجل", "من غيّر", "التغييرات", "تصدير", "مراجعة الصلاحيات", "مراجعة ربع سنوية", "الصلاحيات", "إبقاء", "إلغاء التفعيل", "توقيع"]
+  },
+  "steps": [
+    { "shot": "log", "anchor": "settings.activity.search",
+      "text": { "en": "In **[[nav.settings]]** › **[[activity.title]]**, fill in **[[common.search]]** with a person, a record's number or name, or a value.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[activity.title]]**، املأ حقل **[[common.search]]** باسم شخص، أو برقم سجل أو اسمه، أو بقيمة." } },
+    { "shot": "log", "anchor": "settings.activity.filters",
+      "text": { "en": "Select a **[[activity.recordType]]** or an **[[activity.action]]**, or set the **[[activity.dates]]**, to narrow the list.",
+                "ar": "اختر من قائمة **[[activity.recordType]]** أو قائمة **[[activity.action]]**، أو املأ حقل **[[activity.dates]]**، لتضييق القائمة." } },
+    { "shot": "log", "anchor": "settings.activity.first",
+      "text": { "en": "Read each row: who changed which record, and when. Select a row to see each value before and after the change.",
+                "ar": "اقرأ كل صف: من غيّر أي سجل، ومتى. واختر صفًا لترى كل قيمة قبل التغيير وبعده." } },
+    { "shot": "log", "anchor": "settings.activity.export",
+      "text": { "en": "Press **[[list.exportXlsx]]** to download the list, with your search and filters, as a spreadsheet.",
+                "ar": "اضغط زر **[[list.exportXlsx]]** لتنزيل القائمة بالبحث والتصفية الحالية في جدول بيانات." } },
+    { "shot": "reviews", "anchor": "settings.reviews.first",
+      "text": { "en": "In **[[nav.settings]]** › **[[security.title]]**, select **[[securityOverview.tabReviews]]**, then press **[[accessReviews.open]]** on a review. Review everyone's access every quarter.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[security.title]]**، اختر تبويب **[[securityOverview.tabReviews]]**، ثم اضغط زر **[[accessReviews.open]]** في صف المراجعة. وراجع صلاحيات الجميع كل ربع سنة." } },
+    { "shot": "review", "anchor": "settings.review.list",
+      "text": { "en": "Read each card: one person or service account, with their roles, sites, two-step sign-in and last sign-in.",
+                "ar": "اقرأ كل بطاقة: شخص واحد أو حساب خدمة، مع أدواره ومواقعه وحالة تسجيل الدخول بخطوتين وآخر تسجيل دخول." } },
+    { "shot": "review", "anchor": "settings.review.keep",
+      "text": { "en": "Press **[[accessReviews.keep]]**, **[[accessReviews.changed]]** or **[[accessReviews.deactivate]]** on each card. When all are decided, press **[[accessReviews.signOff]]**.",
+                "ar": "اضغط زر **[[accessReviews.keep]]** أو زر **[[accessReviews.changed]]** أو زر **[[accessReviews.deactivate]]** في كل بطاقة. وحين يُبتّ في الجميع، اضغط زر **[[accessReviews.signOff]]**." } }
+  ],
+  "related": ["adm-security", "adm-users", "adm-roles", "adm-api-keys"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "review": "adm-activity-review" },
+    "start": "/settings/activity",
+    "shots": [
+      { "id": "log", "do": [["goto", "/settings/activity"], ["wait", "settings.activity.first"], ["fill", "settings.activity.search", "Nadia Farouk"], ["wait", "settings.activity.first"]] },
+      { "id": "reviews", "do": [["goto", "/settings/security"], ["tab", "access-reviews"], ["wait", "settings.reviews.first"]] },
+      { "id": "review", "do": [["goto", "/settings/security/access-reviews/{review}"], ["wait", "settings.review.keep"]] }
+    ]
+  }
+}

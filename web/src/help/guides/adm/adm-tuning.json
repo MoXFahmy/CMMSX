@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "adm-tuning",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/asset-health", "/settings/stock-optimisation"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Tune asset health and stock optimisation", "ar": "اضبط صحة الأصول وتحسين المخزون" },
+  "summary": {
+    "en": "Decide what counts most in an asset's health score, how risk levels are set, and how much stock each class of part keeps.",
+    "ar": "حدّد ما يؤثر أكثر في درجة صحة الأصل، وكيف تُحدَّد مستويات المخاطر، وكم يُحتفظ من المخزون لكل فئة من قطع الغيار."
+  },
+  "keywords": {
+    "en": ["asset health", "health score", "weights", "criticality", "risk matrix", "consequence", "likelihood", "stock optimisation", "service level", "reorder point", "recalculate", "settings"],
+    "ar": ["صحة الأصول", "درجة الصحة", "الأوزان", "الأهمية", "مصفوفة المخاطر", "العواقب", "الاحتمال", "تحسين المخزون", "مستوى الخدمة", "نقطة إعادة الطلب", "إعادة الحساب", "الإعدادات"]
+  },
+  "steps": [
+    { "shot": "health", "anchor": "settings.health.weights",
+      "text": { "en": "In **[[nav.settings]]** › **[[healthSettings.title]]**, under **[[healthSettings.weightsTitle]]**, fill in how much each contributor counts, from 0 to 10.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[healthSettings.title]]**، وفي قسم **[[healthSettings.weightsTitle]]**، املأ وزن كل عامل مؤثر من 0 إلى 10." } },
+    { "shot": "matrix", "anchor": "settings.health.matrix",
+      "text": { "en": "Under **[[healthSettings.matrixTitle]]**, select the level an assessed asset gets for each consequence and likelihood.",
+                "ar": "في قسم **[[healthSettings.matrixTitle]]**، اختر المستوى الذي يأخذه الأصل المُقيَّم لكل مزيج من العواقب والاحتمال." } },
+    { "shot": "health-save", "anchor": "settings.health.save", "note": "info",
+      "text": { "en": "Press **[[common.save]]**. Saving recalculates every asset's health, which also runs every night.",
+                "ar": "اضغط زر **[[common.save]]**. يعيد الحفظ حساب صحة كل الأصول، وهو حساب يجري أيضًا كل ليلة." } },
+    { "shot": "stock", "anchor": "settings.stock.service",
+      "text": { "en": "In **[[nav.settings]]** › **[[stockSettings.title]]**, select a service level for each class, from **[[criticality.Low]]** to **[[criticality.Critical]]**. A higher level holds more stock.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[stockSettings.title]]**، اختر مستوى خدمة لكل فئة، من فئة **[[criticality.Low]]** إلى فئة **[[criticality.Critical]]**. فالمستوى الأعلى يحتفظ بمخزون أكبر." } },
+    { "shot": "stock-save", "anchor": "settings.stock.save", "note": "info",
+      "text": { "en": "Press **[[common.save]]**. Levels don't change at once: the next daily calculation, or **[[stockSettings.recalculate]]**, uses the new values.",
+                "ar": "اضغط زر **[[common.save]]**. لا تتغير المستويات فورًا: يستخدم الحساب اليومي التالي، أو زر **[[stockSettings.recalculate]]**، القيم الجديدة." } }
+  ],
+  "related": ["health-read", "inv-levels"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/asset-health",
+    "shots": [
+      { "id": "health", "do": [["goto", "/settings/asset-health"], ["wait", "settings.health.weights"]] },
+      { "id": "matrix", "do": [["scroll", "settings.health.matrix"]] },
+      { "id": "health-save", "do": [["scroll", "settings.health.save"]] },
+      { "id": "stock", "do": [["goto", "/settings/stock-optimisation"], ["wait", "settings.stock.service"]] },
+      { "id": "stock-save", "do": [["scroll", "settings.stock.save"]] }
+    ]
+  }
+}

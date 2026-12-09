@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "adm-print",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/print-layouts"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Change print layouts", "ar": "غيّر تخطيطات الطباعة" },
+  "summary": {
+    "en": "Make your own version of the job card, purchase order, request receipt or labels: logo, header, blocks and fields.",
+    "ar": "أنشئ نسختك الخاصة من بطاقة العمل أو أمر الشراء أو إيصال الطلب أو الملصقات: الشعار والترويسة والأقسام والحقول."
+  },
+  "keywords": {
+    "en": ["print layout", "job card", "purchase order", "labels", "logo", "header", "footer", "terms", "paper size", "print", "template", "printout"],
+    "ar": ["تخطيط الطباعة", "بطاقة العمل", "أمر الشراء", "الملصقات", "الشعار", "الترويسة", "التذييل", "الشروط", "حجم الورق", "طباعة", "قالب", "نسخة مطبوعة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.print.papers",
+      "text": { "en": "In **[[nav.settings]]** › **[[print.title]]**, select the paper to change, such as **[[print.papers.job-card]]** or **[[print.papers.labels]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[print.title]]**، اختر الورقة التي تريد تغييرها، مثل تبويب **[[print.papers.job-card]]** أو تبويب **[[print.papers.labels]]**." } },
+    { "shot": "list", "anchor": "settings.print.copy",
+      "text": { "en": "Press **[[print.copy]]** on the **[[print.builtIn]]** row. Your layout starts as a copy of how the paper prints today.",
+                "ar": "اضغط زر **[[print.copy]]** في صف **[[print.builtIn]]**. يبدأ تخطيطك نسخةً من الورقة كما تُطبع اليوم." } },
+    { "shot": "editor", "anchor": "settings.print.default",
+      "text": { "en": "Fill in a **[[common.name]]**, then tick **[[print.isDefault]]**. The default prints when no layout for the record's site or type applies.",
+                "ar": "املأ حقل **[[common.name]]**، ثم حدّد خانة **[[print.isDefault]]**. يُطبع التخطيط الافتراضي عندما لا ينطبق تخطيط لموقع السجل أو نوعه." } },
+    { "shot": "editor", "anchor": "settings.print.logo",
+      "text": { "en": "Turn **[[print.showLogo]]** on or off. Each text below it, such as **[[print.headerText]]**, has an English box and an Arabic one.",
+                "ar": "فعّل خيار **[[print.showLogo]]** أو أوقفه. ولكل نص تحته، مثل حقل **[[print.headerText]]**، خانة بالإنجليزية وأخرى بالعربية." } },
+    { "shot": "editor", "anchor": "settings.print.preview",
+      "text": { "en": "Check the **[[print.preview]]** beside the form. It shows the latest record printed with your changes.",
+                "ar": "راجع قسم **[[print.preview]]** بجوار النموذج. فهو يعرض آخر سجل مطبوعًا بتعديلاتك." } },
+    { "shot": "blocks", "anchor": "settings.print.blocks",
+      "text": { "en": "Under **[[print.blocksTitle]]**, tick the blocks and fields to print. Move a block up or down with its arrows.",
+                "ar": "في قسم **[[print.blocksTitle]]**، حدّد الأقسام والحقول التي تُطبع. وحرّك أي قسم لأعلى أو لأسفل بسهميه." } },
+    { "shot": "save", "anchor": "settings.print.save",
+      "text": { "en": "Press **[[common.save]]**. Then print a record to see the paper with its new layout.",
+                "ar": "اضغط زر **[[common.save]]**. ثم اطبع سجلًا لترى الورقة بتخطيطها الجديد." } }
+  ],
+  "related": ["wo-print", "permit-print", "adm-organization"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/print-layouts",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/print-layouts"], ["wait", "settings.print.copy"]] },
+      { "id": "editor", "crop": "modal", "do": [["open", "settings.print.copy"], ["wait", "settings.print.default"], ["check", "settings.print.default"]] },
+      { "id": "blocks", "crop": "modal", "do": [["scroll", "settings.print.blocks"]] },
+      { "id": "save", "crop": "modal", "do": [["scroll", "settings.print.save"]] }
+    ]
+  }
+}

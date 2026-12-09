@@ -10,12 +10,12 @@
   "permissions": ["settings.manage", "assets.edit"],
   "title": { "en": "Lists, brands, asset groups and numbering", "ar": "القوائم والعلامات التجارية ومجموعات الأصول والترقيم" },
   "summary": {
-    "en": "Rename the values in drop-down lists, keep your brands and models, group assets, and number new assets automatically.",
-    "ar": "أعد تسمية قيم القوائم المنسدلة، وأعدّ العلامات التجارية والطرازات، وجمّع الأصول، ورقّم الأصول الجديدة تلقائيًا."
+    "en": "Rename the values in drop-down lists, keep your brands, group assets, and number new assets automatically.",
+    "ar": "أعد تسمية قيم القوائم المنسدلة، وأعدّ العلامات التجارية، وجمّع الأصول، ورقّم الأصول الجديدة تلقائيًا."
   },
   "keywords": {
-    "en": ["lists", "drop-down", "priority names", "work types", "brand", "manufacturer", "model", "asset group", "group members", "asset number", "numbering", "prefix"],
-    "ar": ["القوائم", "قائمة منسدلة", "أسماء الأولويات", "أنواع العمل", "علامة تجارية", "الشركة المصنعة", "طراز", "مجموعة أصول", "أعضاء المجموعة", "رقم الأصل", "الترقيم", "البادئة"]
+    "en": ["lists", "drop-down", "priority names", "work types", "brand", "manufacturer", "asset group", "group members", "asset number", "numbering", "prefix"],
+    "ar": ["القوائم", "قائمة منسدلة", "أسماء الأولويات", "أنواع العمل", "علامة تجارية", "الشركة المصنعة", "مجموعة أصول", "أعضاء المجموعة", "رقم الأصل", "الترقيم", "البادئة"]
   },
   "steps": [
     { "shot": "lists", "anchor": "settings.lists.first",

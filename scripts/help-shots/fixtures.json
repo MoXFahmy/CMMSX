@@ -2968,5 +2968,26 @@
     "where": { "name": "Maintenance Manager" },
     "pick": "first",
     "field": "name"
+  },
+  "adm-activity-review": {
+    "//": "An open access review, started through the API the Access reviews tab calls (AccessReviews.cs StartAsync, POST /api/settings/security/access-reviews). It e-mails no one; an open review lists the people as they are now, ordered by name. Nothing in the guide decides or signs it.",
+    "create": "/api/settings/security/access-reviews",
+    "as": "admin",
+    "field": "id"
+  },
+  "adm-api-keys-role": {
+    "//": "The Viewer role (TenantProvisioning.cs DefaultRoles, \"Read-only access\"), given to the guide's service account. Seeded roles have English names in both organizations.",
+    "lookup": "/api/roles",
+    "as": "admin",
+    "where": { "name": "Viewer" },
+    "pick": "first",
+    "field": "id"
+  },
+  "adm-api-keys-account": {
+    "//": "A service account for the API key form (ServiceAccountEndpoints.cs POST /api/service-accounts): New key stays disabled until one is active, and the sample data has none. It has no password and gets no e-mail; no key is ever made for it. It also shows in the users list and in access reviews.",
+    "create": "/api/service-accounts",
+    "as": "admin",
+    "body": { "fullName": { "en": "Reporting service", "ar": "خدمة التقارير" }, "roleIds": ["{adm-api-keys-role}"], "siteIds": null, "locationIds": null, "isActive": true },
+    "field": "id"
   }
 }

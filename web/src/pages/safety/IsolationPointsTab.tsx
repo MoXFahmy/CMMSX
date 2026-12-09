@@ -52,14 +52,14 @@ export function IsolationPointEditor({ editing, defaults, assetLabel, onClose, o
   return (
     <Modal opened onClose={onClose} title={editing ? t('safety.points.edit') : t('safety.points.new')} size="lg">
       <form onSubmit={submit}><Stack>
-        <Select label={t('safety.points.site')} required data={sites} disabled={!!defaults} searchable
+        <Select data-help="settings.safety.point-site" label={t('safety.points.site')} required data={sites} disabled={!!defaults} searchable
           {...form.getInputProps('siteId')} onChange={(v) => { form.setFieldValue('siteId', v); form.setFieldValue('assetId', null); form.setFieldValue('locationId', null); }} />
         {defaults ? <Text fz="sm">{t('safety.points.asset')}: <b>{assetLabel ?? '—'}</b></Text>
           : <AssetPicker label={t('safety.points.asset')} value={form.values.assetId} onChange={(v) => form.setFieldValue('assetId', v)} siteId={form.values.siteId}
             initial={editing?.assetId ? { id: editing.assetId, assetNumber: '', name: editing.assetName ?? '' } : null} error={form.errors.assetId} />}
         <Select label={t('safety.points.location')} clearable searchable data={locationOptions(h?.locations ?? [], form.values.siteId)} {...form.getInputProps('locationId')} />
-        <TextInput label={t('common.code')} required maxLength={30} {...form.getInputProps('code')} />
-        <TextInput label={t('safety.points.where')} description={t('safety.points.whereHint')} required maxLength={300} {...form.getInputProps('where')} />
+        <TextInput data-help="settings.safety.point-code" label={t('common.code')} required maxLength={30} {...form.getInputProps('code')} />
+        <TextInput data-help="settings.safety.point-where" label={t('safety.points.where')} description={t('safety.points.whereHint')} required maxLength={300} {...form.getInputProps('where')} />
         <TextInput label={t('safety.points.whereAr')} dir="rtl" maxLength={300} {...form.getInputProps('whereAr')} />
         <Group grow align="flex-start">
           <Select data-help="settings.safety.point-energy" label={t('safety.points.energy')} allowDeselect={false} data={ENERGY_TYPES.map((x) => ({ value: x, label: enumLabel('energy', x, t) }))} {...form.getInputProps('energyType')} />

@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "adm-qualifications",
+  "kind": "task",
+  "device": "desktop",
+  "module": "people",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/people"],
+  "permissions": ["people.manage"],
+  "title": { "en": "Set up qualifications and crew types", "ar": "إعداد المؤهلات وأنواع الطواقم" },
+  "summary": {
+    "en": "List the qualifications your people can hold and how long each lasts, then make crew types to give to teams.",
+    "ar": "أنشئ قائمة بالمؤهلات التي يحملها أفرادك ومدة سريان كل منها، ثم أنشئ أنواع طواقم لتعيينها للفرق."
+  },
+  "keywords": {
+    "en": ["qualifications", "certificates", "licences", "training", "validity", "expiry", "crew types", "crews", "skills", "competence", "working at height", "teams"],
+    "ar": ["المؤهلات", "الشهادات", "التراخيص", "التدريب", "مدة السريان", "انتهاء الصلاحية", "أنواع الطواقم", "الطواقم", "المهارات", "الكفاءة", "العمل على المرتفعات", "الفرق"]
+  },
+  "steps": [
+    { "shot": "quals", "anchor": "ppl.tab.qualifications",
+      "text": { "en": "On **[[people.title]]**, select the **[[qual.tab]]** tab.",
+                "ar": "في صفحة **[[people.title]]**، اختر تبويب **[[qual.tab]]**." } },
+    { "shot": "quals", "anchor": "ppl.qualifications.new",
+      "text": { "en": "Press **[[qual.new]]**.",
+                "ar": "اضغط زر **[[qual.new]]**." } },
+    { "shot": "qform", "anchor": "ppl.qualification.validity",
+      "text": { "en": "Fill in the **[[qual.code]]**, the **[[common.name]]**, such as Working at height, and the **[[qual.validity]]**. Leave the validity empty if it never ends.",
+                "ar": "املأ حقول **[[qual.code]]** و**[[common.name]]**، مثل العمل على المرتفعات، و**[[qual.validity]]**. واترك مدة السريان فارغة إن كان المؤهل لا ينتهي." } },
+    { "shot": "qform", "anchor": "ppl.qualification.save",
+      "text": { "en": "Press **[[common.save]]**. Templates, permit types and crew types can then ask for it.",
+                "ar": "اضغط زر **[[common.save]]**. بعدها يمكن للقوالب وأنواع التصاريح وأنواع الطواقم أن تطلبه." } },
+    { "shot": "crews", "anchor": "ppl.crew-types.new",
+      "text": { "en": "Select the **[[qual.crewTab]]** tab, then press **[[qual.crew.new]]**.",
+                "ar": "اختر تبويب **[[qual.crewTab]]**، ثم اضغط زر **[[qual.crew.new]]**." } },
+    { "shot": "cform", "anchor": "ppl.crew-type.name",
+      "text": { "en": "Fill in the **[[qual.code]]** and the **[[common.name]]**, such as Instrument crew.",
+                "ar": "املأ حقلي **[[qual.code]]** و**[[common.name]]**، مثل طاقم أجهزة القياس." } },
+    { "shot": "done",
+      "text": { "en": "Press **[[common.save]]**. The crew type is listed; give it to a team on the **[[teams.tab]]** tab.",
+                "ar": "اضغط زر **[[common.save]]**. يظهر نوع الطاقم في القائمة؛ وعيّنه لفريق من تبويب **[[teams.tab]]**." } }
+  ],
+  "related": ["ppl-qualifications", "ppl-teams", "wo-qualifications"],
+  "capture": {
+    "user": "admin",
+    "start": "/people",
+    "shots": [
+      { "id": "quals", "do": [["goto", "/people"], ["tab", "qualifications"], ["wait", "ppl.qualifications.new"]] },
+      { "id": "qform", "crop": "modal", "do": [["open", "ppl.qualifications.new"], ["wait", "ppl.qualification.name"], ["fill", "ppl.qualification.code", "WAH"], ["fill", "ppl.qualification.name", { "en": "Working at height", "ar": "العمل على المرتفعات" }], ["fill", "ppl.qualification.validity", "24"]] },
+      { "id": "crews", "do": [["click", "ppl.qualification.save"], ["gone", "ppl.qualification.save"], ["tab", "crewTypes"], ["wait", "ppl.crew-types.new"]] },
+      { "id": "cform", "crop": "modal", "do": [["open", "ppl.crew-types.new"], ["wait", "ppl.crew-type.name"], ["fill", "ppl.crew-type.code", "INST-CREW"], ["fill", "ppl.crew-type.name", { "en": "Instrument crew", "ar": "طاقم أجهزة القياس" }]] },
+      { "id": "done", "do": [["click", "ppl.crew-type.save"], ["gone", "ppl.crew-type.save"]] }
+    ]
+  }
+}

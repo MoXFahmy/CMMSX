@@ -73,8 +73,8 @@ export function HazardsTab({ editable }: { editable: boolean }) {
       <Modal opened={opened} onClose={m.close} title={editing ? t('safety.hazards.edit') : t('safety.hazards.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <Group grow align="flex-start">
-            <TextInput label={t('common.code')} required maxLength={20} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required maxLength={100} {...form.getInputProps('name')} />
+            <TextInput data-help="settings.safety.hazard-code" label={t('common.code')} required maxLength={20} {...form.getInputProps('code')} />
+            <TextInput data-help="settings.safety.hazard-name" label={t('common.name')} required maxLength={100} {...form.getInputProps('name')} />
             <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={100} {...form.getInputProps('nameAr')} />
           </Group>
           <Textarea label={t('safety.hazards.precautions')} description={t('safety.hazards.precautionsHint')} autosize minRows={3} maxRows={8} maxLength={800} {...form.getInputProps('precautions')} />

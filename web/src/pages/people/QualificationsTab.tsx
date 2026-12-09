@@ -58,14 +58,14 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
       {editable && <Modal opened={opened} onClose={m.close} title={editing ? t('qual.edit') : t('qual.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="ppl.qualification.code" label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.qualification.name" label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={100} {...form.getInputProps('nameAr')} />
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <Select label={t('qual.kindLabel')} required allowDeselect={false} data={QUALIFICATION_KINDS.map((k) => ({ value: k, label: kindLabel(k, t) }))}
               value={form.values.kind} onChange={(v) => v && form.setFieldValue('kind', v as QualificationKind)} error={form.errors.kind} />
-            <NumberInput label={t('qual.validity')} description={t('qual.validityHint')} min={1} max={120} allowDecimal={false} {...form.getInputProps('validityMonths')} />
+            <NumberInput data-help="ppl.qualification.validity" label={t('qual.validity')} description={t('qual.validityHint')} min={1} max={120} allowDecimal={false} {...form.getInputProps('validityMonths')} />
             <NumberInput label={t('qual.remind')} min={0} max={180} allowDecimal={false} {...form.getInputProps('remindDays')} />
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />

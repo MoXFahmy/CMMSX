@@ -55,7 +55,11 @@
       { "id": "save", "crop": "modal", "do": [["scroll", "settings.categories.save"]] },
       { "id": "saved", "do": [["click", "settings.categories.save"], ["gone", "settings.categories.save"], ["wait", "settings.categories.first"]] },
       { "id": "fields", "do": [["goto", "/settings/fields"], ["wait", "settings.fields.new"]] },
-      { "id": "field", "crop": "modal", "do": [["open", "settings.fields.new"], ["wait", "settings.fields.save"]] }
+      { "id": "field", "crop": "modal", "do": [
+        ["open", "settings.fields.new"],
+        ["wait", "settings.fields.save"],
+        ["fill", "settings.fields.label", { "en": "Motor power", "ar": "قدرة المحرك" }]
+      ] }
     ]
   }
 }

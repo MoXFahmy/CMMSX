@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "adm-ai",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/ai-usage"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "The AI assistant: limits and use", "ar": "مساعد الذكاء الاصطناعي: الحدود والاستخدام" },
+  "summary": {
+    "en": "See how much of this month's AI allowance is used, who used it for what, and what happens when it runs out.",
+    "ar": "اعرف كم استُخدم من حصة الذكاء الاصطناعي لهذا الشهر، ومن استخدمها وفي ماذا، وما يحدث عند نفادها."
+  },
+  "keywords": {
+    "en": ["ai", "ai usage", "assistant", "allowance", "limit", "over the limit", "monthly", "cost", "requests", "log", "export", "renews"],
+    "ar": ["الذكاء الاصطناعي", "استخدام الذكاء الاصطناعي", "المساعد", "الحصة", "الحد", "تجاوز الحد", "شهري", "التكلفة", "الطلبات", "السجل", "تصدير", "التجديد"]
+  },
+  "steps": [
+    { "shot": "usage", "anchor": "settings.ai.limits",
+      "text": { "en": "In **[[nav.settings]]** › **[[ai.usageTab]]**, check **[[ai.thisMonth]]**: the AI actions used of your allowance, and when it renews.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[ai.usageTab]]**، راجع قسم **[[ai.thisMonth]]**: ما استُخدم من حصتك من إجراءات الذكاء الاصطناعي، وموعد تجديدها." } },
+    { "shot": "usage", "note": "info",
+      "text": { "en": "When the allowance is used up, AI requests are refused until it renews. Each refused request is logged as **[[ai.results.OverLimit]]**.",
+                "ar": "عند نفاد الحصة، تُرفض طلبات الذكاء الاصطناعي حتى تتجدد. ويُسجَّل كل طلب مرفوض بالحالة **[[ai.results.OverLimit]]**." } },
+    { "shot": "log", "anchor": "settings.ai.list",
+      "text": { "en": "In **[[ai.log]]**, select a **[[ai.feature]]**, **[[ai.result]]** or **[[ai.who]]**, or set the **[[ai.dates]]**, to narrow the list.",
+                "ar": "في قسم **[[ai.log]]**، اختر من قائمة **[[ai.feature]]** أو قائمة **[[ai.result]]** أو قائمة **[[ai.who]]**، أو املأ حقل **[[ai.dates]]**، لتضييق القائمة." } },
+    { "shot": "log", "anchor": "settings.ai.export",
+      "text": { "en": "Press **[[list.exportXlsx]]** to download the list, with your filters, as a spreadsheet.",
+                "ar": "اضغط زر **[[list.exportXlsx]]** لتنزيل القائمة بالتصفية الحالية في جدول بيانات." } }
+  ],
+  "related": ["tech-ai-fill", "fmea-ai", "tech-nameplate"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/ai-usage",
+    "shots": [
+      { "id": "usage", "do": [["goto", "/settings/ai-usage"], ["wait", "settings.ai.limits"]] },
+      { "id": "log", "do": [["scroll", "settings.ai.export"]] }
+    ]
+  }
+}

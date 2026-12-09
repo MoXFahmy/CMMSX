@@ -175,6 +175,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'ppl.teams.new', 'ppl.team.code', 'ppl.team.name', 'ppl.team.members', 'ppl.team.lead', 'ppl.team.crew-type', 'ppl.team.save',
     'ppl.qualifications.new', 'ppl.qualifications.first', 'ppl.qualification.save',
     'ppl.crew-types.new', 'ppl.crew-type.save',
+    'ppl.qualification.code', 'ppl.qualification.name', 'ppl.qualification.validity', 'ppl.crew-type.code', 'ppl.crew-type.name',
     'ppl.person-qualifications.open', 'ppl.person-qualifications.add', 'ppl.person-qualifications.type', 'ppl.person-qualifications.issued',
     'ppl.person-qualifications.until', 'ppl.person-qualifications.save',
   ],
@@ -211,6 +212,9 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'settings.safety.tabs', 'settings.safety.tab-types', 'settings.safety.tab-hazards', 'settings.safety.tab-points',
     'settings.safety.type-new', 'settings.safety.type-save', 'settings.safety.hazard-new', 'settings.safety.hazard-save',
     'settings.safety.point-new', 'settings.safety.point-energy', 'settings.safety.point-save',
+    'settings.print.papers', 'settings.print.copy', 'settings.print.default', 'settings.print.logo', 'settings.print.blocks', 'settings.print.preview',
+    'settings.health.weights',
+    'settings.safety.hazard-code', 'settings.safety.hazard-name', 'settings.safety.point-site', 'settings.safety.point-code', 'settings.safety.point-where',
   ],
 };
 

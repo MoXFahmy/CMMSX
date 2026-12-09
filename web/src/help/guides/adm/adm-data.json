@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "adm-data",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/storage", "/settings/your-data"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Storage use and a copy of your data", "ar": "استخدام التخزين ونسخة من بياناتك" },
+  "summary": {
+    "en": "See how much space your files use, and get a copy of all your records and files, once or every month.",
+    "ar": "اعرف المساحة التي تستخدمها ملفاتك، واحصل على نسخة من كل سجلاتك وملفاتك، مرة واحدة أو كل شهر."
+  },
+  "keywords": {
+    "en": ["storage", "space used", "storage limit", "files", "your data", "export", "copy", "backup", "download", "monthly copy", "data export", "attachments"],
+    "ar": ["التخزين", "المساحة المستخدمة", "حد التخزين", "الملفات", "بياناتك", "تصدير", "نسخة", "نسخة احتياطية", "تنزيل", "نسخة شهرية", "تصدير البيانات", "المرفقات"]
+  },
+  "steps": [
+    { "shot": "storage", "anchor": "settings.storage.usage",
+      "text": { "en": "In **[[nav.settings]]** › **[[storage.title]]**, check **[[storage.total]]**, **[[storage.deleted]]** and **[[storage.limit]]**. Deleted records keep their files, so they use space too.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[storage.title]]**، راجع قسم **[[storage.total]]** وقسم **[[storage.deleted]]** وقسم **[[storage.limit]]**. فالسجلات المحذوفة تحتفظ بملفاتها، فتستخدم مساحة أيضًا." } },
+    { "shot": "data", "anchor": "settings.your-data.prepare",
+      "text": { "en": "In **[[nav.settings]]** › **[[yourData.title]]**, press **[[yourData.prepare]]**. The copy is prepared in the background, then listed here to download for 7 days.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[yourData.title]]**، اضغط زر **[[yourData.prepare]]**. تُجهَّز النسخة في الخلفية، ثم تظهر هنا لتنزيلها خلال 7 أيام." } },
+    { "shot": "data", "anchor": "settings.your-data.monthly", "note": "info",
+      "text": { "en": "Turn on **[[yourData.monthly]]** for a copy on the 1st of each month. The switch is saved at once.",
+                "ar": "فعّل خيار **[[yourData.monthly]]** لنسخة في أول كل شهر. ويُحفظ هذا الخيار فور تغييره." } }
+  ],
+  "related": ["adm-import", "adm-organization", "adm-security"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/storage",
+    "shots": [
+      { "id": "storage", "do": [["goto", "/settings/storage"], ["wait", "settings.storage.usage"]] },
+      { "id": "data", "do": [["goto", "/settings/your-data"], ["wait", "settings.your-data.prepare"]] }
+    ]
+  }
+}

@@ -448,6 +448,45 @@ const CATALOGUE: Row[] = [
     n: 163, id: 'adm-import', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/import'],
     permissions: ['settings.manage'], user: 'admin',
   },
+  // Task 18 (G13, 115–123): administration, part 2. adm-security and adm-activity also need users.manage (the devices list and the access
+  // reviews check it, DeviceEndpoints.cs:68, AccessReviews.cs:55), and adm-api-keys needs only users.manage (ApiKeyEndpoints.cs:16, the
+  // tab's own rule, SettingsPage.tsx:105). adm-permits needs permits.manage (SafetyLibraryEndpoints.cs) and adm-qualifications people.manage.
+  {
+    n: 164, id: 'adm-print', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/print-layouts'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 165, id: 'adm-security', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/security', '/settings/devices'],
+    permissions: ['settings.manage', 'users.manage'], user: 'admin',
+  },
+  {
+    n: 166, id: 'adm-activity', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/activity', '/settings/security/access-reviews/:id'], permissions: ['settings.manage', 'users.manage'], user: 'admin',
+  },
+  {
+    n: 167, id: 'adm-api-keys', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/api-keys'],
+    permissions: ['users.manage'], user: 'admin',
+  },
+  {
+    n: 168, id: 'adm-data', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/storage', '/settings/your-data'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 169, id: 'adm-ai', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/ai-usage'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 170, id: 'adm-tuning', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/asset-health', '/settings/stock-optimisation'], permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 171, id: 'adm-permits', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/safety'],
+    permissions: ['permits.manage'], user: 'admin',
+  },
+  {
+    n: 172, id: 'adm-qualifications', area: 'adm', kind: 'task', device: 'desktop', module: 'people', roles: ['admin'], routes: ['/people'],
+    permissions: ['people.manage'], user: 'admin',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
@@ -490,6 +529,13 @@ describe('the guide catalogue (D41)', () => {
 
   it('files every row under one of the areas (E4)', () => {
     for (const row of CATALOGUE) expect(AREAS, row.id).toContain(row.area);
+  });
+
+  it('has the 172 guides of Help 1 and Help 2 (Task 18, E5), and uses every area', () => {
+    expect(CATALOGUE.length).toBe(172);
+    expect(CATALOGUE.map((r) => r.n)).toEqual(Array.from({ length: 172 }, (_, i) => i + 1));
+    const used = new Set(CATALOGUE.map((r) => r.area));
+    expect(AREAS.filter((a) => !used.has(a))).toEqual([]);
   });
 
   it('keeps every Help 2 guide (row 50 on) on the desktop, without offline, since 0.44.0, under its id\'s first segment (E4)', () => {

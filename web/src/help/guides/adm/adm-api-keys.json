@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "adm-api-keys",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/api-keys"],
+  "permissions": ["users.manage"],
+  "title": { "en": "Make an API key", "ar": "أنشئ مفتاح واجهة برمجية" },
+  "summary": {
+    "en": "Let another system, such as a reporting tool, read or change your data through a key for a service account.",
+    "ar": "اسمح لنظام آخر، مثل أداة تقارير، بقراءة بياناتك أو تغييرها عبر مفتاح لحساب خدمة."
+  },
+  "keywords": {
+    "en": ["api key", "api", "integration", "service account", "read only", "token", "power bi", "erp", "connect", "expiry", "revoke", "automation"],
+    "ar": ["مفتاح الواجهة البرمجية", "الواجهة البرمجية", "تكامل", "حساب خدمة", "للقراءة فقط", "رمز وصول", "باور بي آي", "نظام تخطيط الموارد", "ربط", "انتهاء الصلاحية", "إلغاء المفتاح", "أتمتة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.api-keys.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[apiKeys.title]]**, press **[[apiKeys.new]]**. A key works for a service account, made first under **[[settings.users]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[apiKeys.title]]**، اضغط زر **[[apiKeys.new]]**. يعمل المفتاح لحساب خدمة يُنشأ أولًا من تبويب **[[settings.users]]**." } },
+    { "shot": "form", "anchor": "settings.api-keys.name",
+      "text": { "en": "Check the **[[apiKeys.account]]**, then fill in a **[[common.name]]** that says what will use the key.",
+                "ar": "راجع قائمة **[[apiKeys.account]]**، ثم املأ حقل **[[common.name]]** باسم يوضّح ما سيستخدم المفتاح." } },
+    { "shot": "form", "anchor": "settings.api-keys.read-only",
+      "text": { "en": "Turn on **[[apiKeys.readOnly]]** unless the other system must change data. A read-only key is refused every change.",
+                "ar": "فعّل خيار **[[apiKeys.readOnly]]** ما لم يكن على النظام الآخر تغيير البيانات. فالمفتاح المخصص للقراءة يُرفض معه أي تغيير." } },
+    { "shot": "form", "anchor": "settings.api-keys.expires",
+      "text": { "en": "Leave **[[apiKeys.expires]]** empty for a key that never expires, or select the last day it works.",
+                "ar": "اترك حقل **[[apiKeys.expires]]** فارغًا لمفتاح لا تنتهي صلاحيته، أو اختر آخر يوم يعمل فيه." } },
+    { "shot": "form", "anchor": "settings.api-keys.make",
+      "text": { "en": "Press **[[apiKeys.make]]** to make the key.",
+                "ar": "اضغط زر **[[apiKeys.make]]** لإنشاء المفتاح." } },
+    { "shot": null, "noShot": "A new key is shown only once, so no picture ever shows one.", "note": "warning",
+      "text": { "en": "Copy the new key at once and keep it as safe as a password. It is shown only once.",
+                "ar": "انسخ المفتاح الجديد فورًا واحفظه بأمان ككلمة المرور. فهو يظهر مرة واحدة فقط." } }
+  ],
+  "related": ["adm-users", "adm-roles", "adm-security", "adm-activity"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "account": "adm-api-keys-account" },
+    "start": "/settings/api-keys",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/api-keys"], ["wait", "settings.api-keys.new"]] },
+      { "id": "form", "crop": "modal", "do": [["open", "settings.api-keys.new"], ["wait", "settings.api-keys.name"], ["fill", "settings.api-keys.name", { "en": "Reporting tool", "ar": "أداة التقارير" }], ["check", "settings.api-keys.read-only"]] }
+    ]
+  }
+}
