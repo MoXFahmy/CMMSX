@@ -116,6 +116,726 @@
       },
       "raw": "1741c56c2c86d8d48340f0f9ab4585304f601ecbc8c631412e4f4f62f823c02e"
     },
+    "adm-bulletin/form": {
+      "file": "desktop/adm-bulletin/form.webp",
+      "w": 620,
+      "h": 660,
+      "scale": 1,
+      "boxes": {
+        "settings.bulletin.title": [
+          16,
+          82,
+          588,
+          36
+        ],
+        "settings.bulletin.body": [
+          16,
+          175,
+          588,
+          101
+        ],
+        "settings.bulletin.roles": [
+          101,
+          433,
+          390,
+          22
+        ]
+      },
+      "raw": "9506975b2ae608bdcec7bc0de093271a70e093ebdf7dc8a79cb571499452df15"
+    },
+    "adm-bulletin/list": {
+      "file": "desktop/adm-bulletin/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.bulletin.new": [
+          41,
+          321,
+          102,
+          30
+        ]
+      },
+      "raw": "f3324b5ce13e41e97e753cedc67b9eac948d23f6beb39f6f1b1c6d70ba65a3a9"
+    },
+    "adm-bulletin/save": {
+      "file": "desktop/adm-bulletin/save.webp",
+      "w": 620,
+      "h": 660,
+      "scale": 1,
+      "boxes": {
+        "settings.bulletin.save": [
+          16,
+          608,
+          65,
+          36
+        ]
+      },
+      "raw": "9506975b2ae608bdcec7bc0de093271a70e093ebdf7dc8a79cb571499452df15"
+    },
+    "adm-categories/field": {
+      "file": "desktop/adm-categories/field.webp",
+      "w": 620,
+      "h": 512,
+      "scale": 1,
+      "boxes": {
+        "settings.fields.label": [
+          318,
+          82,
+          286,
+          36
+        ],
+        "settings.fields.save": [
+          16,
+          460,
+          65,
+          36
+        ]
+      },
+      "raw": "9d7dac6d4fe09deaf0611d375c90d1a3141a0d8dfafaaf3c21cd1fa566103666"
+    },
+    "adm-categories/fields": {
+      "file": "desktop/adm-categories/fields.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.fields.new": [
+          37,
+          309,
+          100,
+          30
+        ]
+      },
+      "raw": "f18c5373233d807465ece2d00643deafff38305bc7d3a27592b26ce0125d0fb7"
+    },
+    "adm-categories/list": {
+      "file": "desktop/adm-categories/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.categories.new": [
+          37,
+          312,
+          99,
+          30
+        ]
+      },
+      "raw": "6871ea56ce1d63f7f0c952353bce48cdea2589d098b004ff406b7b7c7fcd21da"
+    },
+    "adm-categories/new": {
+      "file": "desktop/adm-categories/new.webp",
+      "w": 440,
+      "h": 630,
+      "scale": 1,
+      "boxes": {
+        "settings.categories.name": [
+          16,
+          82,
+          267,
+          36
+        ]
+      },
+      "raw": "b7d22707c0b64e80090edce521791687a6107e00012d41cb5c558f44d1658b53"
+    },
+    "adm-categories/save": {
+      "file": "desktop/adm-categories/save.webp",
+      "w": 440,
+      "h": 630,
+      "scale": 1,
+      "boxes": {
+        "settings.categories.save": [
+          16,
+          577,
+          65,
+          36
+        ]
+      },
+      "raw": "b7d22707c0b64e80090edce521791687a6107e00012d41cb5c558f44d1658b53"
+    },
+    "adm-categories/saved": {
+      "file": "desktop/adm-categories/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.categories.first": [
+          478,
+          404,
+          402,
+          22
+        ]
+      },
+      "raw": "e55a44e19291330b3a132321a47ae503c469f809551380471088d8f403a72579"
+    },
+    "adm-codes/cause": {
+      "file": "desktop/adm-codes/cause.webp",
+      "w": 440,
+      "h": 352,
+      "scale": 1,
+      "boxes": {
+        "settings.causes.save": [
+          16,
+          299,
+          65,
+          36
+        ]
+      },
+      "raw": "22c9bde5451df26c624c4dd579b97747f2cab9ed6ad34688b79cd52f034650fc"
+    },
+    "adm-codes/causes": {
+      "file": "desktop/adm-codes/causes.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.causes.new": [
+          37,
+          312,
+          101,
+          30
+        ]
+      },
+      "raw": "3b7149e66bd4be382d4817b97c060f5d8ad74d83768d48d55f0da2fee8d6242c"
+    },
+    "adm-codes/remedies": {
+      "file": "desktop/adm-codes/remedies.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.new": [
+          37,
+          312,
+          115,
+          30
+        ]
+      },
+      "raw": "b12ac1bc8437eab28b0bca06b76db1da4f2959ea00d44b2f2e670f687e402f75"
+    },
+    "adm-codes/symptom": {
+      "file": "desktop/adm-codes/symptom.webp",
+      "w": 440,
+      "h": 352,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.save": [
+          16,
+          299,
+          65,
+          36
+        ]
+      },
+      "raw": "4b47b1f8da654ea3239aa2f8f80890b349b2df9859e6aa86cee736c72a909ea2"
+    },
+    "adm-codes/symptoms": {
+      "file": "desktop/adm-codes/symptoms.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.new": [
+          37,
+          312,
+          103,
+          30
+        ]
+      },
+      "raw": "ca5b251312e33cd7b65bb6c3ce419ffa9cb845e3cff4d1863117045d1e4444f6"
+    },
+    "adm-import/checked": {
+      "file": "desktop/adm-import/checked.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.import.check": [
+          20,
+          126,
+          992,
+          460
+        ],
+        "settings.import.run": [
+          915,
+          529,
+          76,
+          36
+        ]
+      },
+      "raw": "c8f95be548049c935918c1cd8c05ca79d12a34f86c99601cf610610ef092118b"
+    },
+    "adm-import/file": {
+      "file": "desktop/adm-import/file.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.import.file": [
+          671,
+          641,
+          320,
+          36
+        ]
+      },
+      "raw": "425d92035e156e1260c9a5f2297d4f139ef6a0c36937fe3ac32381a6440fda7f"
+    },
+    "adm-import/kind": {
+      "file": "desktop/adm-import/kind.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.import.kind": [
+          41,
+          313,
+          950,
+          26
+        ],
+        "settings.import.template": [
+          846,
+          437,
+          145,
+          36
+        ]
+      },
+      "raw": "a3d3b074b1793b4c05c6960ec9427dae0877d30a937c04ae71e8a2810f70044a"
+    },
+    "adm-lists/brand": {
+      "file": "desktop/adm-lists/brand.webp",
+      "w": 440,
+      "h": 222,
+      "scale": 1,
+      "boxes": {
+        "settings.brands.save": [
+          16,
+          170,
+          65,
+          36
+        ]
+      },
+      "raw": "af4e6d19195268452472ff9e98052b3dd66aec1a0ce02964e2c62f5c8ab597ad"
+    },
+    "adm-lists/brands": {
+      "file": "desktop/adm-lists/brands.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.brands.new": [
+          41,
+          321,
+          139,
+          30
+        ]
+      },
+      "raw": "632f3805e790f982652d3756a63092f6cdf944285048e3863c66e0bb89a42d9e"
+    },
+    "adm-lists/group": {
+      "file": "desktop/adm-lists/group.webp",
+      "w": 440,
+      "h": 390,
+      "scale": 1,
+      "boxes": {
+        "settings.asset-groups.save": [
+          16,
+          337,
+          65,
+          36
+        ]
+      },
+      "raw": "dc2e48292c7492e7b74261e939080a7b0acdd23620749543d648a0939c10a3d1"
+    },
+    "adm-lists/groups": {
+      "file": "desktop/adm-lists/groups.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.asset-groups.new": [
+          837,
+          375,
+          154,
+          30
+        ]
+      },
+      "raw": "d2e955f39e7acdd219ef353abefeb47a8d436aab61a435573c3d314ad4b32475"
+    },
+    "adm-lists/lists": {
+      "file": "desktop/adm-lists/lists.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lists.first": [
+          431,
+          506,
+          560,
+          39
+        ]
+      },
+      "raw": "6b856bd45fee9bfe14633cedd1bbdb15535fed553aca098eef5d4f9db7bd3ac4"
+    },
+    "adm-lists/members": {
+      "file": "desktop/adm-lists/members.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.asset-groups.members": [
+          115,
+          455,
+          28,
+          28
+        ]
+      },
+      "raw": "fdded0e89e1d9cc4f448606742789358fd1d30b293faf7bcd088d66c103e3a5e"
+    },
+    "adm-lists/numbering": {
+      "file": "desktop/adm-lists/numbering.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.org.numbering": [
+          273,
+          390,
+          718,
+          20
+        ]
+      },
+      "raw": "9d547dd11eb523fb8718c9404263ca24de9ce201b13f075d459ad7d418d8c546"
+    },
+    "adm-notifications/grid": {
+      "file": "desktop/adm-notifications/grid.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.notifications.grid": [
+          112,
+          64,
+          900,
+          736
+        ]
+      },
+      "raw": "bd4c00643752421f987b32564c26da252fb52a77229571da58f78ac287219095"
+    },
+    "adm-notifications/top": {
+      "file": "desktop/adm-notifications/top.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.notifications.save": [
+          133,
+          446,
+          858,
+          39
+        ],
+        "settings.notifications.test": [
+          133,
+          384,
+          177,
+          36
+        ]
+      },
+      "raw": "381c86224364f4e0d3b26236a84f80129989f95787aac99228759db49e59b982"
+    },
+    "adm-organization/fields": {
+      "file": "desktop/adm-organization/fields.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.org.currency": [
+          640,
+          597,
+          351,
+          36
+        ],
+        "settings.org.time-zone": [
+          273,
+          577,
+          351,
+          36
+        ],
+        "settings.org.language": [
+          640,
+          704,
+          351,
+          36
+        ]
+      },
+      "raw": "ddface43faf335b281f6e4f3f8abf7ecef5c389df925d33a9030c39c6237102d"
+    },
+    "adm-organization/maps": {
+      "file": "desktop/adm-organization/maps.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.maps.on": [
+          273,
+          599,
+          718,
+          39
+        ]
+      },
+      "raw": "8c81005a1579037f4a1fda814b97e452628a8b6b73a4aa4c357110bccdc54d35"
+    },
+    "adm-organization/org": {
+      "file": "desktop/adm-organization/org.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.org.name": [
+          273,
+          409,
+          718,
+          36
+        ],
+        "settings.tabs": [
+          20,
+          128,
+          992,
+          144
+        ]
+      },
+      "raw": "ddface43faf335b281f6e4f3f8abf7ecef5c389df925d33a9030c39c6237102d"
+    },
+    "adm-organization/save": {
+      "file": "desktop/adm-organization/save.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.org.save": [
+          252,
+          382,
+          116,
+          36
+        ]
+      },
+      "raw": "8c81005a1579037f4a1fda814b97e452628a8b6b73a4aa4c357110bccdc54d35"
+    },
+    "adm-request-types/reason": {
+      "file": "desktop/adm-request-types/reason.webp",
+      "w": 440,
+      "h": 296,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.save": [
+          16,
+          244,
+          65,
+          36
+        ]
+      },
+      "raw": "4ebe57751f4305bce2023dfbb8a51a1153a69b821c3dab219015e2678cfbdd5d"
+    },
+    "adm-request-types/reasons": {
+      "file": "desktop/adm-request-types/reasons.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.new": [
+          37,
+          312,
+          124,
+          30
+        ]
+      },
+      "raw": "30ed2cd491adc21324b90877a4a6eb97f834da012b56eb4f173f4038f89514de"
+    },
+    "adm-request-types/type": {
+      "file": "desktop/adm-request-types/type.webp",
+      "w": 620,
+      "h": 444,
+      "scale": 1,
+      "boxes": {
+        "settings.request-types.name": [
+          217,
+          82,
+          186,
+          36
+        ],
+        "settings.request-types.auto-approve": [
+          16,
+          301,
+          588,
+          39
+        ],
+        "settings.request-types.save": [
+          16,
+          392,
+          65,
+          36
+        ]
+      },
+      "raw": "2fd90e828a6c3b34c9117582d13fcde89eb68c365a6fec8633a27cf4f01be84f"
+    },
+    "adm-request-types/types": {
+      "file": "desktop/adm-request-types/types.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.request-types.new": [
+          20,
+          292,
+          141,
+          36
+        ]
+      },
+      "raw": "19c3e0ae197b3ba62312a74d8dc124c91c9507f95185e9b1d69c95a21b5edf23"
+    },
+    "adm-roles/home": {
+      "file": "desktop/adm-roles/home.webp",
+      "w": 780,
+      "h": 492,
+      "scale": 1,
+      "boxes": {
+        "settings.roles.tabs": [
+          16,
+          208,
+          748,
+          36
+        ],
+        "settings.roles.home": [
+          16,
+          256,
+          748,
+          167
+        ],
+        "settings.roles.save": [
+          16,
+          439,
+          65,
+          36
+        ]
+      },
+      "raw": "c8bf4e2586e2b5a2173f28ea0022edaff5120225ea5d5ce6b0c11a795a180a5a"
+    },
+    "adm-roles/list": {
+      "file": "desktop/adm-roles/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.roles.new": [
+          37,
+          309,
+          92,
+          30
+        ]
+      },
+      "raw": "a120233cce4a2a03e25fa42e44c220c90ae1fe5d716c031539553c1156f89994"
+    },
+    "adm-roles/new": {
+      "file": "desktop/adm-roles/new.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "settings.roles.name": [
+          16,
+          82,
+          748,
+          36
+        ]
+      },
+      "raw": "acd925f974ae9a2f02f2427ef702042c7861705b27dc48892e50d094abb917fe"
+    },
+    "adm-roles/perms": {
+      "file": "desktop/adm-roles/perms.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "settings.roles.wo-view": [
+          594,
+          700,
+          20,
+          20
+        ]
+      },
+      "raw": "f2b3d902c27b64cb17577c83d69e147ca656c19eb6cd60f2d205ca5169f9920f"
+    },
+    "adm-users/form": {
+      "file": "desktop/adm-users/form.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "settings.users.email": [
+          16,
+          83,
+          286,
+          36
+        ],
+        "settings.users.role": [
+          16,
+          230,
+          100,
+          1
+        ],
+        "settings.users.sites": [
+          101,
+          423,
+          329,
+          22
+        ]
+      },
+      "raw": "f0447c66fc69b376ce38e50a17a16135d32d594fd048d2f115560ec1070ade66"
+    },
+    "adm-users/list": {
+      "file": "desktop/adm-users/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.users.invite": [
+          37,
+          309,
+          119,
+          30
+        ]
+      },
+      "raw": "84ddc75d4e950ec0a71877dbdef19d0d95720da05a5d9f095d43e8dcd7e7dc75"
+    },
+    "adm-users/save": {
+      "file": "desktop/adm-users/save.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "settings.users.save": [
+          16,
+          667,
+          65,
+          36
+        ]
+      },
+      "raw": "f0447c66fc69b376ce38e50a17a16135d32d594fd048d2f115560ec1070ade66"
+    },
+    "adm-users/sent": {
+      "file": "desktop/adm-users/sent.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.users.first": [
+          805,
+          427,
+          196,
+          40
+        ]
+      },
+      "raw": "30c795080abb329e126ed3e85ae46da67aabbd169a01031ac1bb10f12692f45a"
+    },
     "asset-add/form": {
       "file": "desktop/asset-add/form.webp",
       "w": 1280,
