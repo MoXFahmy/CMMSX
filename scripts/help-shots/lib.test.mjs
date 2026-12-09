@@ -689,6 +689,45 @@ test('tabChoice and noTabMessage (0.44.0 fix 1): one tab, else one segmented cho
   assert.equal(lib.noTabMessage('Interval', 0, 2, 15_000), 'there are 2 segmented choices Interval after 15 s; there should be one');
 });
 
+test('pointerTarget (Task 17 fix round 1): a select is clicked on itself unless its own field box takes the point', () => {
+  // A tiny DOM: nodes with parents; contains and closest walk up; elementFromPoint answers what the test puts at the anchor's centre.
+  const node = (cls, parent = null) => ({
+    cls, parent,
+    contains(other) { for (let n = other; n; n = n.parent) if (n === this) return true; return false; },
+    closest(sel) { const c = sel.slice(1); for (let n = this; n; n = n.parent) if (n.cls === c) return n; return null; },
+  });
+  const page = (hit) => {
+    const field = node('mantine-Input-input');
+    const input = node('mantine-MultiSelect-inputField', node('pills', field));
+    const at = [];
+    input.ownerDocument = { elementFromPoint: (x, y) => { at.push([x, y]); return hit({ field, input }); } };
+    input.getBoundingClientRect = () => ({ left: 100, top: 40, width: 60, height: 20 });
+    return { input, at };
+  };
+  // A searchable select or a plain Select: the input (or its own child) is on top, so the click stays as it was.
+  let p = page(({ input }) => input);
+  assert.equal(lib.pointerTarget(p.input), 'self');
+  assert.deepEqual(p.at, [[130, 50]]);
+  p = page(({ input }) => node('icon', input));
+  assert.equal(lib.pointerTarget(p.input), 'self');
+  // A MultiSelect that is not searchable (Settings › Users › Roles): its readonly input lets the field box, or a part of it, take the point.
+  assert.equal(lib.pointerTarget(page(({ field }) => field).input), 'field');
+  assert.equal(lib.pointerTarget(page(({ field }) => node('pill', field)).input), 'field');
+  // Something else on top (a dialog still closing) is not the field: the old click, with Playwright's wait, handles it.
+  assert.equal(lib.pointerTarget(page(() => node('mantine-Modal-overlay')).input), 'other');
+  // Off the screen: nothing at the point; the action scrolls it in and asks again.
+  assert.equal(lib.pointerTarget(page(() => null).input), 'off');
+  // An anchor that is itself the field box never counts as covered by itself.
+  const box = node('mantine-Input-input');
+  box.ownerDocument = { elementFromPoint: () => node('mantine-Modal-overlay') };
+  box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 10, height: 10 });
+  assert.equal(lib.pointerTarget(box), 'other');
+  // The select action uses it, and clicks the same point with the mouse only when the field takes it.
+  const capture = source('./capture.mjs');
+  assert.match(capture, /let lands = await loc\.evaluate\(lib\.pointerTarget\);/);
+  assert.match(capture, /if \(lands === 'field'\) \{\n\s+const box = await loc\.boundingBox\(\);\n\s+await g\.page\.mouse\.click\(box\.x \+ box\.width \/ 2, box\.y \+ box\.height \/ 2\);\n\s+\} else await loc\.click\(\);/);
+});
+
 test('the camera tracker keeps its count over a full page load in the tab, and cameraRead (0.44.0 fix 1, tech-scan)', async () => {
   const storage = () => ({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } });
   const camera = () => ({ mediaDevices: { async getUserMedia() { const t = { stop() {} }; return { getTracks: () => [t] }; } } });

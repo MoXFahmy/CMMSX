@@ -341,6 +341,22 @@ export function tabChoice(tabs, segments) {
   return null;
 }
 
+/**
+ * Where a click on a `select` anchor lands (Task 17 fix round 1): 'self' when the anchor, or something inside it, is the topmost element
+ * at its centre; 'field' when its own Mantine field box (`.mantine-Input-input`) takes that point instead; 'off' when its centre is off
+ * the screen; 'other' for anything else, such as a dialog still closing over it. A MultiSelect that is not searchable (Settings ›
+ * Users › Roles) makes its input readonly and lets the box take the click that opens it, so Playwright's click on the input waits for
+ * a point it never gets. Runs in the page (`loc.evaluate(lib.pointerTarget)`), so it uses only its argument.
+ */
+export function pointerTarget(el) {
+  const r = el.getBoundingClientRect();
+  const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (!hit) return 'off';
+  if (hit === el || el.contains(hit)) return 'self';
+  const field = el.closest('.mantine-Input-input');
+  return field && field !== el && field.contains(hit) ? 'field' : 'other';
+}
+
 /** The `tab` action's failure after waiting `ms`: none to choose, or more than one (tabChoice). */
 export function noTabMessage(value, tabs, segments, ms) {
   const waited = `after ${ms / 1000} s`;

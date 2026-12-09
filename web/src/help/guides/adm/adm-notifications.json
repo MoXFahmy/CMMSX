@@ -10,7 +10,7 @@
   "permissions": ["settings.manage"],
   "title": { "en": "Choose who gets which e-mails", "ar": "حدد من يتلقى كل رسالة بريد إلكتروني" },
   "summary": {
-    "en": "Switch on e-mail for your organization, then choose which e-mails go out and who gets each one.",
+    "en": "Switch on e-mail for your organization, then select which e-mails go out and who gets each one.",
     "ar": "فعّل البريد الإلكتروني لمؤسستك، ثم حدد الرسائل التي تُرسل ومن يتلقى كل واحدة منها."
   },
   "keywords": {
@@ -24,9 +24,9 @@
     { "shot": "grid", "anchor": "settings.notifications.grid",
       "text": { "en": "In **[[email.whoGetsWhich]]**, each row is an e-mail and each column is who gets it.",
                 "ar": "في قسم **[[email.whoGetsWhich]]**، كل صف رسالة، وكل عمود فئة من يتلقاها." } },
-    { "shot": "tick", "anchor": "settings.notifications.grid",
-      "text": { "en": "Switch an e-mail off in **[[email.on]]**, or tick who gets it. Each change is saved at once.",
-                "ar": "أوقف أي رسالة من عمود **[[email.on]]**، أو حدد من يتلقاها. ويُحفظ كل تغيير فورًا." } },
+    { "shot": null, "noShot": "The capture keeps the organization's e-mail off, so the grid's switches and boxes would show greyed.",
+      "text": { "en": "Once e-mail is on, switch an e-mail off in **[[email.on]]**, or tick who gets it. Each change is saved at once.",
+                "ar": "بعد تفعيل البريد، أوقف أي رسالة من عمود **[[email.on]]**، أو حدد من يتلقاها. ويُحفظ كل تغيير فورًا." } },
     { "shot": "top", "anchor": "settings.notifications.test",
       "text": { "en": "Press **[[email.sendTest]]** to check that e-mail reaches you.",
                 "ar": "اضغط زر **[[email.sendTest]]** لتتأكد من وصول البريد إليك." } }
@@ -37,8 +37,7 @@
     "start": "/settings/notifications",
     "shots": [
       { "id": "top", "do": [["goto", "/settings/notifications"], ["wait", "settings.notifications.save"]] },
-      { "id": "grid", "do": [["scroll", "settings.notifications.grid"]] },
-      { "id": "tick", "do": [["scroll", "settings.notifications.grid"]] }
+      { "id": "grid", "do": [["scroll", "settings.notifications.grid"]] }
     ]
   }
 }

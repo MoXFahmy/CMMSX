@@ -34,8 +34,8 @@
       "text": { "en": "Press **[[common.save]]**.",
                 "ar": "اضغط زر **[[common.save]]**." } },
     { "shot": "sent", "anchor": "settings.users.first",
-      "text": { "en": "They show as **[[settings.invited]]** until they set a password. To change their roles later, press **[[common.edit]]**, the pencil on their row.",
-                "ar": "تظهر حالته **[[settings.invited]]** حتى يختار كلمة مروره. ولتغيير أدواره لاحقًا، اضغط زر **[[common.edit]]**، وهو القلم في صفه." } }
+      "text": { "en": "They show as **[[settings.invited]]** until they set a password. To change their roles or turn them off later, press **[[common.edit]]**, the pencil on their row.",
+                "ar": "تظهر حالته **[[settings.invited]]** حتى يختار كلمة مروره. ولتغيير أدواره أو إيقافه لاحقًا، اضغط زر **[[common.edit]]**، وهو القلم في صفه." } }
   ],
   "related": ["adm-roles", "ppl-add", "acct-security"],
   "capture": {

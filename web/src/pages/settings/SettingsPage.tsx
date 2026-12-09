@@ -411,7 +411,7 @@ function FieldSettings() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('common.edit') : t('settings.newField')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={2}>
-            <TextInput label={t('settings.label')} required {...form.getInputProps('label')} />
+            <TextInput data-help="settings.fields.label" label={t('settings.label')} required {...form.getInputProps('label')} />
             <TextInput label={t('settings.key')} disabled={!!editing} placeholder="auto" {...form.getInputProps('key')} />
             <Select label={t('settings.fieldType')} data={FIELD_TYPES.map((x) => ({ value: x, label: t(`settings.fieldTypes.${x}`) }))} {...form.getInputProps('dataType')} />
             <NumberInput label={t('settings.sortOrder')} {...form.getInputProps('sortOrder')} />

@@ -666,7 +666,17 @@ async function choose(g, loc, text, label = g.guide.id) {
     return;
   }
   const option = g.page.getByRole('option', { name: text, exact: true }).filter({ visible: true });
-  await loc.click();
+  // A MultiSelect that is not searchable lets its field box take the click that opens it (lib.pointerTarget, Task 17 fix round 1): click
+  // that same point, as a person would. Every other select is clicked as before, with Playwright's own waits.
+  let lands = await loc.evaluate(lib.pointerTarget);
+  if (lands === 'off') {
+    await loc.scrollIntoViewIfNeeded();
+    lands = await loc.evaluate(lib.pointerTarget);
+  }
+  if (lands === 'field') {
+    const box = await loc.boundingBox();
+    await g.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  } else await loc.click();
   try {
     await option.first().waitFor({ state: 'visible', timeout: 1500 });
   } catch {

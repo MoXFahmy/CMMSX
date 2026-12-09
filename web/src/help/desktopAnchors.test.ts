@@ -181,7 +181,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
   settings: [
     'settings.tabs', 'settings.org.name', 'settings.org.currency', 'settings.org.time-zone', 'settings.org.language', 'settings.org.numbering', 'settings.org.save',
     'settings.categories.new', 'settings.categories.first', 'settings.categories.code', 'settings.categories.name', 'settings.categories.save',
-    'settings.fields.new', 'settings.fields.save',
+    'settings.fields.new', 'settings.fields.label', 'settings.fields.save',
     'settings.users.invite', 'settings.users.first', 'settings.users.name', 'settings.users.email', 'settings.users.role', 'settings.users.sites', 'settings.users.save',
     'settings.maps.on', 'settings.devices.list', 'settings.devices.sign-out',
     'settings.lookup.new', 'settings.lookup.first', 'settings.lookup.code', 'settings.lookup.name', 'settings.lookup.save',

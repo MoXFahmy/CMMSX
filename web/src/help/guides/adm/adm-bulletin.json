@@ -31,11 +31,11 @@
       "text": { "en": "Select the **[[bulletin.roles]]** who see it. Leave it empty to show it to every role.",
                 "ar": "اختر من قائمة **[[bulletin.roles]]** من يراه. واتركها فارغة ليظهر لكل الأدوار." } },
     { "shot": "form",
-      "text": { "en": "To post for one site only, select it. Set **[[bulletin.starts]]** and **[[bulletin.ends]]** to limit when it shows.",
-                "ar": "للنشر لموقع واحد فقط، اختره. وحدد حقلَي **[[bulletin.starts]]** و**[[bulletin.ends]]** لتقييد وقت ظهوره." } },
+      "text": { "en": "To post for one site only, select it in **[[locations.site]]**. Set **[[bulletin.starts]]** and **[[bulletin.ends]]** to limit when it shows.",
+                "ar": "للنشر لموقع واحد فقط، اختره من قائمة **[[locations.site]]**. وحدد حقلَي **[[bulletin.starts]]** و**[[bulletin.ends]]** لتقييد وقت ظهوره." } },
     { "shot": "save", "anchor": "settings.bulletin.save", "note": "info",
-      "text": { "en": "Press **[[common.save]]**. It shows in the **[[home.cards.bulletin]]** card of home pages that have one.",
-                "ar": "اضغط زر **[[common.save]]**. ويظهر في بطاقة **[[home.cards.bulletin]]** في الصفحات الرئيسية التي تضمها." } }
+      "text": { "en": "Press **[[common.save]]**. Once saved, it shows in the **[[home.cards.bulletin]]** card of home pages that have one.",
+                "ar": "اضغط زر **[[common.save]]**. وبعد الحفظ يظهر في بطاقة **[[home.cards.bulletin]]** في الصفحات الرئيسية التي تضمها." } }
   ],
   "related": ["home-overview", "adm-roles"],
   "capture": {
