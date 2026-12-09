@@ -83,6 +83,16 @@ describe('the guard over the real content', () => {
     for (const s of Object.keys(permanent)) expect(allow.map((e) => e.screen)).toContain(s);
   });
 
+  it('keeps only the three permanent allowlist entries', () => {
+    expect(allow.map((e) => e.screen).sort()).toEqual(['/login', '/register', '/soon/:module']);
+    for (const e of allow) {
+      expect(e.reason).not.toBe(HELP1_REASON);
+      expect(e.reason).not.toBe(HELP2_REASON);
+      expect(e.reason.startsWith('Help 1 ')).toBe(false);
+      expect(e.reason.startsWith('Help 2 ')).toBe(false);
+    }
+  });
+
   it('has no allowlist entry left for a Help 1 guide task: every phone screen has its guide (D6)', () => {
     expect(allow.filter((e) => e.reason === HELP1_REASON).map((e) => e.screen)).toEqual([]);
   });
