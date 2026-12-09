@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AlreadyLive, AlreadyQueued, CheckFirst, ChooseBackup, HasWorkData, NotWritable, backupLine, checkLine, countRows, importBlocker, isOpen, jobLine, nightNote, warningsFile, warningsShown,
-  COMPARISON_KEYS, LinkNotChecked, UseSyncNow, canStartShadow, comparisonRows, goLiveWarning, heldLines, kindWord, linkFormProblem, linkImportBlocker, syncJobs, submitLink,
+  COMPARISON_KEYS, LinkNotChecked, UseSyncNow, canStartShadow, comparisonRows, goLiveWarning, heldLines, kindWord, linkFieldChange, linkFormProblem, linkImportBlocker, syncJobs, submitLink,
   type DataImportView, type LegacyJob, type LegacyJobDetail, type LegacyLinkView,
 } from './dataImport';
 
@@ -221,6 +221,16 @@ describe('the live link source', () => {
     expect(linkFormProblem({ ...ok, database: '' })).toBe("Enter the database's name (up to 128 characters).");
     expect(linkFormProblem({ ...ok, login: '' })).toBe('Enter the login (up to 128 characters).');
     expect(linkFormProblem({ ...ok, password: '' })).toBe('Enter the password (up to 128 characters).');
+  });
+  it('reads a typed value at once, so the form keeps working after the event is gone (0.45.0 blanked the console on the second key)', () => {
+    const form = { server: '', port: '1433', database: '', login: '', password: '' };
+    const updates: ((f: typeof form) => typeof form)[] = [];
+    const event = { currentTarget: { value: '172.31.27.254' } as { value: string } | null };
+    linkFieldChange((u) => updates.push(u), 'server')(event as { currentTarget: { value: string } });
+    event.currentTarget = null; // what the browser does once the handler returns; React may run the update later
+    expect(updates).toHaveLength(1);
+    expect(updates[0](form)).toEqual({ ...form, server: '172.31.27.254' });
+    expect(updates[0]({ ...form, login: 'reader' })).toEqual({ ...form, server: '172.31.27.254', login: 'reader' });
   });
   it('mirrors the server\'s refusal texts character for character', async () => {
     const { readFileSync } = await import('node:fs');
