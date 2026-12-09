@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { operatorApi } from './api';
 import { CLIENTS_KEY, type ClientRow } from './clients';
 import {
-  PASSWORD_SAVED, StopShadowFirst, atOf, dataImportPath, dateOf, submitLink, testLine,
+  PASSWORD_SAVED, StopShadowFirst, atOf, dataImportPath, dateOf, linkFieldChange, submitLink, testLine,
   type DataImportView, type LegacyLinkView, type LinkForm,
 } from './dataImport';
 import { ConfirmModal, done } from './ui';
@@ -31,7 +31,7 @@ function LastTest({ link, tz }: { link: LegacyLinkView; tz: string }) {
 function LinkFormCard({ clientId, saved, shadow, disabled, act }: { clientId: string; saved: boolean; shadow: boolean; disabled: boolean; act: Act }) {
   const [form, setForm] = useState<LinkForm>({ server: '', port: '1433', database: '', login: '', password: '' });
   const [problem, setProblem] = useState<string | null>(null);
-  const set = (k: keyof LinkForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.currentTarget.value }));
+  const set = (k: keyof LinkForm) => linkFieldChange(setForm, k);
   const save = async () => {
     const r = await submitLink(form, (body) => act('link-save', () => operatorApi(dataImportPath(clientId, '/link'), { method: 'PUT', json: body }), 'The live link is saved. Test it, then check the data.'));
     setProblem(r.problem);

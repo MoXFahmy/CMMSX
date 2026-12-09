@@ -270,6 +270,12 @@ export function linkImportBlocker(view: Pick<DataImportView, 'importBlocker' | '
 
 /** The link form as typed; the port is text so an empty one means 1433. */
 export type LinkForm = { server: string; port: string; database: string; login: string; password: string };
+/**
+ * The change handler of one link field. It reads the typed value while the event is still live: React may run the update later, when the
+ * browser has already cleared the event's currentTarget, and reading it then threw and blanked the whole console (0.45.0, second key).
+ */
+export const linkFieldChange = (setForm: (update: (f: LinkForm) => LinkForm) => void, k: keyof LinkForm) =>
+  (e: { currentTarget: { value: string } }) => { const value = e.currentTarget.value; setForm((f) => ({ ...f, [k]: value })); };
 /** What is wrong with the form, in the server's own words (nothing is sent). The password is asked for with every save: the server keeps no copy to leave unchanged. */
 export function linkFormProblem(f: LinkForm): string | null {
   const text = (v: string, max: number) => { const t = v.trim(); return t.length > 0 && t.length <= max; };
