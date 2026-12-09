@@ -516,9 +516,9 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
    - Each language module: 110 KB gzip (`HELP_BUDGETS.languageKb`; 112.6 kB in the build's decimal figures). Help code: 25 KB gzip.
    - Help's own first-load code: at most +4 KB gzip against 0.43.0. The `data-help` attributes that 0.46.0 put on desktop controls are
      in the first download too; they are measured and reported beside that figure (about +7 kB), not inside it.
-   - **The first 0.46.0 capture** adds about 35 MB of desktop pictures. `budgetCheck` counts added and rewritten pictures together, so the run may stop at 40 MB (exit code 3). Look at
+   - **The first 0.46.0 capture** added about 25 MB of desktop pictures. `budgetCheck` counts added and rewritten pictures together, so the run may stop at 40 MB (exit code 3). Look at
      the summary first: the Help 1 pictures rewritten must be 15 MB or less, otherwise find the cause. Only then run again with
-     `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about N MB at 0.46.0; the CHANGELOG has the figure.
+     `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about 25 MB at 0.46.0 (836 pictures); the CHANGELOG has the figure.
 5. **The allowlist.** From 0.46.0 on, it holds permanent entries only (a reason that is true for good, like the three of part 5). A new
    screen gets a guide in its own release, or an entry with a permanent reason. `release.sh` refuses an allowlist with an entry whose
    reason starts "Help 1 " or "Help 2 " (`allowlist_clean` in `scripts/release-lib.sh`), and prints those screens.

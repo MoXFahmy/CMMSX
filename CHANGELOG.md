@@ -108,7 +108,7 @@ The 123 desktop guides of this release, all new, by group:
   No picture saves an organization-wide setting, shows a secret (an API key, a password, recovery codes) or performs a drag, download or
   print.
 - **Anchors:** 22 areas of desktop `data-help` anchors, listed in `desktopAnchors.test.ts` (`DESKTOP_ANCHORS`); each is in the source once.
-- Help screenshots: 123 desktop guides added (about N MB).
+- Help screenshots: 123 desktop guides added, 836 pictures (about 25 MB).
 
 ### Things to know
 - The Arabic of the 123 guides and of What's new was written for this release and is checked by the owner after it; fixes come in the next
