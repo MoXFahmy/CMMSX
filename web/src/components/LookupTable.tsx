@@ -32,7 +32,7 @@ export function lookupBody(v: { code: string; name: string; nameAr: string; colo
 export function LookupTable({ path, title, newLabel, editable, withColor, kinds, bilingual, extra, newHelp, saveHelp }: {
   path: string; title: string; newLabel: string; editable: boolean; withColor?: boolean; kinds?: { value: string; label: string }[]; bilingual?: TranslationList;
   extra?: (row: Lookup) => ReactNode;
-  /** The help anchors of the new and save buttons, when a screen built on this table names its own (0.44.0); each is an object with one data-help key. */
+  /** The help anchors of the new and save buttons, when a screen built on this table names its own (0.46.0); each is an object with one data-help key. */
   newHelp?: { 'data-help'?: string }; saveHelp?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();

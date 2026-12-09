@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "settings",
   "roles": ["admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/settings/symptoms", "/settings/failure-codes", "/settings/remedies"],
   "permissions": ["settings.manage"],
   "title": { "en": "Symptoms, causes and remedies", "ar": "الأعراض والأسباب والمعالجات" },

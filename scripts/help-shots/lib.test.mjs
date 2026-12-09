@@ -621,7 +621,7 @@ test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and s
   assert.deepEqual(lib.stayingBars([bar({ width: 620, box: { top: 0, bottom: 800, width: 1280 } })], 800), []);
 });
 
-test('stayingBars (0.44.0): a sticky header covers only what is in its own scroll box (asset-components)', () => {
+test('stayingBars (0.46.0): a sticky header covers only what is in its own scroll box (asset-components)', () => {
   // The asset page on the desktop: the shell's fixed header (y 0 to 56), and the components table's header, sticky at the top of the
   // table's own scroll area (y 302 to 342, the area 960 px wide). The Components tab sits above the table at y 184 to 220.
   const shell = { position: 'fixed', top: 0, bottom: null, y: 0, height: 56, width: 1280, box: { top: 0, bottom: 800, width: 1280 }, onTop: true, inBox: true };
@@ -641,7 +641,7 @@ test('stayingBars (0.44.0): a sticky header covers only what is in its own scrol
   assert.deepEqual(lib.stayingBars([{ ...shell, inBox: false }], 800), [{ y: 0, height: 56, side: null, name: null }]);
 });
 
-test('stayingBars and freeBand (0.44.0 fix 1): a sticky bar closes the band from the edge it is stuck to (asset-labels, wo-find)', () => {
+test('stayingBars and freeBand (0.46.0 fix 1): a sticky bar closes the band from the edge it is stuck to (asset-labels, wo-find)', () => {
   // The assets list with a row ticked: the bulk bar pushes the table down, so its sticky header (stuck to the top of the table's own
   // scroll area, y 460 to 500) has its middle in the screen's lower half. The first row's tick box is just below it.
   const screen = { top: 0, bottom: 800, width: 1280 };
@@ -662,7 +662,7 @@ test('stayingBars and freeBand (0.44.0 fix 1): a sticky bar closes the band from
   assert.deepEqual(lib.freeBand(lib.stayingBars([{ ...shell, y: 744 }], 800), 800), { top: 0, bottom: 744 });
 });
 
-test('notClearMessage (0.44.0 fix 1): the start it always had, then the bar by name, or that the anchor is off the screen', () => {
+test('notClearMessage (0.46.0 fix 1): the start it always had, then the bar by name, or that the anchor is off the screen', () => {
   const start = 'plan-board step 3: anchor plan.board.first-person is under a bar that stays on the screen; scroll to it first.';
   const bars = [{ y: 0, height: 56, side: null, name: 'header.mantine-AppShell-header' }, { y: 716, height: 64, side: null, name: 'div.tech-bar' }];
   const say = (rect, vh = 780, b = bars) => lib.notClearMessage('plan-board step 3', 'plan.board.first-person', { x: 0, width: 100, ...rect }, b, vh);
@@ -676,7 +676,7 @@ test('notClearMessage (0.44.0 fix 1): the start it always had, then the bar by n
   for (const rect of [{ y: 730, height: 30 }, { y: 912, height: 30 }]) assert.ok(say(rect).startsWith(start));
 });
 
-test('tabChoice and noTabMessage (0.44.0 fix 1): one tab, else one segmented choice, else look again; then say what was there', () => {
+test('tabChoice and noTabMessage (0.46.0 fix 1): one tab, else one segmented choice, else look again; then say what was there', () => {
   assert.equal(lib.tabChoice(1, 0), 'tab');
   assert.equal(lib.tabChoice(1, 1), 'tab');
   assert.equal(lib.tabChoice(0, 1), 'segment');
@@ -728,7 +728,7 @@ test('pointerTarget (Task 17 fix round 1): a select is clicked on itself unless 
   assert.match(capture, /if \(lands === 'field'\) \{\n\s+const box = await loc\.boundingBox\(\);\n\s+await g\.page\.mouse\.click\(box\.x \+ box\.width \/ 2, box\.y \+ box\.height \/ 2\);\n\s+\} else await loc\.click\(\);/);
 });
 
-test('the camera tracker keeps its count over a full page load in the tab, and cameraRead (0.44.0 fix 1, tech-scan)', async () => {
+test('the camera tracker keeps its count over a full page load in the tab, and cameraRead (0.46.0 fix 1, tech-scan)', async () => {
   const storage = () => ({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } });
   const camera = () => ({ mediaDevices: { async getUserMedia() { const t = { stop() {} }; return { getTracks: () => [t] }; } } });
   const tab = storage();
@@ -756,7 +756,7 @@ test('the camera tracker keeps its count over a full page load in the tab, and c
   assert.deepEqual({ ...vm.runInNewContext('__cmxCamera', broken) }, { opened: 1, live: 1, at: 'h' });
 });
 
-test('scanLanding and scanTimeoutMessage (0.44.0 fix 1, tech-scan): where the phone went, and what a timeout saw', () => {
+test('scanLanding and scanTimeoutMessage (0.46.0 fix 1, tech-scan): where the phone went, and what a timeout saw', () => {
   assert.equal(lib.scanLanding('/tech/place/asset/0b6c'), null);
   assert.equal(lib.scanLanding('/tech'), null);
   assert.equal(lib.scanLanding('/assets/0b6c'),
@@ -769,7 +769,7 @@ test('scanLanding and scanTimeoutMessage (0.44.0 fix 1, tech-scan): where the ph
   assert.equal(lib.scanTimeoutMessage(30_000, { path: '?', camera: null, alert: null }), 'the page did not read the code in 30 s (no camera tracker on the page; at ?)');
 });
 
-test('keepGoingLine and keepGoingReport (0.44.0): one line per failure as it happens, then every failure grouped by organization', () => {
+test('keepGoingLine and keepGoingReport (0.46.0): one line per failure as it happens, then every failure grouped by organization', () => {
   const step1 = 'asset-components step 1: anchor asset.tab.components is under a bar that stays on the screen; scroll to it first.';
   assert.equal(lib.keepGoingLine('en-1', 'asset-components', step1), `en-1: asset-components failed; going on. ${step1}`);
   // A failure that is not a RunError is its stack: only its first line is said at once.

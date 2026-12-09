@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "purchasing",
   "roles": ["storekeeper"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/purchasing/orders/:id"],
   "permissions": ["purchasing.receive"],
   "title": { "en": "Receive a purchase order", "ar": "استلم أمر شراء" },

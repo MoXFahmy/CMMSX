@@ -14,7 +14,7 @@ export type PlaceFieldsProps = {
   assetLabel?: string; assetDescription?: string; excludeAssetId?: string; initialAsset?: AssetOption | null;
   errors?: Partial<Record<keyof PlaceValue, React.ReactNode>>; required?: boolean;
   onAssetPicked?: (a: AssetOption | null) => void;
-  /** The help anchors of the site, location and asset boxes, each an object with one data-help key (0.44.0). */
+  /** The help anchors of the site, location and asset boxes, each an object with one data-help key (0.46.0). */
   siteHelp?: { 'data-help'?: string }; locationHelp?: { 'data-help'?: string }; assetHelp?: { 'data-help'?: string };
 };
 

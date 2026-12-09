@@ -29,7 +29,7 @@ export type MapViewProps = {
   compact?: boolean;
   /** The height (default: fill the parent). */
   h?: number | string;
-  /** The help anchor of the map box, passed by the screen as an object with one data-help key (0.44.0). */
+  /** The help anchor of the map box, passed by the screen as an object with one data-help key (0.46.0). */
   helpProps?: { 'data-help'?: string };
   /** The map once created (null when it goes), for fitting, events and drawing. */
   onMap?: (map: MapLibreMap | null) => void;

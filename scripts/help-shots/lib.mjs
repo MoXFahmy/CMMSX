@@ -7,7 +7,7 @@
 export const APP_ORIGIN = 'http://localhost:8080';
 /** The instant the stack starts at (Exact values "Clock"); both manifests carry it. */
 export const FROZEN_AT = '2026-05-12T07:00:00Z';
-/** Exact values "Pictures": total ≤ 60 MB from 0.44.0 (E19; 20 MB at 0.43.0); a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
+/** Exact values "Pictures": total ≤ 60 MB from 0.46.0 (E19; 20 MB at 0.43.0); a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
 export const TOTAL_BUDGET_MB = 60;
 export const WARN_REWRITTEN_MB = 15;
 export const STOP_REWRITTEN_MB = 40;
@@ -58,7 +58,7 @@ export function domainFor(org) {
   return `demo-suit-${n}.example`;
 }
 
-/** E13: what the desktop store guides need (Help 2, 0.44.0), on top of what the phone's receive and count routes need. */
+/** E13: what the desktop store guides need (Help 2, 0.46.0), on top of what the phone's receive and count routes need. */
 const STORE_KEEPER_ADDS = ['inventory.view', 'inventory.manage', 'inventory.transact', 'purchasing.view', 'purchasing.create', 'purchasing.request',
   'purchasing.receive', 'suppliers.manage', 'reports.view', 'dashboard.view', 'locations.view', 'assets.view', 'workorders.view'];
 
@@ -218,9 +218,9 @@ export function boxesFor(rects, crop, dpr) {
  * offset, null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays
  * at the top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
  * A sticky element covers only what scrolls in its own box, so one whose box does not hold the anchor (`inBox` false) is no bar to it
- * (0.44.0): a data table's header, sticky at the top of the table's own scroll area, never hides a tab above the table (asset-components).
+ * (0.46.0): a data table's header, sticky at the top of the table's own scroll area, never hides a tab above the table (asset-components).
  * `side` is the edge a sticky bar is stuck to ('top' or 'bottom'; null for a fixed bar), which freeBand uses: a table's header stuck to the
- * top of a table that starts in the screen's lower half still covers only what scrolls up under it (0.44.0 fix 1: asset-labels, wo-find).
+ * top of a table that starts in the screen's lower half still covers only what scrolls up under it (0.46.0 fix 1: asset-labels, wo-find).
  * `name` is the candidate's, for the message of a step that is not clear of them (null when it has none).
  * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop, inBox, name }`, viewport CSS pixels.
  */
@@ -315,7 +315,7 @@ export function clearOfBars(rect, band) {
 
 /**
  * The failure of a step whose anchor is not clear of the bars (stepRect; `label` is "<guide> step <n>"). It starts as it always did and
- * goes on with why (0.44.0 fix 1), so a run's report says what to fix: the bar the anchor is under, by name (barsAround), with where both
+ * goes on with why (0.46.0 fix 1), so a run's report says what to fix: the bar the anchor is under, by name (barsAround), with where both
  * are; or, when no bar is to blame, that the anchor is below or above the screen (a `scroll` to it is missing). Viewport CSS pixels.
  */
 export function notClearMessage(label, anchor, rect, bars, vh) {
@@ -331,7 +331,7 @@ export function notClearMessage(label, anchor, rect, bars, vh) {
 }
 
 /**
- * The `tab` action's choice (0.44.0 fix 1): 'tab' when one visible Mantine tab has the value, else 'segment' when one segmented control's
+ * The `tab` action's choice (0.46.0 fix 1): 'tab' when one visible Mantine tab has the value, else 'segment' when one segmented control's
  * choice has it, else null, to look again. A tab list drawn once the page's data is in, or a dialog's control while the dialog opens, is
  * not there yet when the action before it returns (health-read, pm-calendars: "there is no tab").
  */
@@ -402,11 +402,11 @@ export function budgetCheck({ rewrittenMB, totalMB, allowChurn }) {
   return { warn: rewrittenMB > WARN_REWRITTEN_MB, stop: rewrittenMB > STOP_REWRITTEN_MB && !allowChurn, over: totalMB > TOTAL_BUDGET_MB };
 }
 
-/** HELP_SHOTS_KEEP_GOING=1 (0.44.0): the line said when a guide fails and the run goes on; its message's first line (all of it at the end). */
+/** HELP_SHOTS_KEEP_GOING=1 (0.46.0): the line said when a guide fails and the run goes on; its message's first line (all of it at the end). */
 export const keepGoingLine = (org, guide, message) => `${org}: ${guide} failed; going on. ${String(message).split('\n')[0]}`;
 
 /**
- * HELP_SHOTS_KEEP_GOING=1 (0.44.0): every guide that failed, `{ org, guide, message }` in run order, as one text: grouped by organization
+ * HELP_SHOTS_KEEP_GOING=1 (0.46.0): every guide that failed, `{ org, guide, message }` in run order, as one text: grouped by organization
  * in the order they ran, a block per guide with its full message indented under it, so one run lists every faulty guide.
  */
 export function keepGoingReport(failures) {
@@ -906,7 +906,7 @@ export const CAMERA_KEY = 'cmx.capture.camera';
  * (`__cmxCamera.opened`), how many are still running (`live`), and the address the last one opened at (`at`). The scan page stops the
  * camera when it reads a code, so "opened, and none live" (or another address than the camera's) means the code was read.
  * The count and the address outlive a full page load in the same tab (sessionStorage, CAMERA_KEY), and `live` starts at 0 in each document,
- * as a page's camera stops when it is left (0.44.0 fix 1, tech-scan): a code that sends the phone to the full app loads a new document,
+ * as a page's camera stops when it is left (0.46.0 fix 1, tech-scan): a code that sends the phone to the full app loads a new document,
  * which used to start the count again at 0, so the wait could never end, though the code had been read.
  */
 export function cameraTrackerSource() {
@@ -954,7 +954,7 @@ export function cameraRead(camera, href) {
 }
 
 /**
- * After `scan` (0.44.0 fix 1, tech-scan): null when the phone stayed in its own view (/tech), else why the guide cannot go on. The scan
+ * After `scan` (0.46.0 fix 1, tech-scan): null when the phone stayed in its own view (/tech), else why the guide cannot go on. The scan
  * page opens the full app when the record is not in the phone's copy (scan.ts placeTarget), which the guide's next step never shows.
  */
 export function scanLanding(path) {
@@ -962,7 +962,7 @@ export function scanLanding(path) {
   return `the phone read the code but opened the full app at ${path}, not its own page: the record was not in the phone's copy (its places) when the code was read`;
 }
 
-/** The `scan` action's failure when the page did not read the code in `ms` (0.44.0 fix 1): what the camera and the page showed then. */
+/** The `scan` action's failure when the page did not read the code in `ms` (0.46.0 fix 1): what the camera and the page showed then. */
 export function scanTimeoutMessage(ms, seen) {
   const camera = seen.camera ? `the camera opened ${seen.camera.opened} time(s), ${seen.camera.live} still running` : 'no camera tracker on the page';
   const alert = seen.alert ? `; the page says "${seen.alert}"` : '';

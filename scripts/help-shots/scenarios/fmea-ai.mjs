@@ -1,4 +1,4 @@
-// Guide fmea-ai (0.44.0): "AI draft" asks the AI for a draft FMEA, which the capture never calls. So this script stands in for the server for
+// Guide fmea-ai (0.46.0): "AI draft" asks the AI for a draft FMEA, which the capture never calls. So this script stands in for the server for
 // this one draft: the draft request is answered with a fixed proposal id, the category's proposals then list it as Ready, and the proposal
 // answers with two canned failure modes. It is not an ai/*.json answer on purpose (pre-flight P15): those answer every context for the whole
 // run (capture.mjs routeContext), and every FMEA page asks for its proposals (FmeaPage.tsx useProposals), so a canned proposal there would

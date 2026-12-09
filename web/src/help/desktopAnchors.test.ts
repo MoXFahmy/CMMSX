@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadRealAnchors, notExactlyOnce } from '../test/realAnchors';
 
 /**
- * Every desktop help anchor of 0.44.0 (Help 2, E29), one array per area. Each is in the source exactly once, as a literal. Help 1's own
+ * Every desktop help anchor of 0.46.0 (Help 2, E29), one array per area. Each is in the source exactly once, as a literal. Help 1's own
  * anchors (`TECH_ANCHORS` in `anchors.test.ts`, and the ones it put on desktop controls such as `account.two-step.start`) are not repeated here.
  * Each anchor task adds its blocks and nothing else.
  */

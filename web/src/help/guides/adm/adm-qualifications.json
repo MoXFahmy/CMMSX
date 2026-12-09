@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "people",
   "roles": ["admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/people"],
   "permissions": ["people.manage"],
   "title": { "en": "Set up qualifications and crew types", "ar": "إعداد المؤهلات وأنواع الطواقم" },

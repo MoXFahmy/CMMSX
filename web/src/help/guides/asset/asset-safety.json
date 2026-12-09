@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "assets",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/assets/:id"],
   "permissions": ["permits.manage"],
   "title": { "en": "Build an asset's safety plan", "ar": "أنشئ خطة السلامة للأصل" },

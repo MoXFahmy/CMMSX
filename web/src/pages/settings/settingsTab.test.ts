@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { settingsTabRedirect } from './settingsTab';
 
-describe('the settings landing tab (Help 2, 0.44.0)', () => {
+describe('the settings landing tab (Help 2, 0.46.0)', () => {
   const shown = ['organization', 'users'];
 
   it('sends /settings, with no tab or an empty one, to the organization tab', () => {

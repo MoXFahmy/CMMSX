@@ -1,4 +1,4 @@
-// Guide adm-import (0.44.0): the import page's file box opens a file chooser the capture actions cannot answer. So this script puts
+// Guide adm-import (0.46.0): the import page's file box opens a file chooser the capture actions cannot answer. So this script puts
 // files/adm-import-assets.csv (three fictional pumps, IMP-01 to IMP-03, in the Cairo plant's Power Room CAI-UB-PWR, E11) into the box's own
 // file input. It is sent as Assets.csv: a CSV file's name is its sheet's name (SpreadsheetReader.cs, ImportSheets.Find). Then it presses
 // "Check file". The check is a real job, which the import worker runs inside a transaction it rolls back (ImportRun.cs), so nothing is

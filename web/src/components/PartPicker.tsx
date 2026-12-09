@@ -15,7 +15,7 @@ import { groupPicked } from './downtime';
 export function PartPicker({ value, onChange, label, placeholder, storeId, assetId, initial, error, required, withStock = true, w, helpProps }: {
   value: string | null; onChange: (id: string | null, part: PartLookup | null) => void; label?: string; placeholder?: string; storeId?: string | null;
   assetId?: string | null; initial?: { id: string; partNumber: string; name: string } | null; error?: React.ReactNode; required?: boolean; withStock?: boolean; w?: number | string;
-  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.44.0). */
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
   helpProps?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();

@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "pm",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/pm/schedules/new", "/pm/schedules/:id"],
   "permissions": ["pm.manage"],
   "title": { "en": "Apply one PM to a group of assets", "ar": "طبّق صيانة وقائية واحدة على مجموعة أصول" },

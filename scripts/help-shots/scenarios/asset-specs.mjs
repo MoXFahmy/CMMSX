@@ -1,4 +1,4 @@
-// Guide asset-specs (0.44.0): the nameplate dialog's Dropzone opens a file chooser the capture actions cannot answer, and the reading itself
+// Guide asset-specs (0.46.0): the nameplate dialog's Dropzone opens a file chooser the capture actions cannot answer, and the reading itself
 // comes from the AI, which the capture never calls. So this script puts fake-camera/nameplate.png into the Dropzone's file input and stands
 // in for the server for this one reading: the photo upload is answered with a fixed reading id, and that reading answers Ready with canned
 // values. It is not an ai/*.json answer on purpose (pre-flight P15): those answer every context for the whole run (capture.mjs

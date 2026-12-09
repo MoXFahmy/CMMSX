@@ -21,13 +21,13 @@ type Row = {
   permissions: string[]; user: CaptureUser;
 };
 
-/** E4, E5: what a Help 2 row's guide file must be: a desktop guide of 0.44.0, without offline, filed under its id's first segment. */
+/** E4, E5: what a Help 2 row's guide file must be: a desktop guide of 0.46.0, without offline, filed under its id's first segment. */
 function help2Problems(row: Pick<Row, 'id'>, file: { area: string; guide: Pick<GuideFile, 'device' | 'offline' | 'since'> } | undefined): string[] {
   if (!file) return [`${row.id}: the file is missing`];
   const out: string[] = [];
   if (file.guide.device !== 'desktop') out.push(`${row.id}: device is ${file.guide.device}, not desktop`);
   if (file.guide.offline !== undefined) out.push(`${row.id}: offline is set; a desktop guide has none`);
-  if (file.guide.since !== '0.44.0') out.push(`${row.id}: since is ${file.guide.since}, not 0.44.0`);
+  if (file.guide.since !== '0.46.0') out.push(`${row.id}: since is ${file.guide.since}, not 0.46.0`);
   if (file.area !== row.id.split('-')[0]) out.push(`${row.id}: it is in guides/${file.area}, not guides/${row.id.split('-')[0]}`);
   return out;
 }
@@ -108,7 +108,7 @@ const CATALOGUE: Row[] = [
   { n: 47, id: 'tech-crew-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
   { n: 48, id: 'tech-map', area: 'tech', kind: 'learn', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.view'], user: 'technician' },
   { n: 49, id: 'tech-gps', area: 'tech', kind: 'task', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['assets.edit'], user: 'engineer' },
-  // Help 2 (0.44.0), row = 49 + the spec's number (E5).
+  // Help 2 (0.46.0), row = 49 + the spec's number (E5).
   { n: 50, id: 'home-overview', area: 'home', kind: 'learn', device: 'desktop', module: 'dashboards', roles: ['engineer', 'storekeeper', 'admin'], routes: ['/'], permissions: [], user: 'engineer' },
   { n: 51, id: 'dash-make', area: 'dash', kind: 'task', device: 'desktop', module: 'dashboards', roles: ['engineer'], routes: ['/dashboards'], permissions: ['dashboards.manage'], user: 'engineer' },
   { n: 52, id: 'dash-cards', area: 'dash', kind: 'task', device: 'desktop', module: 'dashboards', roles: ['engineer'], routes: ['/dashboards/:id'], permissions: ['dashboards.manage'], user: 'engineer' },
@@ -558,18 +558,18 @@ describe('the guide catalogue (D41)', () => {
     expect(AREAS.filter((a) => !used.has(a))).toEqual([]);
   });
 
-  it('keeps every Help 2 guide (row 50 on) on the desktop, without offline, since 0.44.0, under its id\'s first segment (E4)', () => {
+  it('keeps every Help 2 guide (row 50 on) on the desktop, without offline, since 0.46.0, under its id\'s first segment (E4)', () => {
     expect(CATALOGUE.filter((r) => r.n >= 50).flatMap((r) => help2Problems(r, guides.get(r.id)))).toEqual([]);
   });
 
   it('proof: the Help 2 rule names a phone guide, an offline one, an older one and a misfiled one', () => {
-    const ok = { area: 'wo', guide: { device: 'desktop' as const, offline: undefined, since: '0.44.0' } };
+    const ok = { area: 'wo', guide: { device: 'desktop' as const, offline: undefined, since: '0.46.0' } };
     expect(help2Problems({ id: 'wo-create' }, ok)).toEqual([]);
     expect(help2Problems({ id: 'wo-create' }, undefined)).toEqual(['wo-create: the file is missing']);
     expect(help2Problems({ id: 'wo-create' }, { area: 'tech', guide: { device: 'phone', offline: true, since: '0.43.0' } })).toEqual([
       'wo-create: device is phone, not desktop',
       'wo-create: offline is set; a desktop guide has none',
-      'wo-create: since is 0.43.0, not 0.44.0',
+      'wo-create: since is 0.43.0, not 0.46.0',
       'wo-create: it is in guides/tech, not guides/wo',
     ]);
   });
@@ -662,7 +662,7 @@ describe('the guide catalogue (D41)', () => {
  * §9: What's new for the four releases the help reaches back to. Each later release adds its own file, so this list is a floor, not the
  * whole set; the newest file, compared as a version, is what the app compares (D29).
  */
-const WHATS_NEW_SINCE = ['0.40.0', '0.41.0', '0.42.0', '0.43.0', '0.44.0'];
+const WHATS_NEW_SINCE = ['0.40.0', '0.41.0', '0.42.0', '0.43.0', '0.45.0', '0.46.0'];
 
 /** Below zero when a is the older version: 0.10.0 is newer than 0.9.0, which text order gets wrong. */
 const compareVersions = (a: string, b: string): number => {
@@ -674,7 +674,7 @@ const compareVersions = (a: string, b: string): number => {
 describe('What\'s new (§9)', () => {
   const { sources } = readHelpSources(fileURLToPath(new URL('.', import.meta.url)));
 
-  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0, 0.43.0 and 0.44.0, among any later ones', () => {
+  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0, 0.43.0, 0.45.0 and 0.46.0, among any later ones', () => {
     expect(sources.whatsNew.map((w) => w.name)).toEqual(expect.arrayContaining(WHATS_NEW_SINCE.map((v) => `${v}.json`)));
   });
 
@@ -684,9 +684,11 @@ describe('What\'s new (§9)', () => {
 
   it('gives the highest version, compared as a version and not as text, as the newest', () => {
     expect(compareVersions('0.10.0', '0.9.0')).toBeGreaterThan(0);
-    expect(compareVersions('0.44.0', '0.44.0')).toBe(0);
+    expect(compareVersions('0.46.0', '0.46.0')).toBe(0);
     const sorted = sources.whatsNew.map((w) => w.json.version).sort(compareVersions);
     expect(sorted.length).toBeGreaterThanOrEqual(WHATS_NEW_SINCE.length);
     expect(metaModule(sources)).toBe(`export const latest = '${sorted[sorted.length - 1]}';\n`);
+    // The newest is never older than the newest file the floor names: 0.46.0 now, above main's 0.45.0.
+    expect(compareVersions(sorted[sorted.length - 1], WHATS_NEW_SINCE[WHATS_NEW_SINCE.length - 1])).toBeGreaterThanOrEqual(0);
   });
 });

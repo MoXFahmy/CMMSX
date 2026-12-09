@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "work-orders",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/work-orders/:id"],
   "permissions": ["workorders.edit", "people.view"],
   "title": { "en": "Require qualifications and check who can do the job", "ar": "اشترط المؤهلات وتحقق ممن يستطيع أداء العمل" },

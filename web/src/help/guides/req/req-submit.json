@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "work-requests",
   "roles": ["requester", "engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/work-requests"],
   "permissions": ["requests.create"],
   "title": { "en": "Report a problem (submit a work request)", "ar": "أبلغ عن مشكلة (أرسل طلب عمل)" },

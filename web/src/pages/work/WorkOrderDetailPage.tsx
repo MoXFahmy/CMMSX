@@ -62,7 +62,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const transitionIcon: Partial<Record<WorkOrderStatus, typeof IconCheck>> = { InProgress: IconPlayerPlay, OnHold: IconPlayerPause, Completed: IconCheck, Closed: IconLock, Cancelled: IconX, Open: IconRefresh };
 
-/** The help anchor of each status button and menu entry: one literal each (0.44.0, E31). */
+/** The help anchor of each status button and menu entry: one literal each (0.46.0, E31). */
 const WO_STATUS_HELP: Partial<Record<WorkOrderStatus, Record<string, string>>> = {
   InProgress: { 'data-help': 'wo.status.start' }, OnHold: { 'data-help': 'wo.status.hold' }, Completed: { 'data-help': 'wo.status.complete' },
   Closed: { 'data-help': 'wo.status.close' }, Cancelled: { 'data-help': 'wo.status.cancel' }, Open: { 'data-help': 'wo.page.reopen' },

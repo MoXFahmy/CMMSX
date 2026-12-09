@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "inventory",
   "roles": ["admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/inventory/stores", "/settings/units", "/settings/inventory"],
   "permissions": ["inventory.manage", "settings.manage"],
   "title": { "en": "Set up stores, bins and units of measure", "ar": "اضبط المخازن والرفوف ووحدات القياس" },

@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "assets",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/assets/:id"],
   "permissions": ["assets.view"],
   "title": { "en": "An asset's page: what each tab shows", "ar": "صفحة الأصل: ما يعرضه كل تبويب" },

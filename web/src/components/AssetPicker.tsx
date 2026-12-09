@@ -25,7 +25,7 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
   siteId?: string | null;
   /** Only offer assets at this location and below it. */
   locationId?: string | null;
-  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.44.0). */
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
   helpProps?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();

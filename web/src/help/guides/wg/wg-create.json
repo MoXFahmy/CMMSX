@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "work-groups",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/work-groups", "/pm/schedules/new"],
   "permissions": ["pm.manage", "workorders.view"],
   "title": { "en": "Group work orders for a shutdown", "ar": "اجمع أوامر العمل الخاصة بإيقاف التشغيل" },

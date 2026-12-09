@@ -15,7 +15,7 @@ export const workOrderLookup = (search: string, siteId?: string | null) => ({
 export function WorkOrderPicker({ value, onChange, label, initial, error, required, placeholder, siteId, helpProps }: {
   value: string | null; onChange: (v: string | null) => void; label?: string; initial?: { id: string; number: string; title?: string } | null;
   error?: React.ReactNode; required?: boolean; placeholder?: string; siteId?: string | null;
-  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.44.0). */
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
   helpProps?: { 'data-help'?: string };
 }) {
   const [search, setSearch] = useState('');

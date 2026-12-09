@@ -16,14 +16,14 @@ import type { AllowEntry, Bi, GuideFile, Lang, Manifest, ModuleFile, PathRole, W
 /** D7: the kept-Latin words of the 70 % Arabic rule. One list, arabic.ts's (arabic.test.ts checks it against the C# KeptLatin). */
 export { KEPT_LATIN } from './arabic';
 
-/** The help pictures' total budget, in MB of 1024 × 1024 bytes (the capture's `TOTAL_BUDGET_MB`, which help.test.ts pins); 60 from 0.44.0 (E19). */
+/** The help pictures' total budget, in MB of 1024 × 1024 bytes (the capture's `TOTAL_BUDGET_MB`, which help.test.ts pins); 60 from 0.46.0 (E19). */
 export const PICTURE_BUDGET_MB = 60;
 /** The largest help picture, in KB of 1024 bytes (the capture's WebP `maxBytes`, which help.test.ts pins). */
 export const MAX_PICTURE_KB = 150;
 /** D27: the modules beyond the menu's 17, in this order after them. */
 export const EXTRA_MODULES = ['failure-modes', 'asset-health', 'permits', 'maps', 'settings', 'account', 'tech', 'help'] as const;
 /** D6: the reason of every desktop screen Help 2 writes the guide for. */
-export const HELP2_REASON = 'Help 2 (0.44.0) writes the guide for this screen.';
+export const HELP2_REASON = 'Help 2 writes the guide for this screen.';
 /** D6: the reason of a technician screen a later Help 1 guide task covers; Task 15 asserts none is left. */
 export const HELP1_REASON = 'Help 1 guide task writes the guide for this screen.';
 

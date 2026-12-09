@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "inventory",
   "roles": ["storekeeper"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/inventory/tools"],
   "permissions": ["inventory.transact"],
   "title": { "en": "Lend tools: check out, return, mark lost", "ar": "أعِر الأدوات: الصرف والإعادة والتسجيل كمفقودة" },

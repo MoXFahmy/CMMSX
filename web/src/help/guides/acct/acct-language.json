@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "account",
   "roles": ["technician", "engineer", "storekeeper", "admin", "requester"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/"],
   "permissions": [],
   "title": { "en": "Switch language and light or dark mode", "ar": "بدّل اللغة والوضع الفاتح أو الداكن" },

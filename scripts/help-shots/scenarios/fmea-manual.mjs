@@ -1,4 +1,4 @@
-// Guide fmea-manual (0.44.0): "Upload manual" opens a file chooser the capture actions cannot answer, and the reading itself comes from the
+// Guide fmea-manual (0.46.0): "Upload manual" opens a file chooser the capture actions cannot answer, and the reading itself comes from the
 // AI, which the capture never calls. So this script puts files/pump-manual.pdf (a one-page sample manual, E11) into the upload button's own
 // file input, and stands in for the server for this one reading. The upload is real: it goes to the guide's own category (fixture
 // fmea-manual-category), which no other guide shows. "Read with AI" is answered with a fixed reading id, the category's proposals and the
@@ -81,7 +81,7 @@ export default async ({ page, shot, fixtures, act }) => {
     await shot('tab');
 
     // Mantine's FileButton puts its hidden file input just before the button (a sibling, first in its fragment), so it is looked for
-    // there; "~" only looks at siblings after the button and never found it (0.44.0 fix 1).
+    // there; "~" only looks at siblings after the button and never found it (0.46.0 fix 1).
     await page.locator('[data-help="fmea.manuals.upload"]').locator('xpath=preceding-sibling::input[@type="file"][1]').setInputFiles(MANUAL);
     await act(['wait', 'fmea.manuals.first']);
     await shot('uploaded');

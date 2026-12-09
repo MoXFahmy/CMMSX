@@ -399,7 +399,7 @@ are not screens here (the scan skips `*` routes), so they need no entry.
 **The allowlist** (`allowlist.json`, kept sorted) has two kinds of entries:
 - permanent: `/login` and `/register` ("A signed-in redirect to the page asked for; it has nothing to explain.") and `/soon/:module`
   ("A placeholder for modules not built yet; it has nothing to explain.");
-- in 0.43.0, every desktop screen, with "Help 2 (0.44.0) writes the guide for this screen." 0.44.0 deleted them all, so only the three
+- in 0.43.0, every desktop screen, with "Help 2 (0.44.0) writes the guide for this screen." 0.46.0 deleted them all, so only the three
   permanent entries remain (part 8, item 5).
 
 **The stale rule.** An entry whose screen has a guide now, or no longer exists, fails the guard. Adding a guide therefore means deleting its
@@ -451,15 +451,15 @@ The release routine is in [VERSIONING.md, "Definition of done: help"](VERSIONING
 ## 7. Costs to watch
 
 - **Repository size.** Pictures are committed (WebP, not Git LFS and not S3; C15). The repository grew by about 13 MB at 0.43.0 and by the
-  figure in part 8, item 4 at 0.44.0, then 2–8 MB per release. Note `git count-objects -vH` in the release notes.
+  figure in part 8, item 4 at 0.46.0, then 2–8 MB per release. Note `git count-objects -vH` in the release notes.
 - **CI time.** CI's security job checks out with `fetch-depth: 0` (for gitleaks), so it fetches every picture ever committed on each run.
-  Watch its time after Help 2 (0.44.0). The other jobs check out one commit only.
+  Watch its time after Help 2 (0.46.0). The other jobs check out one commit only.
 - **The first load.** Help must not enter the first download: only `web/src/help/shell/**` and `virtual:cmx-help/meta` may be imported
   outside `src/help/`. The build's budgets are in part 8, item 4.
 
-## 8. Desktop help (Help 2, 0.44.0)
+## 8. Desktop help (Help 2, 0.46.0)
 
-0.44.0 adds 123 desktop guides, in 20 new areas under `guides/` (`home`, `dash`, `acct`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`,
+0.46.0 adds 123 desktop guides, in 20 new areas under `guides/` (`home`, `dash`, `acct`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`,
 `wg`, `permit`, `plan`, `pm`, `inv`, `pur`, `con`, `rep`, `ppl`, `adm` beside Help 1's `start`, `help` and `tech`; an id starts with its
 folder's name). They follow parts 2 to 7. What is different on the desktop:
 
@@ -469,7 +469,7 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
      "Press".`) and Arabic "انقر" (`Arabic text says "انقر"; use "اضغط" or "اختر".`), and the new one for "tap" (`English says "tap"; use
      "Select" or "Press".`). A phone guide keeps "Tap" and "اضغط", and its own "click" and "انقر" messages.
 2. **Desktop anchors.**
-   - `DESKTOP_ANCHORS` in `web/src/help/desktopAnchors.test.ts` lists the desktop anchors added from 0.44.0 on, one array per area (`shell`, `home`, `dash`,
+   - `DESKTOP_ANCHORS` in `web/src/help/desktopAnchors.test.ts` lists the desktop anchors added from 0.46.0 on, one array per area (`shell`, `home`, `dash`,
      `account`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`, `wg`, `permit`, `plan`, `pm`, `inv`, `pur`, `appr`, `con`, `rep`,
      `ppl`, `settings`). Help 1's own anchors are not repeated there: `TECH_ANCHORS` in `anchors.test.ts` lists them, with the ones Help 1 put on desktop controls (such as `account.two-step.start`). Its test asserts, as theirs does, that each anchor is in the
      source exactly once.
@@ -514,15 +514,15 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
    - Pictures: 60 MB in all, 150 KB each. The capture's own total is `TOTAL_BUDGET_MB` in `lib.mjs` and the guard's is
      `PICTURE_BUDGET_MB`; both are 60.
    - Each language module: 110 KB gzip (`HELP_BUDGETS.languageKb`; 112.6 kB in the build's decimal figures). Help code: 25 KB gzip.
-   - Help's own first-load code: at most +4 KB gzip against 0.43.0. The `data-help` attributes that 0.44.0 put on desktop controls are
+   - Help's own first-load code: at most +4 KB gzip against 0.43.0. The `data-help` attributes that 0.46.0 put on desktop controls are
      in the first download too; they are measured and reported beside that figure (about +7 kB), not inside it.
-   - **The first 0.44.0 capture** adds about 35 MB of desktop pictures. `budgetCheck` counts added and rewritten pictures together, so the run may stop at 40 MB (exit code 3). Look at
+   - **The first 0.46.0 capture** adds about 35 MB of desktop pictures. `budgetCheck` counts added and rewritten pictures together, so the run may stop at 40 MB (exit code 3). Look at
      the summary first: the Help 1 pictures rewritten must be 15 MB or less, otherwise find the cause. Only then run again with
-     `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about N MB at 0.44.0; the CHANGELOG has the figure.
-5. **The allowlist.** From 0.44.0 on, it holds permanent entries only (a reason that is true for good, like the three of part 5). A new
+     `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about N MB at 0.46.0; the CHANGELOG has the figure.
+5. **The allowlist.** From 0.46.0 on, it holds permanent entries only (a reason that is true for good, like the three of part 5). A new
    screen gets a guide in its own release, or an entry with a permanent reason. `release.sh` refuses an allowlist with an entry whose
    reason starts "Help 1 " or "Help 2 " (`allowlist_clean` in `scripts/release-lib.sh`), and prints those screens.
-6. **Paths.** `paths.json` lists, for each role, the spec's guides first. Then come "the rest": every other 0.44.0 guide that holds the
+6. **Paths.** `paths.json` lists, for each role, the spec's guides first. Then come "the rest": every other 0.46.0 guide that holds the
    role, in the order of `modules.json`, then of the guide's number in the spec. The Store keeper path ends with Help 1's phone guides in
    their current order; the Technician path is unchanged. A path lists only guides of its role: a test in `catalogue.test.ts` ("lists every desktop guide in the path of each
    role it holds, and no guide of another role") ties the paths to the guides' roles, so a guide that gains or loses a role moves in
@@ -532,4 +532,4 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
 
 **Ask CMX** (0.35.0, parked) will read the same guides as its help source. Its `search_help(query)` will read the guide JSON, either copied
 into the API image or as a `help-index.json` the Vite plugin writes (kept out of the phone's precache), and can reuse the search's
-normalization rules. Answers can quote the Arabic guide and link `/help/<id>`. Nothing in 0.43.0 or 0.44.0 builds this.
+normalization rules. Answers can quote the Arabic guide and link `/help/<id>`. Nothing in 0.43.0 or 0.46.0 builds this.

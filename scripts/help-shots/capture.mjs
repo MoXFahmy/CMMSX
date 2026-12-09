@@ -9,7 +9,7 @@
  * Output: every secret of the run is listed in SECRETS, and everything printed goes through say() or fail(), which pass it through
  * lib.redact first.
  * Exit codes: 0 done, 1 failed (the guide, shot or step and anchor are named), 2 wrong arguments, 3 too many pictures changed.
- * HELP_SHOTS_KEEP_GOING=1 (0.44.0): a guide that fails is noted and the run goes on with the next guide and organization; at the end every
+ * HELP_SHOTS_KEEP_GOING=1 (0.46.0): a guide that fails is noted and the run goes on with the next guide and organization; at the end every
  * failure is listed and the run fails (exit 1) with nothing written. Setup and fixture errors still stop it at once.
  */
 import { chromium, request } from '@playwright/test';
@@ -518,7 +518,7 @@ async function visibleRect(page, anchor, message) {
  * Picture fix 1 (M3, S13) and carry-over 7: runs in the page on an anchor's element. Its rect, and the fixed and sticky elements around it
  * that could be bars staying on the screen, neither holding the element nor held by it (a tab's own bar is no bar to it), as candidates for
  * lib.stayingBars, which decides. A sticky element's box is its scroll box (a modal's body, say), else the screen, and `inBox` is whether
- * that box holds the anchor (0.44.0: a data table's sticky header covers nothing outside the table); `onTop` is whether the element is on
+ * that box holds the anchor (0.46.0: a data table's sticky header covers nothing outside the table); `onTop` is whether the element is on
  * top at its middle (a bar under a dialog's overlay is not). Viewport CSS pixels.
  */
 function barsAround(el) {
@@ -608,7 +608,7 @@ async function scrollClear(target, label) {
 
 /**
  * A step's box: the one visible element with the anchor, cut to the part not under a bar that stays on the screen (picture fix 1, S13), so
- * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one, or off the screen, fails, saying which (0.44.0).
+ * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one, or off the screen, fails, saying which (0.46.0).
  */
 async function stepRect(g, step, anchor) {
   await visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
@@ -767,7 +767,7 @@ async function sign(g, loc) {
 /**
  * The camera already shows the guide's code (its own browser): wait until the page has read it (lib.cameraRead: its camera stopped, or the
  * page left the address it opened at), then check that the phone opened its own page for it (lib.scanLanding).
- * 0.44.0 fix 1 (tech-scan): the code can be read during the network idle of the click before, so the address the wait used to start from
+ * 0.46.0 fix 1 (tech-scan): the code can be read during the network idle of the click before, so the address the wait used to start from
  * could already be the next page's; and when that was a full load of the full app, the camera's count had started again at 0, so the wait
  * could never end. The tracker now keeps its count over a page load, and a timeout says what the camera and the page showed.
  */
@@ -805,7 +805,7 @@ async function scan(g) {
 }
 
 /**
- * A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice, waited for as an anchor is (0.44.0 fix 1, lib.tabChoice): the
+ * A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice, waited for as an anchor is (0.46.0 fix 1, lib.tabChoice): the
  * network idle after a click that navigates, or opens a dialog, can come before the page has asked for anything, so the tabs of the
  * page or dialog it brings may not be drawn yet (health-read's asset page, pm-calendars' dialog).
  */

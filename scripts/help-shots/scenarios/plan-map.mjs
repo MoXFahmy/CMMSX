@@ -1,4 +1,4 @@
-// Guide plan-map (0.44.0): drawing an area is a drag on the map canvas, which the capture actions cannot make (E9: no drags, except this
+// Guide plan-map (0.46.0): drawing an area is a drag on the map canvas, which the capture actions cannot make (E9: no drags, except this
 // one scripted rectangle). The runner has already gone to capture.start, the map focused at zoom 16 on the guide's second job
 // (plan-map-wo-2) at the Cairo site, with the Work layer on. The three jobs (plan-map-wo-1..3) sit within about 75 m of the second,
 // about 1.5 km from the site's own point, so a rectangle of 300 x 200 px around the centre takes in the three and no sample job. The

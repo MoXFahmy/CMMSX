@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "purchasing",
   "roles": ["engineer", "storekeeper"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/purchasing/requests/new", "/purchasing/requests", "/purchasing/requests/:id", "/purchasing/requests/:id/edit"],
   "permissions": ["purchasing.request"],
   "title": { "en": "Raise a purchase request", "ar": "أنشئ طلب شراء" },

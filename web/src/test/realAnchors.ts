@@ -1,7 +1,7 @@
 import { anchorsIn, nonLiteralAnchors, sourceFiles } from '../help/anchors';
 
 /**
- * The real source as the anchor tests read it (0.44.0, P29): every `.ts` and `.tsx` under `src/`, filtered by `sourceFiles`, with the anchors
+ * The real source as the anchor tests read it (0.46.0, P29): every `.ts` and `.tsx` under `src/`, filtered by `sourceFiles`, with the anchors
  * found in it and the sites whose anchor is not one literal. Both `anchors.test.ts` (Help 1) and `desktopAnchors.test.ts` (Help 2) call this,
  * so the glob, the scan and the "exactly once" count live in one place.
  */

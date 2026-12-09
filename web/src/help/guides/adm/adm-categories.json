@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "settings",
   "roles": ["admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/settings/categories", "/settings/fields"],
   "permissions": ["settings.manage"],
   "title": { "en": "Asset categories and custom fields", "ar": "فئات الأصول والحقول المخصصة" },

@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "planning",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/planning"],
   "permissions": ["workorders.edit"],
   "title": { "en": "Plan work on the planning board", "ar": "خطّط العمل على لوحة التخطيط" },

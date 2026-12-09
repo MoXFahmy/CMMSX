@@ -32,7 +32,7 @@ export function PositionButtons({ start, siteId, hasPosition, gps = false, onPic
   start: LatLng | null; siteId?: string | null; hasPosition: boolean; gps?: boolean; onPicked: (p: PickedPosition) => void; onClear?: () => void;
   /** Told when the picker opens and closes, so a form modal under it can hold its own Escape (every open modal closes on one Escape). */
   onPicking?: (picking: boolean) => void;
-  /** The help anchors of the two buttons, passed by each form as an object with one data-help key so the literal stays beside the form it belongs to (0.44.0). */
+  /** The help anchors of the two buttons, passed by each form as an object with one data-help key so the literal stays beside the form it belongs to (0.46.0). */
   pickHelp?: { 'data-help'?: string }; mineHelp?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();

@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "purchasing",
   "roles": ["storekeeper", "engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/purchasing", "/purchasing/requests"],
   "permissions": ["purchasing.view"],
   "title": { "en": "Purchasing: from request to receipt", "ar": "المشتريات: من الطلب إلى الاستلام" },

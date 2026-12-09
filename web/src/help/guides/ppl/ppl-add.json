@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "people",
   "roles": ["admin", "engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/people"],
   "permissions": ["people.manage"],
   "title": { "en": "Add a person, their trades and rate", "ar": "أضف فردًا بتخصصاته وأجره" },

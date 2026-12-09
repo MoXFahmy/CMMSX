@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "pm",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/pm/points", "/pm/meters"],
   "permissions": ["pm.manage", "meters.record"],
   "title": { "en": "Set measurement points and correct meter readings", "ar": "اضبط نقاط القياس وصحّح قراءات العدادات" },

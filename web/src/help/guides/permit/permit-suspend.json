@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "permits",
   "roles": ["engineer"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/permits/:id"],
   "permissions": ["permits.issue"],
   "title": { "en": "Suspend, re-issue or close a permit", "ar": "علّق التصريح أو أعد إصداره أو أغلقه" },

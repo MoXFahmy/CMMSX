@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "locations",
   "roles": ["engineer", "admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/locations"],
   "permissions": ["locations.manage"],
   "title": { "en": "Add a site, building or area", "ar": "أضف موقعًا أو مبنى أو منطقة" },

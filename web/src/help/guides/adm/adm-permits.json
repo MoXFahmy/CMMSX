@@ -5,7 +5,7 @@
   "device": "desktop",
   "module": "settings",
   "roles": ["admin"],
-  "since": "0.44.0",
+  "since": "0.46.0",
   "routes": ["/settings/safety"],
   "permissions": ["permits.manage"],
   "title": { "en": "Set up permit types, hazards and isolation points", "ar": "إعداد أنواع التصاريح والمخاطر ونقاط العزل" },

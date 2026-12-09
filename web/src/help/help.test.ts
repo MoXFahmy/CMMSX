@@ -174,7 +174,7 @@ describe('the constants', () => {
   });
 
   it('keeps the picture budget and size limit of the capture (scripts/help-shots/lib.mjs, read as text)', () => {
-    expect(PICTURE_BUDGET_MB).toBe(60); // E19: 60 MB from 0.44.0
+    expect(PICTURE_BUDGET_MB).toBe(60); // E19: 60 MB from 0.46.0
     const lib = text('../../../scripts/help-shots/lib.mjs');
     expect(Number(/export const TOTAL_BUDGET_MB = (\d+(?:\.\d+)?);/.exec(lib)?.[1])).toBe(PICTURE_BUDGET_MB);
     expect(/maxBytes:\s*(\d+)\s*\*\s*1024\b/.exec(lib)?.[1]).toBe(String(MAX_PICTURE_KB));
@@ -182,7 +182,7 @@ describe('the constants', () => {
 
   it('lists the extra modules of D27 in order, and the reasons of D6', () => {
     expect(EXTRA_MODULES).toEqual(['failure-modes', 'asset-health', 'permits', 'maps', 'settings', 'account', 'tech', 'help']);
-    expect(HELP2_REASON).toBe('Help 2 (0.44.0) writes the guide for this screen.');
+    expect(HELP2_REASON).toBe('Help 2 writes the guide for this screen.');
     expect(HELP1_REASON).toBe('Help 1 guide task writes the guide for this screen.');
   });
 });

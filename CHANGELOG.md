@@ -4,13 +4,13 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
-## [0.44.0] - 2026-12-09
+## [0.46.0] - 2026-12-09
 
 Help now covers **every desktop screen**. This release has the **123 desktop guides**, in English and Arabic, so the "?" finds guides on every
 desktop screen and **"No guide for this screen yet." is gone**. The three **role paths** are complete: the engineer and planner path, the
 store keeper path and the administrator path now list every guide of their role, and search knows **20 more groups of words** people use
 for the same thing. There is **no migration, and no new permission, setting, secret or stack parameter**. The only changes to the app outside
-help are that **`/settings` opens Organization** and that an unknown or hidden **`/settings/<tab>`** address goes to Organization too. There is no server change. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0440).
+help are that **`/settings` opens Organization** and that an unknown or hidden **`/settings/<tab>`** address goes to Organization too. There is no server change. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0460).
 
 ### For everyone
 - **"?"** in the top bar, or the **?** or **F1** key, now finds guides on every desktop screen: work orders, assets, planning, stores,
@@ -20,7 +20,7 @@ help are that **`/settings` opens Organization** and that an unknown or hidden *
 - **The role paths** are complete. Engineers and planners, store keepers and administrators each have their guides in reading order, with
   the rest of their role's guides after the ones to read first.
 - **Search** knows more of the words people say: 20 new groups of words, 50 in all.
-- **What's new** has the 0.44.0 items for each role.
+- **What's new** has the 0.46.0 items for each role.
 
 ### Help
 The 123 desktop guides of this release, all new, by group:
@@ -90,7 +90,7 @@ The 123 desktop guides of this release, all new, by group:
     working time or holidays.
 
 ### For administrators and developers
-- **`release.sh` refuses a temporary allowlist.** From 0.44.0 the help allowlist (`web/src/help/allowlist.json`) holds permanent entries
+- **`release.sh` refuses a temporary allowlist.** From 0.46.0 the help allowlist (`web/src/help/allowlist.json`) holds permanent entries
   only: the three that are left are the sign-in and sign-up redirects and the placeholder for modules not built yet. A release stops, and
   prints the screens, while an entry's reason starts "Help 1 " or "Help 2 ". A new screen gets a guide in its own release.
 - **Budgets:** the help pictures may total **60 MB** (was 20 MB) and each language's text **110 KB gzip** (was 40 KB), enforced by the
