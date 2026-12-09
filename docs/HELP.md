@@ -266,7 +266,7 @@ prints the version, a build time or anything else that changes with every releas
 
 ```
 Pictures: <n> kept, <n> rewritten, <n> added, <n> deleted.
-Written: <x> MB (a warning above 15 MB, a stop above 40 MB). Total: <x> MB of 20 MB.
+Written: <x> MB (a warning above 15 MB, a stop above 40 MB). Total: <x> MB of 60 MB.
 Help search: p50 <x> ms, p95 <x> ms at 4x throttling (<n> searches).
 ```
 
@@ -469,13 +469,13 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
      "Press".`) and Arabic "انقر" (`Arabic text says "انقر"; use "اضغط" or "اختر".`), and the new one for "tap" (`English says "tap"; use
      "Select" or "Press".`). A phone guide keeps "Tap" and "اضغط", and its own "click" and "انقر" messages.
 2. **Desktop anchors.**
-   - `DESKTOP_ANCHORS` in `web/src/help/desktopAnchors.test.ts` lists every desktop anchor, one array per area (`shell`, `home`, `dash`,
+   - `DESKTOP_ANCHORS` in `web/src/help/desktopAnchors.test.ts` lists the desktop anchors added from 0.44.0 on, one array per area (`shell`, `home`, `dash`,
      `account`, `loc`, `map`, `asset`, `health`, `fmea`, `req`, `wo`, `wg`, `permit`, `plan`, `pm`, `inv`, `pur`, `appr`, `con`, `rep`,
-     `ppl`, `settings`). It is apart from the phone's `TECH_ANCHORS`, and its test asserts, as theirs does, that each anchor is in the
+     `ppl`, `settings`). Help 1's own anchors are not repeated there: `TECH_ANCHORS` in `anchors.test.ts` lists them, with the ones Help 1 put on desktop controls (such as `account.two-step.start`). Its test asserts, as theirs does, that each anchor is in the
      source exactly once.
    - **Naming:** `<area>.<screen>.<control>`, using those areas. A control that shows in two places (an empty state and a header) carries one
      literal through a shared props object (the object-key form of part 3). A list row uses `helpFirst`.
-   - **Safety segments:** only permit, lock-out and safety controls have a segment `permit`, `lockout` or `safety`: `permit.*`,
+   - **Safety segments:** only permit, lock-out and safety controls have a segment that starts with `permit`, `lockout`, `lock-out` or `safety`: `permit.*`,
      `wo.safety.*`, `asset.safety.*`, `wo.tab.safety`, `asset.tab.safety` and `settings.safety.*`. The guard asks for a warning note on
      any step whose anchor has one, so a stray segment would force a false warning.
    - **Shared components** carry one anchor for all their uses: `LookupTable` (symptoms, remedies, cancel reasons, availability types,
@@ -516,7 +516,7 @@ folder's name). They follow parts 2 to 7. What is different on the desktop:
    - Each language module: 110 KB gzip (`HELP_BUDGETS.languageKb`; 112.6 kB in the build's decimal figures). Help code: 25 KB gzip.
    - Help's own first-load code: at most +4 KB gzip against 0.43.0. The `data-help` attributes that 0.44.0 put on desktop controls are
      in the first download too; they are measured and reported beside that figure (about +7 kB), not inside it.
-   - **The first 0.44.0 capture** adds about 35 MB of desktop pictures, which trips the 40 MB stop (exit code 3) of `budgetCheck`. Look at
+   - **The first 0.44.0 capture** adds about 35 MB of desktop pictures. `budgetCheck` counts added and rewritten pictures together, so the run may stop at 40 MB (exit code 3). Look at
      the summary first: the Help 1 pictures rewritten must be 15 MB or less, otherwise find the cause. Only then run again with
      `HELP_SHOTS_ALLOW_CHURN=1`. The repository grew by about N MB at 0.44.0; the CHANGELOG has the figure.
 5. **The allowlist.** From 0.44.0 on, it holds permanent entries only (a reason that is true for good, like the three of part 5). A new

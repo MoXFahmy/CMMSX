@@ -9,14 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); num
 Help now covers **every desktop screen**. This release has the **123 desktop guides**, in English and Arabic, so the "?" finds guides on every
 desktop screen and **"No guide for this screen yet." is gone**. The three **role paths** are complete: the engineer and planner path, the
 store keeper path and the administrator path now list every guide of their role, and search knows **20 more groups of words** people use
-for the same thing. There is **no migration, and no new permission, setting, secret or stack parameter**. The only change to the app outside
-help is that **`/settings` opens Organization**. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0440).
+for the same thing. There is **no migration, and no new permission, setting, secret or stack parameter**. The only changes to the app outside
+help are that **`/settings` opens Organization** and that an unknown or hidden **`/settings/<tab>`** address goes to Organization too. There is no server change. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0440).
 
 ### For everyone
 - **"?"** in the top bar, or the **?** or **F1** key, now finds guides on every desktop screen: work orders, assets, planning, stores,
   purchasing, preventive maintenance, reports, people and every Settings page.
-- **Do it now** on record pages says which record to open first ("Open an asset first.", "Open a purchase order first."), where it used
-  to open the list and say nothing.
+- **Do it now** on a record screen (an asset, a permit, a purchase order, a report and others) now names the record to open first, for
+  example "Open a purchase order first" or "Open a permit first", where 0.43.0 named only a few (a work order, a part, a count list).
 - **The role paths** are complete. Engineers and planners, store keepers and administrators each have their guides in reading order, with
   the rest of their role's guides after the ones to read first.
 - **Search** knows more of the words people say: 20 new groups of words, 50 in all.
