@@ -86,6 +86,7 @@ describe('This screen over the real guides', () => {
     ['/inventory/parts/new', '/inventory/parts/123', 'inv-receive'],
     ['/pm/schedules/new', '/pm/schedules/123', 'pm-overview'],
   ])('keeps %s apart from %s', (newPath, idPath, witness) => {
+    expect(guidesForPath(real, newPath).length, `the guides on ${newPath}`).toBeGreaterThan(0);
     for (const g of guidesForPath(real, newPath)) expect(g.routes, `${g.id} on ${newPath}`).toContain(newPath);
     expect(realIds(idPath)).toContain(witness);
     expect(realIds(newPath)).not.toContain(witness);
@@ -100,7 +101,9 @@ describe('This screen over the real guides', () => {
 
   it('shows each desktop guide on each of its own routes', () => {
     const missed: string[] = [];
-    for (const g of real.filter((x) => x.device === 'desktop')) {
+    const desktop = real.filter((x) => x.device === 'desktop');
+    expect(desktop.length).toBeGreaterThanOrEqual(120);
+    for (const g of desktop) {
       for (const route of g.routes) {
         const path = route.replace(/:[^/]+/g, '123');
         if (!realIds(path).includes(g.id)) missed.push(`${g.id} on ${route}`);

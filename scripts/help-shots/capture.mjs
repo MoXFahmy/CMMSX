@@ -121,7 +121,7 @@ function loadInputs() {
 const manifestPath = (lang) => join(HELP, 'shots', `${lang}.json`);
 
 /**
- * Checks that need no stack: fixture names, a guide that changes data using only its own fixtures, D21's claims by name, one code per
+ * Checks that need no stack: fixture names, a guide that changes data using only its own fixtures, D21's claims by name, one scan per
  * scanning guide, scripts that exist.
  */
 function checkGuides(guides) {
@@ -129,7 +129,7 @@ function checkGuides(guides) {
     for (const f of Object.values(g.capture.fixtures ?? {})) {
       if (!Object.prototype.hasOwnProperty.call(FIXTURES, f)) throw new RunError(`${g.id} names fixture ${f}, which fixtures.json does not have.`);
     }
-    if (new Set(scanArgs(g)).size > 1) throw new RunError(`${g.id} scans more than one code; the camera of a guide shows one code.`);
+    if (scanArgs(g).length > 1) throw new RunError(`${g.id} has more than one scan action; a guide scans one code once (a second scan would find the camera already read and go on before the page reads it).`);
     if (g.capture.script && !existsSync(join(SRC, g.capture.script))) throw new RunError(`${g.id}: ${g.capture.script} is missing.`);
   }
   const claims = [...guides.values()].map((g) => ({ guide: g.id, fixtures: Object.values(g.capture.fixtures ?? {}), mutating: lib.guideMutates(g) }));

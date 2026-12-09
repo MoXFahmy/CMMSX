@@ -15,6 +15,7 @@ help are that **`/settings` opens Organization** and that an unknown or hidden *
 ### For everyone
 - **"?"** in the top bar, or the **?** or **F1** key, now finds guides on every desktop screen: work orders, assets, planning, stores,
   purchasing, preventive maintenance, reports, people and every Settings page.
+- The ? key now follows the character you type, on any keyboard layout.
 - **Do it now** on a record screen (an asset, a permit, a purchase order, a report and others) now names the record to open first, for
   example "Open a purchase order first" or "Open a permit first", where 0.43.0 named only a few (a work order, a part, a count list).
 - **The role paths** are complete. Engineers and planners, store keepers and administrators each have their guides in reading order, with
