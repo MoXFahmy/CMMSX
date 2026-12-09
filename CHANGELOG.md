@@ -10,7 +10,7 @@ Help now covers **every desktop screen**. This release has the **123 desktop gui
 desktop screen and **"No guide for this screen yet." is gone**. The three **role paths** are complete: the engineer and planner path, the
 store keeper path and the administrator path now list every guide of their role, and search knows **20 more groups of words** people use
 for the same thing. There is **no migration, and no new permission, setting, secret or stack parameter**. The only changes to the app outside
-help are that **`/settings` opens Organization** and that an unknown or hidden **`/settings/<tab>`** address goes to Organization too. There is no server change. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0460).
+help are that **`/settings` opens Organization** and that an unknown or hidden **`/settings/<tab>`** address goes to Organization too. The one server change is in the **sample data**: its three permits now look at the other pumps when no centrifugal pump has the work they need, because on some days the sample made only two. Guide for writers: [docs/HELP.md](docs/HELP.md#8-desktop-help-help-2-0460).
 
 ### For everyone
 - **"?"** in the top bar, or the **?** or **F1** key, now finds guides on every desktop screen: work orders, assets, planning, stores,
