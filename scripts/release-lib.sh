@@ -182,3 +182,15 @@ help_check_list() {
   echo "|---|---|---|"
   [ -z "$items" ] || printf '%s\n' "$items" | _md_rows
 }
+
+# allowlist_clean FILE
+# 0 when no entry of the help allowlist FILE is temporary (a reason starting "Help 1 " or "Help 2 ").
+# Otherwise prints those screens, one per line, and returns 1. Returns 2 when FILE is missing or not JSON.
+allowlist_clean() {
+  local file="$1" left
+  [ -f "$file" ] || return 2
+  left=$(jq -r '.[] | select((.reason // "") | test("^Help [12] ")) | .screen' "$file" 2>/dev/null) || return 2
+  [ -z "$left" ] && return 0
+  printf '%s\n' "$left"
+  return 1
+}

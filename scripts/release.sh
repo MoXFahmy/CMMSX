@@ -48,6 +48,11 @@ else
   shots_match web/src/help/shots "$NEW" || die "the help screenshots are for $(shots_version web/src/help/shots/en.json | grep . || echo missing) (English) and $(shots_version web/src/help/shots/ar.json | grep . || echo missing) (Arabic); run scripts/help-shots.sh $NEW and commit them first."
 fi
 
+allow_left=$(allowlist_clean web/src/help/allowlist.json) || {
+  [ -n "$allow_left" ] || die "cannot read web/src/help/allowlist.json."
+  die "the help allowlist still has temporary entries: $(tr '\n' ' ' <<< "$allow_left")(write their guides first)."
+}
+
 # The owner's check of the new and changed help (the Arabic above all): built now, so a malformed guide or What's new
 # file stops the release before anything is built or committed; written to the release folder at the end.
 if git rev-parse -q --verify "refs/tags/v$CURRENT" >/dev/null; then
