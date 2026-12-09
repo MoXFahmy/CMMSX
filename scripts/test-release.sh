@@ -258,8 +258,8 @@ check "release.sh checks the --no-shots line before the Drive folder" 0 test -n 
 # allowlist_clean (fixture allowlists only; the repository's own file is checked by release.sh)
 t21=$(mktemp -d)
 printf '[{"screen":"a","reason":"Operational screen, no guide needed"},{"screen":"b","reason":"Covered by a parent guide"},{"screen":"c","reason":"Redirect only"}]\n' > "$t21/clean.json"
-printf '[{"screen":"a","reason":"Redirect only"},{"screen":"h2","reason":"Help 2 guide to write"}]\n' > "$t21/h2.json"
-printf '[{"screen":"h1","reason":"Help 1 guide to write"}]\n' > "$t21/h1.json"
+printf '[{"screen":"a","reason":"Redirect only"},{"screen":"h2","reason":"Help 2 (0.44.0) writes the guide for this screen."}]\n' > "$t21/h2.json"
+printf '[{"screen":"h1","reason":"Help 1 guide task writes the guide for this screen."}]\n' > "$t21/h1.json"
 printf '[{"screen":"x","reason":"Covered by the Help 2 guides"}]\n' > "$t21/mid.json"
 printf 'not json\n' > "$t21/bad.json"
 out=$(allowlist_clean "$t21/clean.json"); rc=$?
