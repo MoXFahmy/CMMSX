@@ -319,7 +319,7 @@ fingerprint bridge, faked on its page only), `tech-nameplate` and `tech-photos`,
 ### The fake camera
 
 Chromium starts with a fake camera. A guide with a `scan(code)` action gets its own browser whose camera shows a QR picture of that code (one
-code per guide). Photo and nameplate steps choose files from `scripts/help-shots/fake-camera/` (`nameplate.png`, `pump.jpg`) through the file
+`scan` action per guide: the capture refuses a second). Photo and nameplate steps choose files from `scripts/help-shots/fake-camera/` (`nameplate.png`, `pump.jpg`) through the file
 chooser, in their scenarios.
 
 ### Map files

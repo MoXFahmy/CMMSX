@@ -540,6 +540,10 @@ test('domainFor (Task 17): each organization\'s mail domain, the one emailFor us
   assert.match(capture, /const g = \{ guide, lang: setup\.lang, org: setup\.org,/);
 });
 
+test('source check (M3): checkGuides refuses a guide with more than one scan action', () => {
+  assert.match(source('./capture.mjs'), /if \(scanArgs\(g\)\.length > 1\) throw new RunError\(/);
+});
+
 test('organizationSettings (E42): the settings PUT after the sample data turns cycle counting on and keeps the rest', () => {
   const current = {
     name: 'Demo Suit',

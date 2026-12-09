@@ -21,6 +21,7 @@ cd "$ROOT"
 source scripts/release-lib.sh
 
 die() { echo "release: $*" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || die "jq is needed for the release checks (brew install jq)."
 
 parse_release_args "$@" || die "usage: scripts/release.sh X.Y.Z [--no-bump] [--no-shots]"
 NEW=$RELEASE_NEW

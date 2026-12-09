@@ -278,13 +278,16 @@ equals "allowlist_clean: a missing file returns 2" "2" "$rc"
 allowlist_clean "$t21/bad.json" >/dev/null 2>&1; rc=$?
 equals "allowlist_clean: a non-JSON file returns 2" "2" "$rc"
 mkdir "$t21/nojq"
-(PATH="$t21/nojq" allowlist_clean "$t21/clean.json") >/dev/null 2>&1; rc=$?
+# shellcheck disable=SC2123 # a PATH without jq, on purpose
+(PATH="$t21/nojq"; hash -r; allowlist_clean "$t21/clean.json") >/dev/null 2>&1; rc=$?
 equals "allowlist_clean: no jq on the PATH returns 3" "3" "$rc"
 contains "release.sh names jq when allowlist_clean returns 3" '3) die "jq is needed for the help allowlist check (brew install jq)." ;;' "$(cat ./release.sh)"
 al_line=$(line_of 'allowlist_clean ')
 ns_end=$(awk 'f && /^fi$/ { print NR; exit } /^if \[ "\$RELEASE_NO_SHOTS" -eq 1 \]/ { f = 1 }' ./release.sh)
 check "release.sh checks the allowlist after the --no-shots block" 0 test -n "$al_line" -a -n "$ns_end" -a "${al_line:-0}" -gt "${ns_end:-999}"
 check "release.sh checks the allowlist before the Drive folder" 0 test -n "$al_line" -a "${al_line:-999}" -lt "${fd_line:-0}"
+jq_line=$(line_of 'command -v jq')
+check "release.sh checks for jq before its first jq use" 0 test -n "$jq_line" -a "${jq_line:-999}" -lt "${wn_line:-0}"
 rm -rf "$t21"
 rm -rf "$t22"
 
