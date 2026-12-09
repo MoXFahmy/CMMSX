@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "rep-schedule",
+  "kind": "task",
+  "device": "desktop",
+  "module": "reports",
+  "roles": ["engineer", "admin"],
+  "since": "0.46.0",
+  "routes": ["/reports", "/reports/:key", "/reports/schedules"],
+  "permissions": ["reports.view", "dashboards.manage"],
+  "title": { "en": "E-mail a report on a schedule", "ar": "أرسل تقريرًا بالبريد الإلكتروني حسب جدول" },
+  "summary": {
+    "en": "Save a report with its filters. CMX then e-mails it every week or month to the people who need it.",
+    "ar": "احفظ تقريرًا بمرشحاته. ثم يرسله CMX بالبريد الإلكتروني كل أسبوع أو كل شهر إلى من يحتاجونه."
+  },
+  "keywords": {
+    "en": ["schedule report", "e-mail report", "email report", "send report", "weekly report", "monthly report", "scheduled e-mail", "recipients", "saved report", "send now", "subscription", "automatic report"],
+    "ar": ["جدولة تقرير", "إرسال تقرير بالبريد", "بريد إلكتروني", "تقرير أسبوعي", "تقرير شهري", "رسائل مجدولة", "المستلمون", "تقرير محفوظ", "أرسل الآن", "اشتراك", "تقرير تلقائي", "إرسال إلى"]
+  },
+  "steps": [
+    { "shot": "report", "anchor": "rep.run.save",
+      "text": { "en": "First save the report you want to send. Set its filters, then press **[[rep.saved.saveAs]]**. Name it, and share it with the role of anyone else who gets it.",
+                "ar": "احفظ أولًا التقرير الذي تريد إرساله. اضبط مرشحاته، ثم اضغط زر **[[rep.saved.saveAs]]**. اكتب له اسمًا، وشاركه مع دور كل من سيستلمه غيرك." } },
+    { "shot": "saved", "anchor": "rep.run.schedule",
+      "text": { "en": "On **[[rep.title]]**, find it under **[[rep.saved.title]]**. Press **[[rep.schedule.sendByEmail]]**, the envelope on its card. Only people who may schedule reports see it.",
+                "ar": "في صفحة **[[rep.title]]**، ستجده في قسم **[[rep.saved.title]]**. اضغط زر **[[rep.schedule.sendByEmail]]**، وهو الظرف على بطاقته. ولا يظهر إلا لمن يحق له جدولة التقارير." } },
+    { "shot": "dialog", "anchor": "rep.schedule.day",
+      "text": { "en": "Under **[[rep.schedule.frequency]]**, keep **[[rep.schedule.weekly]]** or change it. Then select the **[[rep.schedule.day]]** and **[[rep.schedule.hour]]**, in your organization's time zone.",
+                "ar": "في قسم **[[rep.schedule.frequency]]**، أبقِ خيار **[[rep.schedule.weekly]]** أو غيّره. ثم اختر من قائمتي **[[rep.schedule.day]]** و**[[rep.schedule.hour]]**، بتوقيت مؤسستك." } },
+    { "shot": "dialog", "anchor": "rep.schedule.recipients",
+      "text": { "en": "In **[[rep.schedule.recipients]]**, select who gets it. Anyone but you must be allowed to see the report, and it must be shared with their role.",
+                "ar": "في قائمة **[[rep.schedule.recipients]]**، اختر من يستلمه. ويجب أن يُسمح لكل من تختاره غيرك برؤية التقرير، وأن تكون قد شاركت التقرير مع دوره." } },
+    { "shot": "dialog", "anchor": "rep.schedule.save",
+      "text": { "en": "Press **[[common.save]]**. Each e-mail carries the report as it is on the day it goes, with an Excel file.",
+                "ar": "اضغط زر **[[common.save]]**. وتحمل كل رسالة التقرير كما هو في يوم إرسالها، مع ملف Excel." } },
+    { "shot": "list", "anchor": "rep.schedules.first",
+      "text": { "en": "**[[rep.schedule.title]]** lists the schedules: what each one sends, when, to whom and its next run.",
+                "ar": "تعرض صفحة **[[rep.schedule.title]]** الجداول: ما يرسله كل جدول، ومتى، وإلى من، وموعد إرساله التالي." } },
+    { "shot": "list", "anchor": "rep.schedules.send-now",
+      "text": { "en": "To see how it looks, press **[[rep.schedule.sendNow]]**. The copy goes to you only.",
+                "ar": "لترى شكل الرسالة، اضغط زر **[[rep.schedule.sendNow]]**. وتصلك النسخة وحدك." } }
+  ],
+  "related": ["rep-run", "dash-cards", "rep-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "report": "rep-schedule-report" },
+    "start": "/reports",
+    "shots": [
+      { "id": "report", "do": [["goto", "/reports/wo-throughput"], ["wait", "rep.run.save"]] },
+      { "id": "saved", "do": [["goto", "/reports"], ["wait", "rep.run.schedule"]] },
+      { "id": "dialog", "crop": "modal", "do": [
+        ["open", "rep.run.schedule"],
+        ["wait", "rep.schedule.save"],
+        ["select", "rep.schedule.recipients", "Samir Nabil"],
+        ["press", "Tab"]
+      ] },
+      { "id": "list", "do": [
+        ["click", "rep.schedule.save"],
+        ["gone", "rep.schedule.save"],
+        ["goto", "/reports/schedules"],
+        ["wait", "rep.schedules.first"]
+      ] }
+    ]
+  }
+}

@@ -14,6 +14,11 @@ import { handleFormError, notifySuccess } from '@/components/utils';
 import { unitData, useUnits } from '@/components/ReferencePickers';
 import { formKey } from '@/components/formInit';
 import { toolFields } from '@/pages/people/qualifications';
+import { helpFirst } from '@/help/shell/anchor';
+
+/** The help anchors of the first store's Min, Re-order at and Max boxes (guide inv-levels); the re-order quantity has none. */
+const levelHelp = (k: string, i: number) =>
+  k === 'minLevel' ? helpFirst(i, 'inv.part.min') : k === 'reorderLevel' ? helpFirst(i, 'inv.part.reorder') : k === 'maxLevel' ? helpFirst(i, 'inv.part.max') : {};
 
 type Level = { storeId: string | null; bin: string; minLevel: number | ''; reorderLevel: number | ''; maxLevel: number | ''; reorderQuantity: number | ''; quantityOnHand?: number };
 type Values = {
@@ -99,23 +104,24 @@ export function PartFormPage() {
   if (editing && isLoading) return <Center h={300}><Loader /></Center>;
   const levels = form.getValues().levels;
   const usedStores = levels.map((l) => l.storeId);
-  const buttons = <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>;
+  // Drawn twice (the header and the foot of the form); only the header's Save carries the anchor, so it is on screen once.
+  const buttons = (helpProps?: { 'data-help'?: string }) => <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...helpProps} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>;
 
   return (
     <form onSubmit={submit}>
-      <PageHeader crumbs={[{ label: t('inv.title'), to: '/inventory' }, { label: editing ? part?.partNumber ?? '' : t('inv.newPart') }]} title={editing ? t('inv.editPart') : t('inv.newPart')} actions={buttons} />
+      <PageHeader crumbs={[{ label: t('inv.title'), to: '/inventory' }, { label: editing ? part?.partNumber ?? '' : t('inv.newPart') }]} title={editing ? t('inv.editPart') : t('inv.newPart')} actions={buttons({ 'data-help': 'inv.part.save' })} />
       <Grid>
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack>
             <Section title={t('inv.identification')}>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <TextInput label={t('inv.partNumber')} required disabled={editing} description={editing ? t('inv.partNumberFixed') : undefined} {...form.getInputProps('partNumber')} />
-                <TextInput label={t('common.description')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+                <TextInput data-help="inv.part.number" label={t('inv.partNumber')} required disabled={editing} description={editing ? t('inv.partNumberFixed') : undefined} {...form.getInputProps('partNumber')} />
+                <TextInput data-help="inv.part.description" label={t('common.description')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
                 <TextInput label={t('bilingual.descriptionAr')} dir="rtl" maxLength={300} style={{ gridColumn: 'span 2' }} {...form.getInputProps('nameAr')} />
               </SimpleGrid>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <Select label={t('inv.group')} data={(groups ?? []).map((g) => ({ value: g.id, label: g.name }))} clearable searchable {...form.getInputProps('groupId')} />
-                <Select label={t('inv.unit')} required data={unitData(units, form.getValues().unitOfMeasure)} searchable {...form.getInputProps('unitOfMeasure')} />
+                <Select data-help="inv.part.group" label={t('inv.group')} data={(groups ?? []).map((g) => ({ value: g.id, label: g.name }))} clearable searchable {...form.getInputProps('groupId')} />
+                <Select data-help="inv.part.unit" label={t('inv.unit')} required data={unitData(units, form.getValues().unitOfMeasure)} searchable {...form.getInputProps('unitOfMeasure')} />
                 <TextInput label={t('inv.barcode')} {...form.getInputProps('barcode')} />
               </SimpleGrid>
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -127,7 +133,7 @@ export function PartFormPage() {
             <Card p={0}>
               <Group justify="space-between" p="md">
                 <Stack gap={0}><Title order={5}>{t('inv.stockLevels')}</Title><Text fz="xs" c="dimmed">{t('inv.levelsHint')}</Text></Stack>
-                <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={(stores ?? []).length <= levels.length}
+                <Button data-help="inv.part.add-store" size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={(stores ?? []).length <= levels.length}
                   onClick={() => form.insertListItem('levels', { storeId: null, bin: '', minLevel: 0, reorderLevel: 0, maxLevel: 0, reorderQuantity: 0 })}>{t('inv.addStore')}</Button>
               </Group>
               <Table.ScrollContainer minWidth={720}>
@@ -137,10 +143,10 @@ export function PartFormPage() {
                     {levels.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text fz="sm" c="dimmed" ta="center" py="sm">{t('inv.noLevels')}</Text></Table.Td></Table.Tr>}
                     {levels.map((l, i) => (
                       <Table.Tr key={i}>
-                        <Table.Td><Select size="xs" aria-label={t('inv.store')} data={(stores ?? []).filter((s) => s.id === l.storeId || !usedStores.includes(s.id)).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
+                        <Table.Td><Select {...helpFirst(i, 'inv.part.store')} size="xs" aria-label={t('inv.store')} data={(stores ?? []).filter((s) => s.id === l.storeId || !usedStores.includes(s.id)).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
                           disabled={!!l.quantityOnHand} {...form.getInputProps(`levels.${i}.storeId`)} /></Table.Td>
-                        <Table.Td><TextInput size="xs" aria-label={t('inv.bin')} {...form.getInputProps(`levels.${i}.bin`)} /></Table.Td>
-                        {(['minLevel', 'reorderLevel', 'maxLevel', 'reorderQuantity'] as const).map((k) => <Table.Td key={k}><NumberInput size="xs" min={0} decimalScale={3} aria-label={k} {...form.getInputProps(`levels.${i}.${k}`)} /></Table.Td>)}
+                        <Table.Td><TextInput {...helpFirst(i, 'inv.part.bin')} size="xs" aria-label={t('inv.bin')} {...form.getInputProps(`levels.${i}.bin`)} /></Table.Td>
+                        {(['minLevel', 'reorderLevel', 'maxLevel', 'reorderQuantity'] as const).map((k) => <Table.Td key={k}><NumberInput {...levelHelp(k, i)} size="xs" min={0} decimalScale={3} aria-label={k} {...form.getInputProps(`levels.${i}.${k}`)} /></Table.Td>)}
                         <Table.Td><ActionIcon variant="subtle" color="red" disabled={!!l.quantityOnHand} aria-label={t('common.delete')} onClick={() => form.removeListItem('levels', i)}><IconTrash size={14} /></ActionIcon></Table.Td>
                       </Table.Tr>
                     ))}
@@ -155,21 +161,21 @@ export function PartFormPage() {
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack>
             <Section title={t('inv.purchasing')}>
-              <NumberInput label={t('inv.standardPrice')} min={0} decimalScale={4} thousandSeparator description={t('inv.standardPriceHint', { currency })} {...form.getInputProps('standardPrice')} />
-              <Select label={t('inv.preferredSupplier')} data={(suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))} clearable searchable {...form.getInputProps('preferredSupplierId')} />
+              <NumberInput data-help="inv.part.price" label={t('inv.standardPrice')} min={0} decimalScale={4} thousandSeparator description={t('inv.standardPriceHint', { currency })} {...form.getInputProps('standardPrice')} />
+              <Select data-help="inv.part.supplier" label={t('inv.preferredSupplier')} data={(suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))} clearable searchable {...form.getInputProps('preferredSupplierId')} />
               <NumberInput label={t('inv.leadTimeLabel')} min={0} suffix=" d" {...form.getInputProps('leadTimeDays')} />
               <MultiSelect label={t('inv.alternates')} data={altOptions} searchable clearable {...form.getInputProps('alternatePartIds')} />
             </Section>
             <Section title={t('inv.control')}>
-              <Checkbox label={t('inv.critical')} description={t('inv.criticalHint')} {...form.getInputProps('isCritical', { type: 'checkbox' })} />
+              <Checkbox data-help="inv.part.critical" label={t('inv.critical')} description={t('inv.criticalHint')} {...form.getInputProps('isCritical', { type: 'checkbox' })} />
               <Checkbox label={t('inv.shelfLife')} description={t('inv.shelfLifeHint')} {...form.getInputProps('isShelfItem', { type: 'checkbox' })} />
               <Checkbox label={t('inv.allowNegative')} description={t('inv.allowNegativeHint')} {...form.getInputProps('allowNegativeStock', { type: 'checkbox' })} />
               {editing
                 ? <Text fz="xs" c="dimmed">{t(part?.isSerialTracked ? 'units.formOn' : 'units.formOff')}</Text>
-                : <Checkbox label={t('units.serialTracked')} description={t('units.serialTrackedHint')} {...form.getInputProps('isSerialTracked', { type: 'checkbox' })} />}
+                : <Checkbox data-help="inv.part.serial" label={t('units.serialTracked')} description={t('units.serialTrackedHint')} {...form.getInputProps('isSerialTracked', { type: 'checkbox' })} />}
               {!editing && form.getValues().isSerialTracked &&
                 <NumberInput label={t('units.lifeMonths')} description={t('units.lifeHint')} min={1} max={600} {...form.getInputProps('unitLifeMonths')} />}
-              {serial && canSetTool && <Checkbox label={t('qual.part.isTool')} description={t('qual.part.isToolHint')} {...form.getInputProps('isTool', { type: 'checkbox' })} />}
+              {serial && canSetTool && <Checkbox data-help="inv.part.tool" label={t('qual.part.isTool')} description={t('qual.part.isToolHint')} {...form.getInputProps('isTool', { type: 'checkbox' })} />}
               {serial && canSetTool && form.values.isTool &&
                 <NumberInput label={t('qual.part.toolRate')} description={t('qual.part.toolRateHint')} min={0} max={100000} decimalScale={2} {...form.getInputProps('toolRate')} />}
               <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
@@ -177,7 +183,7 @@ export function PartFormPage() {
           </Stack>
         </Grid.Col>
       </Grid>
-      <Group justify="flex-end" mt="lg">{buttons}</Group>
+      <Group justify="flex-end" mt="lg">{buttons()}</Group>
     </form>
   );
 }

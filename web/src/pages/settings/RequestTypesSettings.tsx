@@ -49,7 +49,7 @@ export function RequestTypesSettings({ editable }: { editable: boolean }) {
     <Stack maw={1000}>
       <Group justify="space-between">
         <Text c="dimmed" fz="sm">{t('requestTypes.hint')}</Text>
-        <Group gap="xs"><TranslateButton list="request-types" refresh={[['request-types']]} />{editable && <Button leftSection={<IconPlus size={16} />} onClick={() => open(null)}>{t('requestTypes.new')}</Button>}</Group>
+        <Group gap="xs"><TranslateButton list="request-types" refresh={[['request-types']]} />{editable && <Button data-help="settings.request-types.new" leftSection={<IconPlus size={16} />} onClick={() => open(null)}>{t('requestTypes.new')}</Button>}</Group>
       </Group>
       <DataTable withTableBorder borderRadius="sm" minHeight={120} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')}
         columns={[
@@ -75,8 +75,8 @@ export function RequestTypesSettings({ editable }: { editable: boolean }) {
       <Modal opened={opened} onClose={m.close} title={editing ? editing.name : t('requestTypes.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <Group grow>
-            <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
+            <TextInput data-help="settings.request-types.code" label={t('common.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="settings.request-types.name" label={t('common.name')} required {...form.getInputProps('name')} />
             <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />
           </Group>
           <Group grow>
@@ -86,13 +86,13 @@ export function RequestTypesSettings({ editable }: { editable: boolean }) {
           </Group>
           <MultiSelect label={t('requestTypes.recipients')} description={t('requestTypes.recipientsHint')} searchable clearable
             data={requestRecipientOptions(people, everyone, form.values.recipientIds, (name) => t('requestTypes.cannotView', { name }))} {...form.getInputProps('recipientIds')} />
-          <Switch label={t('requestTypes.autoApprove')} description={t('requestTypes.autoApproveHint')} {...form.getInputProps('autoApprove', { type: 'checkbox' })} />
+          <Switch data-help="settings.request-types.auto-approve" label={t('requestTypes.autoApprove')} description={t('requestTypes.autoApproveHint')} {...form.getInputProps('autoApprove', { type: 'checkbox' })} />
           {form.values.autoApprove && (
             <Select label={t('requestTypes.team')} description={t('requestTypes.teamHint')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />
           )}
           {form.errors.autoApprove && <Text c="red" fz="sm">{form.errors.autoApprove}</Text>}
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit">{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.request-types.save" type="submit">{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Stack>

@@ -256,11 +256,11 @@ export function ImportSettings() {
   return (
     <Stack>
       <Card withBorder>
-        <Title order={4} mb={4}>{t('import.title')}</Title>
+        <Title data-help="settings.import.kind" order={4} mb={4}>{t('import.title')}</Title>
         <Text c="dimmed" fz="sm" mb="md">{t('import.intro')}</Text>
         <Text fw={600} mb="xs">{t('import.step1')}</Text>
         <Group>
-          <Button component="a" href={`/api/import/template${lang}`} variant="default" leftSection={<IconFileSpreadsheet size={16} />}>{t('import.template')}</Button>
+          <Button data-help="settings.import.template" component="a" href={`/api/import/template${lang}`} variant="default" leftSection={<IconFileSpreadsheet size={16} />}>{t('import.template')}</Button>
           <Button component="a" href={`/api/import/current${lang}`} variant="default" leftSection={<IconDownload size={16} />}>{t('import.current')}</Button>
         </Group>
         <Text fw={600} mt="lg">{t('import.specSheet')}</Text>
@@ -272,7 +272,7 @@ export function ImportSettings() {
         </Group>
         <Text fw={600} mt="lg" mb="xs">{t('import.step2')}</Text>
         <Group align="end">
-          <FileInput w={320} accept=".xlsx,.csv" placeholder={t('import.choose')} value={file} onChange={setFile} clearable leftSection={<IconUpload size={16} />} />
+          <FileInput data-help="settings.import.file" w={320} accept=".xlsx,.csv" placeholder={t('import.choose')} value={file} onChange={setFile} clearable leftSection={<IconUpload size={16} />} />
           <Button onClick={() => send('check')} loading={busy === 'check'} disabled={!file || busy !== null || !!running}>{t('import.check')}</Button>
         </Group>
       </Card>
@@ -292,7 +292,7 @@ export function ImportSettings() {
       {result?.stopped && <Alert color="orange" icon={<IconAlertTriangle size={18} />}>{result.stopped}</Alert>}
 
       {result && !result.stopped && sum && (
-        <Card withBorder>
+        <Card data-help="settings.import.check" withBorder>
           {result.saved
             ? <Alert color="teal" icon={<IconCheck size={18} />} mb="md">{t('import.done', { saved: sum.new + sum.changed, skipped: sum.problems })}</Alert>
             : <Title order={5} mb="sm">{t('import.step3')}</Title>}
@@ -325,7 +325,7 @@ export function ImportSettings() {
 
           <Group>
             {!result.saved && (
-              <Button onClick={() => send('run')} loading={busy === 'run'} disabled={!canImport(job, checked, file) || busy !== null || !!running}>
+              <Button data-help="settings.import.run" onClick={() => send('run')} loading={busy === 'run'} disabled={!canImport(job, checked, file) || busy !== null || !!running}>
                 {t('import.run')}
               </Button>
             )}

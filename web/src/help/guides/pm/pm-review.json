@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "pm-review",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm/review"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Review PM intervals", "ar": "راجع فواصل الصيانة الوقائية" },
+  "summary": {
+    "en": "See each PM's last 12 months and whether its interval should be shorter or longer. Nothing changes until you apply a suggestion.",
+    "ar": "اطّلع على آخر 12 شهرًا من سجل كل جدول صيانة وقائية، وهل ينبغي تقصير فاصله أو إطالته. ولا يتغير شيء حتى تطبّق اقتراحًا."
+  },
+  "keywords": {
+    "en": ["review", "PM review", "interval", "shorten interval", "lengthen interval", "PM compliance", "on time", "breakdowns", "optimise PM", "too new", "suggestion"],
+    "ar": ["المراجعة", "مراجعة الصيانة الوقائية", "الفاصل", "تقصير الفاصل", "إطالة الفاصل", "الالتزام بالصيانة", "في الوقت", "الأعطال", "تحسين الصيانة الوقائية", "حديثة جدًا", "اقتراح"]
+  },
+  "steps": [
+    { "shot": "review", "anchor": "pm.review.show",
+      "text": { "en": "In **[[pmReview.show]]**, select **[[pmReview.filter.all]]** to list every PM, not only those that need action.",
+                "ar": "من قائمة **[[pmReview.show]]**، اختر خيار **[[pmReview.filter.all]]** لعرض كل الجداول، لا ما يحتاج منها إلى إجراء فقط." } },
+    { "shot": "review", "anchor": "pm.review.first",
+      "text": { "en": "Each row shows the PM's **[[pmReview.interval]]**, its last 12 months and a suggestion. The **[[pmReview.why]]** column gives the reasons.",
+                "ar": "يعرض كل صف عمود **[[pmReview.interval]]** للجدول وسجل آخر 12 شهرًا واقتراحًا. ويبيّن عمود **[[pmReview.why]]** الأسباب." } },
+    { "shot": null, "noShot": "Apply shows only on a row that suggests a new interval, so it is not pictured here.",
+      "text": { "en": "When a row suggests **[[pmReview.suggestion.Shorten]]** or **[[pmReview.suggestion.Lengthen]]**, press **[[pmReview.apply]]**, then confirm the new interval.",
+                "ar": "إذا ظهر في صف اقتراح **[[pmReview.suggestion.Shorten]]** أو **[[pmReview.suggestion.Lengthen]]**، فاضغط زر **[[pmReview.apply]]**، ثم أكّد الفاصل الجديد." } },
+    { "shot": "review", "note": "tip",
+      "text": { "en": "A PM marked **[[pmReview.suggestion.TooNew]]** has too little history yet. Review it again after a few months.",
+                "ar": "الجدول الذي يحمل وسم **[[pmReview.suggestion.TooNew]]** سجله قصير بعد. راجعه مرة أخرى بعد بضعة أشهر." } }
+  ],
+  "related": ["pm-time", "pm-forecast", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/pm/review",
+    "shots": [
+      { "id": "review", "do": [["goto", "/pm/review"], ["select", "pm.review.show", "[[pmReview.filter.all]]"], ["wait", "pm.review.first"]] }
+    ]
+  }
+}

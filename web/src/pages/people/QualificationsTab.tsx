@@ -12,6 +12,7 @@ import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { QUALIFICATION_KINDS, kindLabel, qualificationBody, qualificationName, qualificationValues, usedByLine, type Qualification, type QualificationKind, type QualificationValues } from './qualifications';
+import { helpFirst } from '@/help/shell/anchor';
 
 const blank: QualificationValues = { code: '', name: '', nameAr: '', kind: 'Licence', validityMonths: '', remindDays: 30, isActive: true };
 
@@ -43,12 +44,12 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
       <Group justify="space-between" p="md">
         <Text c="dimmed" fz="sm" maw={620}>{t('qual.hint')}</Text>
         {editable && <Group gap="xs"><TranslateButton list="qualifications" refresh={[['qualifications']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.new')}</Button></Group>}
+          <Button data-help="ppl.qualifications.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.new')}</Button></Group>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
         columns={[
-          { accessor: 'name', title: t('common.name'), render: (x) => <Stack gap={0}><Text fz="sm" fw={500}>{qualificationName(x)}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
+          { accessor: 'name', title: t('common.name'), render: (x, i) => <Stack {...helpFirst(i, 'ppl.qualifications.first')} gap={0}><Text fz="sm" fw={500}>{qualificationName(x)}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
           { accessor: 'kind', title: t('qual.kindLabel'), render: (x) => kindLabel(x.kind, t) },
           { accessor: 'validityMonths', title: t('qual.validity'), textAlign: 'right', render: (x) => (x.validityMonths ? x.validityMonths : <Text fz="sm" c="dimmed">{t('qual.noExpiry')}</Text>) },
           { accessor: 'usedBy', title: t('qual.usedBy'), render: (x) => (x.usedBy ? <Text fz="xs" c="dimmed">{usedByLine(x.usedBy, t)}</Text> : null) },
@@ -57,14 +58,14 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
       {editable && <Modal opened={opened} onClose={m.close} title={editing ? t('qual.edit') : t('qual.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="ppl.qualification.code" label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.qualification.name" label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={100} {...form.getInputProps('nameAr')} />
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <Select label={t('qual.kindLabel')} required allowDeselect={false} data={QUALIFICATION_KINDS.map((k) => ({ value: k, label: kindLabel(k, t) }))}
               value={form.values.kind} onChange={(v) => v && form.setFieldValue('kind', v as QualificationKind)} error={form.errors.kind} />
-            <NumberInput label={t('qual.validity')} description={t('qual.validityHint')} min={1} max={120} allowDecimal={false} {...form.getInputProps('validityMonths')} />
+            <NumberInput data-help="ppl.qualification.validity" label={t('qual.validity')} description={t('qual.validityHint')} min={1} max={120} allowDecimal={false} {...form.getInputProps('validityMonths')} />
             <NumberInput label={t('qual.remind')} min={0} max={180} allowDecimal={false} {...form.getInputProps('remindDays')} />
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
@@ -72,7 +73,7 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
             {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(qualificationName(editing), async () => {
               try { await del(`/qualifications/${editing.id}`); await qc.invalidateQueries({ queryKey: ['qualifications'] }); m.close(); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.qualification.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Group>
         </Stack></form>
       </Modal>}

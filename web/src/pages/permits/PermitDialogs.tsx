@@ -90,7 +90,7 @@ const Footer = ({ onClose, busy, disabled, label, color, onGo, dismiss }: { onCl
   return (
     <Group justify="flex-end">
       <Button variant="default" onClick={onClose}>{dismiss ?? t('common.cancel')}</Button>
-      <Button color={color} loading={busy} disabled={disabled} onClick={onGo}>{label}</Button>
+      <Button data-help="permit.dialog.save" color={color} loading={busy} disabled={disabled} onClick={onGo}>{label}</Button>
     </Group>
   );
 };
@@ -117,7 +117,7 @@ export function ReasonDialogBody({ permit, move, onClose, onDone }: Props & { mo
   return (
     <Stack gap="sm">
       <Text fz="sm">{t(`permits.${move}Text`, { number: permit.number })}</Text>
-      <Textarea label={t('permits.reason')} required autosize minRows={2} maxLength={500} data-autofocus value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
+      <Textarea data-help="permit.dialog.reason" label={t('permits.reason')} required autosize minRows={2} maxLength={500} data-autofocus value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
       <Footer onClose={onClose} busy={busy} disabled={!reason.trim()} color={move === 'cancel' ? 'red' : undefined} label={t(`permits.${move}`)}
         dismiss={move === 'cancel' ? t('permits.keepPermit') : undefined}
         onGo={() => void run(() => post(`/permits/${permit.id}/${move}`, { reason: reason.trim(), rowVersion: permit.rowVersion }), t(`permits.${move}Done`, { number: permit.number }))} />
@@ -186,7 +186,7 @@ export function CloseDialog({ permit, onClose, onDone }: Props) {
       <Stack gap="sm">
         <Text fz="sm">{t('permits.closeText', { number: permit.number })}</Text>
         <Textarea label={t('permits.closeNote')} autosize minRows={2} maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-        <TextInput label={t('permits.handBackBy')} required maxLength={200} value={handBackName} onChange={(e) => setHandBackName(e.currentTarget.value)} />
+        <TextInput data-help="permit.dialog.hand-back" label={t('permits.handBackBy')} required maxLength={200} value={handBackName} onChange={(e) => setHandBackName(e.currentTarget.value)} />
         <SignaturePad label={t('permits.handBackSignature')} {...sig.pad('handBack')} />
         <SignaturePad label={t('permits.issuerSignature')} {...sig.pad('issuer')} />
         <Missing lines={missing} />
@@ -250,7 +250,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
     <Stack gap="md">
       {permit.contractorNote && <Alert color="yellow" variant="light">{permit.contractorNote}</Alert>}
       {type.questions.length > 0 && (
-        <Stack gap="xs">
+        <Stack data-help="permit.dialog.questions" gap="xs">
           <Text fw={600}>{t('permits.questions')}</Text>
           {type.questions.map((q, i) => (
             <Group key={i} justify="space-between" wrap="nowrap" align="flex-start">

@@ -51,7 +51,7 @@ export function BrandsSettings({ editable }: { editable: boolean }) {
     <Card>
       <Group justify="space-between" mb="xs" wrap="wrap">
         <div><Title order={5}>{t('brands.title')}</Title><Text fz="sm" c="dimmed">{t('brands.hint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open({ kind: 'brand', name: '', isActive: true })}>{t('brands.new')}</Button>}
+        {editable && <Button data-help="settings.brands.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open({ kind: 'brand', name: '', isActive: true })}>{t('brands.new')}</Button>}
       </Group>
       <Grid>
         <Grid.Col span={{ base: 12, md: 6 }}>
@@ -99,9 +99,9 @@ export function BrandsSettings({ editable }: { editable: boolean }) {
       </Grid>
       <Modal opened={opened} onClose={m.close} title={editing?.kind === 'model' ? (editing.id ? t('brands.editModel') : t('brands.newModel')) : (editing?.id ? t('brands.edit') : t('brands.new'))}>
         {editing && <Stack>
-          <TextInput label={t('common.name')} required maxLength={100} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} data-autofocus />
+          <TextInput data-help="settings.brands.name" label={t('common.name')} required maxLength={100} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} data-autofocus />
           <Switch label={t('common.active')} checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.currentTarget.checked })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button loading={busy} disabled={!editing.name.trim()} onClick={save}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.brands.save" loading={busy} disabled={!editing.name.trim()} onClick={save}>{t('common.save')}</Button></Group>
         </Stack>}
       </Modal>
     </Card>

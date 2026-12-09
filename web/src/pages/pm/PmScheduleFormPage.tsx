@@ -173,22 +173,22 @@ export function PmScheduleFormPage() {
               qc.invalidateQueries({ queryKey: ['pm-schedule', id] }), qc.invalidateQueries({ queryKey: ['pm-forecast'] }), qc.invalidateQueries({ queryKey: ['work-orders'] })]))}>
               {t('pm.generateNextNow')}</Button>
           </Tooltip>}
-          {editing && <Button variant="light" onClick={() => setOccurrences(true)}>{t('pm12.occurrences')}</Button>}
+          {editing && <Button data-help="pm.form.occurrences" variant="light" onClick={() => setOccurrences(true)}>{t('pm12.occurrences')}</Button>}
           {editable && editing && <Button variant="subtle" onClick={ownTemplate}>{t('pm12.ownTemplate')}</Button>}
           {editable && editing && <Button variant="subtle" color="red" onClick={() => confirmDelete(s!.code, async () => { try { await del(`/pm-schedules/${id}`); await qc.invalidateQueries({ queryKey: ['pm-schedules'] }); navigate('/pm/schedules'); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Button>}
-          {editable && <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>}
+          {editable && <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button data-help="pm.form.save" type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>}
         </>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
             <Card><Stack gap="sm">
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <TextInput label={t('pm.code')} placeholder={t('pm.autoPlaceholder')} {...form.getInputProps('code')} />
-                <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+                <TextInput data-help="pm.form.code" label={t('pm.code')} placeholder={t('pm.autoPlaceholder')} {...form.getInputProps('code')} />
+                <TextInput data-help="pm.form.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
                 <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={300} style={{ gridColumn: 'span 2' }} {...form.getInputProps('nameAr')} />
               </SimpleGrid>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <Select label={t('pm.task')} required searchable data={taskOpts} {...form.getInputProps('pmTaskId')} />
+                <Select data-help="pm.form.template" label={t('pm.task')} required searchable data={taskOpts} {...form.getInputProps('pmTaskId')} />
                 <Select label={t('wo.trade')} clearable data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('tradeId')} />
                 {(teams?.length ?? 0) > 0 && <Select label={t('teams.team')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')}
                   onChange={(id) => { form.setFieldValue('teamId', id); if (!id) form.setFieldValue('addTeamMembers', false); }} />}
@@ -202,13 +202,13 @@ export function PmScheduleFormPage() {
               </SimpleGrid>
               <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
             </Stack></Card>
-            <Card><Stack gap="sm">
+            <Card data-help="pm.form.assets"><Stack gap="sm">
               <Group justify="space-between" wrap="wrap" gap="xs">
                 <Title order={5}>{t('pm.target')}</Title>
                 <SegmentedControl size="xs" value={v.target} onChange={(x) => form.setValues({ target: x as Target, type: x === 'several' && v.type === 'Meter' ? 'FixedInterval' : v.type, meterId: x === 'asset' ? v.meterId : null })}
                   data={[{ value: 'asset', label: t('pm.targetAsset') }, { value: 'location', label: t('pm.targetLocation') }, { value: 'several', label: t('pm.targetSeveral') }, { value: 'group', label: t('assetGroups.one') }]} />
               </Group>
-              <PlacePicker mode="form" withAsset={v.target === 'asset'} value={{ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }}
+              <PlacePicker siteHelp={{ 'data-help': 'pm.form.site' }} assetHelp={{ 'data-help': 'pm.form.asset' }} mode="form" withAsset={v.target === 'asset'} value={{ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }}
                 onChange={(pv) => form.setValues({ ...pv, ...(pv.siteId !== v.siteId ? { roundAssets: [] } : {}), ...(pv.assetId !== v.assetId ? { meterId: null } : {}) })}
                 errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: v.target === 'asset' ? err('assetId') : undefined }} assetLabel={t('wo.asset')}
                 initialAsset={s?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
@@ -224,7 +224,7 @@ export function PmScheduleFormPage() {
               <Title order={5}>{t('pm.type')}</Title>
               <Radio.Group value={v.type} onChange={(x) => form.setValues({ type: x, basis: x === 'DayOfWeekInMonth' || x === 'DateOfMonth' ? 'Scheduled' : v.basis })}>
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                  {PM_TYPES.map((x) => <Radio.Card key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
+                  {PM_TYPES.map((x) => <Radio.Card {...(x === 'Meter' ? { 'data-help': 'pm.form.type-meter' } : {})} key={x} value={x} p="sm" radius="md" disabled={(editing && (s?.generationCount ?? 0) > 0 && x !== s?.type) || (x === 'Meter' && (v.target === 'several' || v.target === 'group'))}>
                     <Group wrap="nowrap" align="flex-start"><Radio.Indicator /><div><Text fw={500} fz="sm">{t(`pm.types.${x}`)}</Text><Text fz="xs" c="dimmed">{t(`pm.typeHints.${x}`)}</Text></div></Group>
                   </Radio.Card>)}
                 </SimpleGrid>
@@ -232,15 +232,15 @@ export function PmScheduleFormPage() {
               {v.type === 'Meter' && (
                 <>
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                    <Select label={t('pm.meter')} required data={(meters ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name} (${m.unit})` }))} disabled={!v.assetId} error={err('meterId')}
+                    <Select data-help="pm.form.meter" label={t('pm.meter')} required data={(meters ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name} (${m.unit})` }))} disabled={!v.assetId} error={err('meterId')}
                       {...form.getInputProps('meterId')} description={v.assetId && !meters?.length ? <Anchor component={Link} to={`/assets/${v.assetId}`} fz="xs">{t('pm.newMeter')}</Anchor> : undefined} />
                     <SegmentedControl value={v.meterTrigger} onChange={(x) => form.setFieldValue('meterTrigger', x)} data={[{ value: 'Incremental', label: t('pm.triggers.Incremental') }, { value: 'Threshold', label: t('pm.triggers.Threshold') }]} mt={24} />
                   </SimpleGrid>
                   {v.meterTrigger === 'Incremental' ? (
                     <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                      <NumberInput label={t('pm.meterInterval')} min={0} decimalScale={3} {...form.getInputProps('meterInterval')} />
-                      <NumberInput label={t('pm.nextDueReading')} min={0} decimalScale={3} {...form.getInputProps('nextDueReading')} placeholder={t('pm.nextReadingPlaceholder')} />
-                      <Switch label={t('pm.timeBased')} mt={28} {...form.getInputProps('timeBased', { type: 'checkbox' })} />
+                      <NumberInput data-help="pm.form.meter-interval" label={t('pm.meterInterval')} min={0} decimalScale={3} {...form.getInputProps('meterInterval')} />
+                      <NumberInput data-help="pm.form.next-reading" label={t('pm.nextDueReading')} min={0} decimalScale={3} {...form.getInputProps('nextDueReading')} placeholder={t('pm.nextReadingPlaceholder')} />
+                      <Switch data-help="pm.form.time-based" label={t('pm.timeBased')} mt={28} {...form.getInputProps('timeBased', { type: 'checkbox' })} />
                     </SimpleGrid>
                   ) : (
                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -256,9 +256,9 @@ export function PmScheduleFormPage() {
                 <>
                   {(v.type === 'FixedInterval' || v.type === 'Meter') && (
                     <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                      <NumberInput label={t('pm.every')} min={1} {...form.getInputProps('frequency')} />
-                      <Select label={t('pm.unit')} data={FREQ_UNITS.map((x) => ({ value: x, label: t(`pm.units.${x}`) }))} {...form.getInputProps('unit')} />
-                      <Select label={t('pm.basis')} data={['Scheduled', 'Actual'].map((x) => ({ value: x, label: t(`pm.bases.${x}`) }))} disabled={editing && (s?.generationCount ?? 0) > 0} {...form.getInputProps('basis')} />
+                      <NumberInput data-help="pm.form.every" label={t('pm.every')} min={1} {...form.getInputProps('frequency')} />
+                      <Select data-help="pm.form.unit" label={t('pm.unit')} data={FREQ_UNITS.map((x) => ({ value: x, label: t(`pm.units.${x}`) }))} {...form.getInputProps('unit')} />
+                      <Select data-help="pm.form.basis" label={t('pm.basis')} data={['Scheduled', 'Actual'].map((x) => ({ value: x, label: t(`pm.bases.${x}`) }))} disabled={editing && (s?.generationCount ?? 0) > 0} {...form.getInputProps('basis')} />
                     </SimpleGrid>
                   )}
                   {v.type === 'FixedInterval' && v.basis === 'Actual' && <Text fz="xs" c="dimmed" mt={-6}>{t('pm.basisHint')}</Text>}
@@ -279,9 +279,9 @@ export function PmScheduleFormPage() {
                   <SimpleGrid cols={{ base: 1, sm: 3 }}>
                     {editing && (s?.generationCount ?? 0) > 0
                       ? <DateInput label={t('pm.nextDueOverride')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('nextDueDate')} />
-                      : <DateInput label={t('pm.startDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('startDate')} />}
-                    <NumberInput label={t('pm.workPeriod')} min={1} disabled={v.type === 'DateOfMonth' && v.wholeMonth} {...form.getInputProps('workPeriodDays')} />
-                    <NumberInput label={t('pm.leadDays')} min={0} max={90} {...form.getInputProps('leadDays')} />
+                      : <DateInput data-help="pm.form.start" label={t('pm.startDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('startDate')} />}
+                    <NumberInput data-help="pm.form.calendar" label={t('pm.workPeriod')} min={1} disabled={v.type === 'DateOfMonth' && v.wholeMonth} {...form.getInputProps('workPeriodDays')} />
+                    <NumberInput data-help="pm.form.lead-days" label={t('pm.leadDays')} min={0} max={90} {...form.getInputProps('leadDays')} />
                   </SimpleGrid>
                 </>
               )}
@@ -367,9 +367,9 @@ function GroupTarget({ form, siteId, saved, error, locked }: {
   return (
     <Stack gap="xs">
       <Group align="flex-end" wrap="wrap">
-        <Select label={t('assetGroups.one')} required searchable data={groupData(groups, siteId, v.assetGroupId)} value={v.assetGroupId}
+        <Select data-help="pm.form.group" label={t('assetGroups.one')} required searchable data={groupData(groups, siteId, v.assetGroupId)} value={v.assetGroupId}
           onChange={(x) => form.setFieldValue('assetGroupId', x)} error={error} style={{ flex: 1, minWidth: 220 }} />
-        <SegmentedControl size="xs" disabled={locked} value={v.multiAssetMode} onChange={(x) => form.setFieldValue('multiAssetMode', x as V['multiAssetMode'])}
+        <SegmentedControl data-help="pm.form.multi-mode" size="xs" disabled={locked} value={v.multiAssetMode} onChange={(x) => form.setFieldValue('multiAssetMode', x as V['multiAssetMode'])}
           data={[{ value: 'Round', label: t('pm12.round') }, { value: 'Group', label: t('pm12.group') }]} />
       </Group>
       <Text fz="xs" c="dimmed">{t('assetGroups.pmHint')}</Text>

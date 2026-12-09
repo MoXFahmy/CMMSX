@@ -58,13 +58,13 @@ export function FmeaPage() {
           <TranslateButton list="failure-modes" refresh={[['fmea-modes'], ['fmea-mode']]} />
           {aiOn(ai) && (
             <Tooltip label={usedUpText} disabled={!usedUpText} multiline w={260} withArrow>
-              <span><Button variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={drafting} disabled={draftOpen || usedUp} onClick={() => void askDraft()}>{t('fmea.aiDraft')}</Button></span>
+              <span><Button data-help="fmea.page.ai-draft" variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={drafting} disabled={draftOpen || usedUp} onClick={() => void askDraft()}>{t('fmea.aiDraft')}</Button></span>
             </Tooltip>
           )}
-          {tab === 'modes' && <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>{t('fmea.newMode')}</Button>}
+          {tab === 'modes' && <Button data-help="fmea.page.new-mode" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>{t('fmea.newMode')}</Button>}
         </Group>} />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List mb="lg">
+        <Tabs.List data-help="fmea.page.tabs" mb="lg">
           {TABS.map((x) => <Tabs.Tab key={x} value={x}>{t(`fmea.tab.${x}`)}</Tabs.Tab>)}
         </Tabs.List>
         <Tabs.Panel value="modes">

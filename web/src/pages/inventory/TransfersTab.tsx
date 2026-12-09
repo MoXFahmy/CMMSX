@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconPlus } from '@tabler/icons-react';
 import { get } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { P, useAuth } from '@/auth/AuthContext';
 import { useStores } from '@/components/PartPicker';
 import { fmtDate, fmtPrice } from '@/components/utils';
@@ -24,8 +25,8 @@ export function TransfersView({ rows, currency, onOpen }: { rows: ShipmentRow[];
         </Table.Tr></Table.Thead>
         <Table.Tbody>
           {rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" fz="sm" ta="center">{t('inv.ship.empty')}</Text></Table.Td></Table.Tr>}
-          {rows.map((r) => (
-            <Table.Tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => onOpen(r.id)}>
+          {rows.map((r, i) => (
+            <Table.Tr key={r.id} {...helpFirst(i, 'inv.transfers.first')} style={{ cursor: 'pointer' }} onClick={() => onOpen(r.id)}>
               <Table.Td fw={600}>{r.number}</Table.Td>
               <Table.Td>{r.from ? `${r.from.code} · ${r.from.name}` : '—'}</Table.Td>
               <Table.Td>{r.to ? `${r.to.code} · ${r.to.name}` : '—'}</Table.Td>
@@ -63,7 +64,7 @@ export function TransfersTab() {
         </Group>
         <Group>
           <Text fz="sm">{t('inv.ship.valueInTransit')}: <b>{fmtPrice(inTransit, currency)}</b></Text>
-          {canTransact && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('inv.ship.new')}</Button>}
+          {canTransact && <Button data-help="inv.transfers.new" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('inv.ship.new')}</Button>}
         </Group>
       </Group>
       <TransfersView rows={data ?? []} currency={currency} onOpen={setOpenId} />

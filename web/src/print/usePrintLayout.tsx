@@ -43,7 +43,7 @@ export function usePrintLayout(paper: Paper, recordId: string | undefined, extra
 }
 
 /** "Layout": every layout of the paper, the record's own first. Not printed. */
-export function LayoutChooser({ layout, matched, layouts, onChange }: { layout?: PrintLayout; matched?: PrintLayout; layouts: PrintLayout[]; onChange: (id: string) => void }) {
+export function LayoutChooser({ layout, matched, layouts, onChange, helpProps }: { layout?: PrintLayout; matched?: PrintLayout; layouts: PrintLayout[]; onChange: (id: string) => void; helpProps?: { 'data-help'?: string } }) {
   const { t } = useTranslation();
   if (!layout || !matched) return null;
   const builtIn = builtInLayout(layout.paper);
@@ -56,7 +56,7 @@ export function LayoutChooser({ layout, matched, layouts, onChange }: { layout?:
   if (data.length < 2) return null;
   return (
     <Group justify="center" className="no-print" mb="md">
-      <Select label={t('print.layout')} data={data} value={layout.id} onChange={(v) => v && onChange(v)} allowDeselect={false} w={320} />
+      <Select {...helpProps} label={t('print.layout')} data={data} value={layout.id} onChange={(v) => v && onChange(v)} allowDeselect={false} w={320} />
     </Group>
   );
 }

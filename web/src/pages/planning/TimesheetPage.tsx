@@ -12,6 +12,7 @@ import { confirmDelete } from '@/components/confirm';
 import { teamOptions, useTeams } from '@/components/teams';
 import { WorkOrderPicker } from '@/components/WorkOrderPicker';
 import { fmtQty, notifyError, notifySuccess } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { dayTotals, weekCell, type TimesheetDay, type TimesheetRow, type TimesheetWeek } from './timesheet';
 
 type Editing = { workOrderId: string; number: string; entry?: TimesheetRow['entries'][number] };
@@ -34,7 +35,7 @@ export function TimesheetPage() {
     <>
       <PageHeader title={t('timesheet.title')} subtitle={t('timesheet.subtitle')} />
       <Tabs value={tab} onChange={(v) => set({ tab: v === 'week' ? 'week' : null })}>
-        {others && <Tabs.List mb="sm"><Tabs.Tab value="day">{t('timesheet.day')}</Tabs.Tab><Tabs.Tab value="week">{t('timesheet.week')}</Tabs.Tab></Tabs.List>}
+        {others && <Tabs.List data-help="plan.timesheet.tabs" mb="sm"><Tabs.Tab value="day">{t('timesheet.day')}</Tabs.Tab><Tabs.Tab value="week">{t('timesheet.week')}</Tabs.Tab></Tabs.List>}
         <Tabs.Panel value="day"><Day date={date} employeeId={employeeId} others={others} set={set} /></Tabs.Panel>
         {others && <Tabs.Panel value="week"><Week date={date} set={set} /></Tabs.Panel>}
       </Tabs>
@@ -61,7 +62,7 @@ function Day({ date, employeeId, others, set }: { date: string; employeeId: stri
     <Stack gap="sm">
       <Card p="sm">
         <Group gap="sm" wrap="wrap">
-          {others && <Select size="xs" w={220} placeholder={t('timesheet.me')} clearable searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))}
+          {others && <Select data-help="plan.timesheet.me" size="xs" w={220} placeholder={t('timesheet.me')} clearable searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))}
             value={employeeId} onChange={(v) => set({ employeeId: v })} />}
           <Group gap={4}>
             <ActionIcon variant="default" onClick={() => shift(-1)} aria-label={t('planning.previous')}><IconChevronLeft size={16} className="mirror-rtl" /></ActionIcon>
@@ -81,7 +82,7 @@ function Day({ date, employeeId, others, set }: { date: string; employeeId: stri
                 <Table.Th ta="end">{t('timesheet.overtime')}</Table.Th><Table.Th>{t('common.notes')}</Table.Th><Table.Th w={110} /></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {data.rows.length === 0 && <Table.Tr><Table.Td colSpan={5}><Text c="dimmed" fz="sm">{t('timesheet.nothing')}</Text></Table.Td></Table.Tr>}
-                {data.rows.map((r) => (r.entries.length === 0 ? [undefined] : r.entries).map((e, i) => (
+                {data.rows.map((r, ri) => (r.entries.length === 0 ? [undefined] : r.entries).map((e, i) => (
                   <Table.Tr key={`${r.workOrderId}-${e?.id ?? 'none'}`}>
                     <Table.Td>{i === 0 && <><Anchor component={Link} to={`/work-orders/${r.workOrderId}`} fz="sm" fw={600}>{r.number}</Anchor>
                       <Text fz="xs" c="dimmed" lineClamp={1}>{r.title}</Text>{r.closed && <Badge size="xs" color="gray">{t('timesheet.closed')}</Badge>}</>}</Table.Td>
@@ -90,7 +91,7 @@ function Day({ date, employeeId, others, set }: { date: string; employeeId: stri
                     <Table.Td><Text fz="sm" lineClamp={1}>{e?.notes}</Text></Table.Td>
                     <Table.Td>{canLog && !r.closed && (
                       <Group gap={2} justify="flex-end" wrap="nowrap">
-                        {e && <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => setEditing({ workOrderId: r.workOrderId, number: r.number, entry: e })}><IconEdit size={14} /></ActionIcon>}
+                        {e && <ActionIcon {...helpFirst(data.rows.slice(0, ri).filter((x) => !x.closed).reduce((a, x) => a + x.entries.length, 0) + i, 'plan.timesheet.first')} variant="subtle" aria-label={t('common.edit')} onClick={() => setEditing({ workOrderId: r.workOrderId, number: r.number, entry: e })}><IconEdit size={14} /></ActionIcon>}
                         {e && <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => confirmDelete(`${r.number} · ${fmtQty(e.hours)} h`, async () => {
                           try { await del(`/work-orders/${r.workOrderId}/labor/${e.id}`); await refresh(); } catch (err) { notifyError(err); }
                         })}><IconTrash size={14} /></ActionIcon>}
@@ -111,7 +112,7 @@ function Day({ date, employeeId, others, set }: { date: string; employeeId: stri
           {canLog && (
             <Group p="sm" gap="xs" align="flex-end">
               <div style={{ flex: 1, maxWidth: 360 }}><WorkOrderPicker value={other} onChange={setOther} label={t('timesheet.otherWorkOrder')} /></div>
-              <Button size="xs" variant="light" disabled={!other} onClick={() => other && setEditing({ workOrderId: other, number: '' })}>{t('timesheet.addHours')}</Button>
+              <Button data-help="plan.timesheet.add" size="xs" variant="light" disabled={!other} onClick={() => other && setEditing({ workOrderId: other, number: '' })}>{t('timesheet.addHours')}</Button>
             </Group>
           )}
         </Card>
@@ -142,11 +143,11 @@ function EntryModal({ editing, employeeId, date, onClose, onSaved }: { editing: 
     <Modal opened onClose={onClose} title={`${t('timesheet.addHours')}${editing.number ? ` · ${editing.number}` : ''}`}>
       <Stack>
         <Group grow>
-          <NumberInput label={t('timesheet.hours')} min={0} max={24} step={0.25} decimalScale={2} value={hours} onChange={(v) => setHours(v === '' ? '' : Number(v))} data-autofocus />
+          <NumberInput data-help="plan.timesheet.hours" label={t('timesheet.hours')} min={0} max={24} step={0.25} decimalScale={2} value={hours} onChange={(v) => setHours(v === '' ? '' : Number(v))} data-autofocus />
           <NumberInput label={t('timesheet.overtime')} min={0} max={24} step={0.25} decimalScale={2} value={ot} onChange={(v) => setOt(v === '' ? '' : Number(v))} />
         </Group>
         <Textarea label={t('common.notes')} autosize value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={() => void save()} loading={busy}>{t('common.save')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="plan.timesheet.save" onClick={() => void save()} loading={busy}>{t('common.save')}</Button></Group>
       </Stack>
     </Modal>
   );

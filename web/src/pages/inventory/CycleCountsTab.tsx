@@ -9,6 +9,7 @@ import { fmtDate, fmtNumber, fmtPrice, notifyError } from '@/components/utils';
 import { CountDrawer } from './CountsAndShortages';
 import { abcColor } from './InventoryPage';
 import { useRecalculateClasses } from './useRecalculateClasses';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** The next weeks of one store's cycle view: each week's first day and how many lines of each class fall due. */
 export function weekRows(view: CycleStoreView): { week: string; a: number; b: number; c: number }[] {
@@ -30,6 +31,10 @@ export function CycleCountsTab() {
     onSuccess: (r) => { setOpen(r.countId); void qc.invalidateQueries({ queryKey: ['cycle-counts'] }); void qc.invalidateQueries({ queryKey: ['stock-counts'] }); },
     onError: notifyError,
   });
+  // Each store shows Count today or Continue: the first store to show each carries that anchor, once.
+  const stores = data ?? [];
+  const firstToday = stores.findIndex((s) => !s.openCycleCountId);
+  const firstContinue = stores.findIndex((s) => !!s.openCycleCountId);
   return (
     <Stack>
       <Group justify="space-between" align="flex-start">
@@ -37,16 +42,16 @@ export function CycleCountsTab() {
         {can(P.inventoryManage) && <Button variant="default" loading={recalc.isPending} onClick={() => recalc.mutate()}>{t('inv.abc.recalculate')}</Button>}
       </Group>
       {!isFetching && !data?.length && <Text c="dimmed" ta="center" py="xl">{t('common.noRecords')}</Text>}
-      {(data ?? []).map((s) => (
-        <Card key={s.storeId} withBorder p="md">
+      {stores.map((s, i) => (
+        <Card key={s.storeId} {...helpFirst(i, 'inv.cycle.list')} withBorder p="md">
           <Group justify="space-between" mb="sm">
             <Stack gap={0}>
               <Text fw={600}>{s.code} · {s.name}</Text>
               <Text fz="xs" c="dimmed">{t('inv.cycle.dailyLines', { count: s.dailyLines })}</Text>
             </Stack>
             {can(P.inventoryTransact) && (s.openCycleCountId
-              ? <Button loading={start.isPending && start.variables === s.storeId} onClick={() => setOpen(s.openCycleCountId)}>{t('inv.cycle.continue')}</Button>
-              : <Button loading={start.isPending && start.variables === s.storeId} onClick={() => start.mutate(s.storeId)}>{t('inv.cycle.countToday')}</Button>)}
+              ? <Button {...helpFirst(i === firstContinue ? 0 : 1, 'inv.cycle.continue')} loading={start.isPending && start.variables === s.storeId} onClick={() => setOpen(s.openCycleCountId)}>{t('inv.cycle.continue')}</Button>
+              : <Button {...helpFirst(i === firstToday ? 0 : 1, 'inv.cycle.today')} loading={start.isPending && start.variables === s.storeId} onClick={() => start.mutate(s.storeId)}>{t('inv.cycle.countToday')}</Button>)}
           </Group>
           <SimpleGrid cols={{ base: 2, sm: 4 }} mb="md">
             <Stack gap={0}><Text fz="xs" c="dimmed">{t('inv.cycle.dueToday')}</Text><Text fz="xl" fw={600}>{fmtNumber(s.dueToday)}</Text></Stack>

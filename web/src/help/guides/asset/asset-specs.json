@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "asset-specs",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.edit", "assets.nameplate"],
+  "title": { "en": "Record specifications and read a nameplate", "ar": "سجّل المواصفات واقرأ اللوحة التعريفية" },
+  "summary": {
+    "en": "See an asset's specifications, and fill them from a photo of its nameplate. The assistant reads the photo; you check each value.",
+    "ar": "اعرض مواصفات الأصل، واملأها من صورة لوحته التعريفية. يقرأ المساعد الصورة، وتتحقق أنت من كل قيمة."
+  },
+  "keywords": {
+    "en": ["specifications", "nameplate", "rating plate", "read nameplate", "photo", "power", "speed", "model", "serial number", "assistant"],
+    "ar": ["المواصفات", "اللوحة التعريفية", "لوحة البيانات", "قراءة اللوحة", "صورة", "القدرة", "السرعة", "الطراز", "الرقم التسلسلي", "المساعد"]
+  },
+  "steps": [
+    { "shot": "specs", "anchor": "asset.specs.fields",
+      "text": { "en": "**[[assets.specifications]]** on **[[assets.overview]]** lists the values the asset's category asks for, such as its power.",
+                "ar": "يعرض **[[assets.specifications]]** في **[[assets.overview]]** القيم التي تطلبها فئة الأصل، مثل قدرته." } },
+    { "shot": "specs", "anchor": "asset.specs.read",
+      "text": { "en": "To fill them from the plate, press **[[nameplate.read]]**.",
+                "ar": "لملئها من اللوحة، اضغط **[[nameplate.read]]**." } },
+    { "shot": "dialog", "anchor": "asset.nameplate.drop",
+      "text": { "en": "Drop one to three photos of the plate in the box, or press it to choose them.",
+                "ar": "أفلت في المربع من صورة واحدة إلى ثلاث صور للوحة، أو اضغطه لاختيارها." } },
+    { "shot": "photo", "anchor": "asset.nameplate.send",
+      "text": { "en": "Press **[[nameplate.send]]**. Reading takes up to a minute.",
+                "ar": "اضغط **[[nameplate.send]]**. تستغرق القراءة حتى دقيقة." } },
+    { "shot": "result", "anchor": "asset.nameplate.review", "note": "info",
+      "text": { "en": "Check each value against the plate. Tick the right ones, then press **[[nameplate.save]]**.",
+                "ar": "قارن كل قيمة باللوحة. حدد القيم الصحيحة، ثم اضغط **[[nameplate.save]]**." } }
+  ],
+  "related": ["asset-overview", "asset-compare", "asset-add", "tech-nameplate"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-specs-asset" },
+    "start": "/assets/{asset}",
+    "script": "scenarios/asset-specs.mjs",
+    "shots": [
+      { "id": "specs", "do": [["scroll", "asset.specs.fields"]] },
+      { "id": "dialog", "do": [["click", "asset.specs.read"]], "crop": "modal" },
+      { "id": "photo", "do": [["wait", "asset.nameplate.send"]], "crop": "modal" },
+      { "id": "result", "do": [["click", "asset.nameplate.send"], ["wait", "asset.nameplate.review"]], "crop": "modal" }
+    ]
+  }
+}

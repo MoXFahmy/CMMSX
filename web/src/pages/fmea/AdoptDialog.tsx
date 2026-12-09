@@ -99,7 +99,7 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
         <Text fz="sm" c="dimmed" lineClamp={2}>{task.description}</Text>
 
         <Stack gap="xs">
-          <SegmentedControl fullWidth value={source} onChange={(v) => setSource(v as 'new' | 'existing')} aria-label={t('fmea.adopt.templateSource')}
+          <SegmentedControl data-help="fmea.adopt.template" fullWidth value={source} onChange={(v) => setSource(v as 'new' | 'existing')} aria-label={t('fmea.adopt.templateSource')}
             data={[{ value: 'new', label: t('fmea.adopt.newTemplate') }, { value: 'existing', label: t('fmea.adopt.existingTemplate') }]} />
           {newTemplate ? (
             <Group align="flex-start" wrap="wrap" grow>
@@ -139,11 +139,11 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
                 data={[{ value: 'perAsset', label: t('fmea.adopt.perAsset') }, { value: 'roundPerSite', label: t('fmea.adopt.roundPerSite') }]} />
               <Text fz="xs" c="dimmed">{t(style === 'perAsset' ? 'fmea.adopt.perAssetHint' : 'fmea.adopt.roundPerSiteHint')}</Text>
               <Group gap="sm" align="flex-end" wrap="wrap">
-                <NumberInput w={110} label={t('fmea.every')} min={1} max={1000} allowDecimal={false} allowNegative={false} value={frequency}
+                <NumberInput data-help="fmea.adopt.every" w={110} label={t('fmea.every')} min={1} max={1000} allowDecimal={false} allowNegative={false} value={frequency}
                   error={pms > 0 && !intervalOk ? t('fmea.adopt.intervalNeeded') : errors.frequency}
                   onChange={(v) => setFrequency(typeof v === 'number' ? v : '')} />
                 <Select w={130} label={t('pm.unit')} allowDeselect={false} value={unit} error={errors.unit} data={FREQ_UNITS.map((u) => ({ value: u, label: t(`pm.units.${u}`) }))} onChange={(v) => v && setUnit(v as FrequencyUnit)} />
-                <DateInput w={170} label={t('pm.startDate')} valueFormat="DD MMM YYYY" minDate={earliestStart()} value={startDate} error={errors.startDate}
+                <DateInput data-help="fmea.adopt.start" w={170} label={t('pm.startDate')} valueFormat="DD MMM YYYY" minDate={earliestStart()} value={startDate} error={errors.startDate}
                   onChange={(d) => { setStartDate(d as Date | null); setStartEdited(true); }} />
                 <NumberInput w={130} label={t('pm.leadDays')} min={0} max={ADOPT_MAX_LEAD_DAYS} allowDecimal={false} allowNegative={false} value={leadDays} error={errors.leadDays}
                   onChange={(v) => setLeadDays(typeof v === 'number' ? v : '')} />
@@ -156,7 +156,7 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
         <Text fw={600} role="status">{adoptSummary(newTemplate, pms, t)}</Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button loading={busy} disabled={!ready} onClick={() => void submit()}>{t(pms > 0 ? 'fmea.adopt.submit' : 'fmea.adopt.submitTemplate')}</Button>
+          <Button data-help="fmea.adopt.save" loading={busy} disabled={!ready} onClick={() => void submit()}>{t(pms > 0 ? 'fmea.adopt.submit' : 'fmea.adopt.submitTemplate')}</Button>
         </Group>
       </Stack>
     </Modal>

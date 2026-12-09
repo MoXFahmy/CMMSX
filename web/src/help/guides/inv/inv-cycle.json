@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "inv-cycle",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/inventory/cycle-counts"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Run ABC cycle counts", "ar": "نفّذ الجرد الدوري حسب فئات ABC" },
+  "summary": {
+    "en": "Count a few parts each day instead of the whole store at once. Class A parts are counted most often.",
+    "ar": "اجرد بعض القطع كل يوم بدلًا من المخزن كله مرة واحدة، وتُجرد قطع الفئة A أكثر من غيرها."
+  },
+  "keywords": {
+    "en": ["cycle count", "cycle counting", "ABC", "ABC class", "daily count", "count today", "overdue count", "recalculate classes", "class A", "perpetual inventory"],
+    "ar": ["الجرد الدوري", "جرد دوري", "تصنيف ABC للقطع", "فئات المخزون ABC", "جرد يومي", "جرد اليوم", "جرد متأخر", "إعادة حساب الفئات", "الفئة A", "الجرد المستمر"]
+  },
+  "steps": [
+    { "shot": null, "noShot": "Only an administrator sees the inventory settings, so they are not pictured here.", "note": "info",
+      "text": { "en": "An administrator turns on **[[invSettings.cycleCounting]]** in **[[nav.settings]]** › **[[settings.inventoryTab]]** first.",
+                "ar": "يفعّل مسؤول النظام أولًا خيار **[[invSettings.cycleCounting]]** من صفحة **[[nav.settings]]**، تبويب **[[settings.inventoryTab]]**." } },
+    { "shot": "cycle", "anchor": "inv.cycle.list",
+      "text": { "en": "On **[[inv.tabs.cycle-counts]]**, each store's card shows how many parts are **[[inv.cycle.dueToday]]** and **[[inv.cycle.overdue]]**. Class A parts are counted most often, then B, then C.",
+                "ar": "في تبويب **[[inv.tabs.cycle-counts]]**، تعرض بطاقة كل مخزن عدد قطعه في خانة **[[inv.cycle.dueToday]]** وخانة **[[inv.cycle.overdue]]**. وتُجرد قطع الفئة A أكثر من غيرها، ثم B، ثم C." } },
+    { "shot": "cycle", "anchor": "inv.cycle.today",
+      "text": { "en": "Press **[[inv.cycle.countToday]]** to make the store's count list for today. Count it like any other stock count.",
+                "ar": "اضغط زر **[[inv.cycle.countToday]]** لإنشاء قائمة جرد اليوم للمخزن، واجردها كأي جرد آخر." } },
+    { "shot": null, "noShot": "Continue shows only while a store has a cycle count open, so it is not pictured here.",
+      "text": { "en": "If the store's count is already open, press **[[inv.cycle.continue]]** instead.",
+                "ar": "إن كان جرد المخزن مفتوحًا بالفعل، فاضغط زر **[[inv.cycle.continue]]** بدلًا من ذلك." } },
+    { "shot": "abc", "anchor": "inv.abc.recalculate",
+      "text": { "en": "On **[[inv.tabs.parts]]** with a store selected, press **[[inv.abc.recalculate]]**. It is also on **[[inv.tabs.cycle-counts]]**. The parts with the highest usage value become class A. Only people who manage stock see it.",
+                "ar": "في تبويب **[[inv.tabs.parts]]** بعد اختيار مخزن، اضغط زر **[[inv.abc.recalculate]]**، وهو أيضًا في تبويب **[[inv.tabs.cycle-counts]]**. فتصبح القطع الأعلى قيمةً في الاستهلاك من الفئة A. ولا يراه إلا من يدير المخزون." } }
+  ],
+  "related": ["inv-count", "inv-stores", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "store": "store-main" },
+    "start": "/inventory/cycle-counts",
+    "shots": [
+      { "id": "cycle", "do": [["goto", "/inventory/cycle-counts"], ["wait", "inv.cycle.today"]] },
+      { "id": "abc", "do": [["goto", "/inventory/parts?storeId={store}"], ["wait", "inv.abc.recalculate"]] }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "wo-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders", "/work-orders/:id"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Work orders: statuses and tabs", "ar": "أوامر العمل: الحالات والتبويبات" },
+  "summary": {
+    "en": "A work order holds one job from start to finish. Its status shows where the job stands, and its tabs hold the details.",
+    "ar": "يجمع أمر العمل مهمة واحدة من بدايتها إلى نهايتها. وتبيّن حالته أين وصل العمل، وتضم تبويباته التفاصيل."
+  },
+  "keywords": {
+    "en": ["work order", "work order status", "open", "in progress", "completed", "closed", "tasks", "labour", "parts", "costs", "job", "maintenance job"],
+    "ar": ["أمر عمل", "حالة أمر العمل", "مفتوح", "قيد التنفيذ", "مكتمل", "مغلق", "المهام", "ساعات العمل", "قطع الغيار", "التكاليف", "أوامر العمل", "مهمة صيانة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "wo.list.first",
+      "text": { "en": "Select a work order's number to open it. A job moves from **[[woStatus.Open]]** to **[[woStatus.InProgress]]**, **[[woStatus.Completed]]** and **[[woStatus.Closed]]**.",
+                "ar": "اختر رقم أمر العمل لفتحه. وينتقل العمل من **[[woStatus.Open]]** إلى **[[woStatus.InProgress]]** ثم **[[woStatus.Completed]]** ثم **[[woStatus.Closed]]**." } },
+    { "shot": "list", "anchor": "wo.list.filters",
+      "text": { "en": "Narrow the list with the search box, **[[wo.mine]]**, **[[sla.lateFilter]]**, **[[priority.label]]** or **[[workType.label]]**.",
+                "ar": "ضيّق القائمة بمربع البحث أو **[[wo.mine]]** أو **[[sla.lateFilter]]** أو **[[priority.label]]** أو **[[workType.label]]**." } },
+    { "shot": "page", "anchor": "wo.page.status",
+      "text": { "en": "The status and priority show beside the title. Buttons such as **[[transition.Completed]]** move the job to its next status.",
+                "ar": "تظهر الحالة والأولوية بجوار العنوان. وتنقل أزرار مثل **[[transition.Completed]]** العمل إلى حالته التالية." } },
+    { "shot": "page", "anchor": "wo.tab.tasks",
+      "text": { "en": "**[[wo.tasks]]** lists the steps of the job, each answered as the work is done.",
+                "ar": "يعرض تبويب **[[wo.tasks]]** خطوات العمل، ويُجاب عن كل خطوة عند تنفيذها." } },
+    { "shot": "page", "anchor": "wo.tab.labor",
+      "text": { "en": "**[[wo.labor]]** holds the hours each person worked on the job.",
+                "ar": "يضم تبويب **[[wo.labor]]** الساعات التي عملها كل شخص على أمر العمل." } },
+    { "shot": "page", "anchor": "wo.tab.parts",
+      "text": { "en": "**[[wo.parts]]** shows the parts planned for the job and those issued. Only people who can see stock have this tab.",
+                "ar": "يعرض تبويب **[[wo.parts]]** القطع المخططة لأمر العمل وما صُرف منها. ولا يظهر هذا التبويب إلا لمن يمكنه الاطلاع على المخزون." } },
+    { "shot": "page", "anchor": "wo.tab.costs",
+      "text": { "en": "Select **[[wo.costs]]** for the job's total cost, with its labour, parts and contractor costs.",
+                "ar": "اختر **[[wo.costs]]** لترى إجمالي تكلفة أمر العمل، مع تكاليف العمالة والقطع والمقاولين." } }
+  ],
+  "related": ["wo-create", "wo-find", "wo-costs", "wo-complete", "req-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-overview-wo" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "list", "do": [["wait", "wo.list.first"]] },
+      { "id": "page", "do": [["goto", "/work-orders/{wo}"], ["wait", "wo.page.status"]] }
+    ]
+  }
+}

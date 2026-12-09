@@ -9,8 +9,8 @@ import { anchorsIn, nonLiteralAnchors, sourceFiles } from './anchors';
 import { KEPT_LATIN as ARABIC_KEPT_LATIN } from './arabic';
 import { validateWhatsNew } from './format';
 import {
-  checkAnchors, checkLabels, checkLanguages, checkLinks, checkRoutes, checkScreens, checkShots, checkWhatsNew, checkWords, EXTRA_MODULES, HELP1_REASON,
-  HELP2_REASON, KEPT_LATIN, MAX_PICTURE_KB, PICTURE_BUDGET_MB, screensOf, withHelpWords,
+  CAPTURE_ONLY_PAGES, checkAnchors, checkLabels, checkLanguages, checkLinks, checkRoutes, checkScreens, checkShots, checkWhatsNew, checkWords, EXTRA_MODULES,
+  HELP1_REASON, HELP2_REASON, KEPT_LATIN, MAX_PICTURE_KB, PICTURE_BUDGET_MB, screensOf, withHelpWords,
 } from './guard';
 import type { AllowEntry, Box, GuideFile, GuideStepFile, Manifest, ModuleFile, ShotEntry, WhatsNewFile } from './types';
 
@@ -47,7 +47,8 @@ describe('the guard over the real content', () => {
     expect(sources.modules).toHaveLength(25);
     expect(source.length).toBeGreaterThan(100);
     expect(fixtureNames).toContain('job-first-technician');
-    expect(allow.length).toBeGreaterThan(100);
+    // Help 2's guides empty the allowlist down to a few entries (P7); Task 20 pins the exact ones.
+    expect(allow.length).toBeGreaterThanOrEqual(3);
   });
 
   it('finds every screen of App.tsx\'s AppLayout and of TechApp.tsx (group 1, Review Focus 5)', () => {
@@ -82,6 +83,16 @@ describe('the guard over the real content', () => {
     for (const s of Object.keys(permanent)) expect(allow.map((e) => e.screen)).toContain(s);
   });
 
+  it('keeps only the three permanent allowlist entries', () => {
+    expect(allow.map((e) => e.screen).sort()).toEqual(['/login', '/register', '/soon/:module']);
+    for (const e of allow) {
+      expect(e.reason).not.toBe(HELP1_REASON);
+      expect(e.reason).not.toBe(HELP2_REASON);
+      expect(e.reason.startsWith('Help 1 ')).toBe(false);
+      expect(e.reason.startsWith('Help 2 ')).toBe(false);
+    }
+  });
+
   it('has no allowlist entry left for a Help 1 guide task: every phone screen has its guide (D6)', () => {
     expect(allow.filter((e) => e.reason === HELP1_REASON).map((e) => e.screen)).toEqual([]);
   });
@@ -104,6 +115,36 @@ describe('the guard over the real content', () => {
 
   it('keeps the writing rules and the warning notes (group 7)', () => {
     expect(checkWords(guides)).toEqual([]);
+  });
+
+  it('puts a warning on every step of every permits guide (D4, Task 11)', () => {
+    const permits = guides.filter((g) => g.module === 'permits');
+    expect(permits.length).toBeGreaterThanOrEqual(6);
+    const notWarned = permits.flatMap((g) => g.steps.map((s, i) => ({ guide: g.id, step: i + 1, note: s.note }))).filter((s) => s.note !== 'warning');
+    expect(notWarned).toEqual([]);
+  });
+
+  it('warns on both register steps of rep-safety-people, on the permits and locks shots (Task 16)', () => {
+    const g = guides.find((x) => x.id === 'rep-safety-people');
+    const registers = (g?.steps ?? []).filter((s) => s.anchor === 'rep.run.table' && (s.shot === 'permits' || s.shot === 'locks'));
+    expect(registers.map((s) => [s.shot, s.note])).toEqual([['permits', 'warning'], ['locks', 'warning']]);
+  });
+
+  it('never pictures a new API key: adm-api-keys has an unpictured, warned key step and never presses Make key (Task 18, E8)', () => {
+    const g = guides.find((x) => x.id === 'adm-api-keys');
+    expect(g, 'adm-api-keys is missing').toBeDefined();
+    const keyStep = g!.steps.filter((s) => s.shot === null && typeof s.noShot === 'string' && s.noShot.length > 0 && s.note === 'warning');
+    expect(keyStep).toHaveLength(1);
+    const presses = g!.capture.shots.flatMap((s) => s.do).filter((a) => a[0] === 'click' && a[1] === 'settings.api-keys.make');
+    expect(presses).toEqual([]);
+    expect(g!.capture.script).toBeUndefined();
+  });
+
+  it('puts a warning on every step of adm-permits, the permit types, hazards and isolation points (Task 18, D4)', () => {
+    const g = guides.find((x) => x.id === 'adm-permits');
+    expect(g, 'adm-permits is missing').toBeDefined();
+    expect(g!.steps.length).toBeGreaterThan(0);
+    expect(g!.steps.map((s, i) => ({ step: i + 1, note: s.note })).filter((s) => s.note !== 'warning')).toEqual([]);
   });
 
   it('links only to what exists (group 8)', () => {
@@ -133,6 +174,7 @@ describe('the constants', () => {
   });
 
   it('keeps the picture budget and size limit of the capture (scripts/help-shots/lib.mjs, read as text)', () => {
+    expect(PICTURE_BUDGET_MB).toBe(60); // E19: 60 MB from 0.46.0
     const lib = text('../../../scripts/help-shots/lib.mjs');
     expect(Number(/export const TOTAL_BUDGET_MB = (\d+(?:\.\d+)?);/.exec(lib)?.[1])).toBe(PICTURE_BUDGET_MB);
     expect(/maxBytes:\s*(\d+)\s*\*\s*1024\b/.exec(lib)?.[1]).toBe(String(MAX_PICTURE_KB));
@@ -140,7 +182,7 @@ describe('the constants', () => {
 
   it('lists the extra modules of D27 in order, and the reasons of D6', () => {
     expect(EXTRA_MODULES).toEqual(['failure-modes', 'asset-health', 'permits', 'maps', 'settings', 'account', 'tech', 'help']);
-    expect(HELP2_REASON).toBe('Help 2 (0.44.0) writes the guide for this screen.');
+    expect(HELP2_REASON).toBe('Help 2 writes the guide for this screen.');
     expect(HELP1_REASON).toBe('Help 1 guide task writes the guide for this screen.');
   });
 });
@@ -219,10 +261,11 @@ describe('proof: the screens (group 1)', () => {
       .toEqual(['Allowlist entry /tech/sync is stale: the screen has a guide now.']);
     expect(checkScreens(screens, guides, [...allow, { screen: '/gone', reason: HELP2_REASON }]))
       .toEqual(['Allowlist entry /gone is stale: the screen no longer exists.']);
-    const short = allow.map((e) => (e.screen === '/map' ? { ...e, reason: 'Later, maybe.' } : e));
-    expect(checkScreens(screens, guides, short)).toEqual(['Allowlist entry /map needs a reason of at least 15 characters with a space.']);
-    const noSpace = allow.map((e) => (e.screen === '/map' ? { ...e, reason: 'Help-2-writes-the-guide' } : e));
-    expect(checkScreens(screens, guides, noSpace)).toEqual(['Allowlist entry /map needs a reason of at least 15 characters with a space.']);
+    // /soon/:module stays on the allowlist for good (a placeholder page), so Help 2's guides, which delete entries such as /map, leave this proof alone.
+    const short = allow.map((e) => (e.screen === '/soon/:module' ? { ...e, reason: 'Later, maybe.' } : e));
+    expect(checkScreens(screens, guides, short)).toEqual(['Allowlist entry /soon/:module needs a reason of at least 15 characters with a space.']);
+    const noSpace = allow.map((e) => (e.screen === '/soon/:module' ? { ...e, reason: 'Help-2-writes-the-guide' } : e));
+    expect(checkScreens(screens, guides, noSpace)).toEqual(['Allowlist entry /soon/:module needs a reason of at least 15 characters with a space.']);
   });
 });
 
@@ -241,6 +284,23 @@ describe('proof: the routes (group 2)', () => {
       'tech-x: doItNow /help/nowhere matches no screen.',
       'tech-x shot job action 2: goto /tech/gone matches no screen.',
     ]);
+  });
+
+  it('lists the capture-only pages: the print sheets and the labels page, outside AppLayout (P14)', () => {
+    expect(CAPTURE_ONLY_PAGES).toEqual(['/work-orders/:id/print', '/permits/:id/print', '/purchasing/orders/:id/print', '/labels']);
+    expect(Object.isFrozen(CAPTURE_ONLY_PAGES)).toBe(true);
+    for (const p of CAPTURE_ONLY_PAGES) expect(screens, `${p} is not a screen`).not.toContain(p);
+  });
+
+  it('lets a capture start on or go to a capture-only page', () => {
+    const g = planted({ device: 'desktop', offline: undefined, routes: ['/tech/sync'],
+      capture: { user: 'engineer', start: '/labels', shots: [{ id: 'sheet', do: [['goto', '/work-orders/{wo}/print'], ['goto', '/purchasing/orders/{po}/print?copy=1']] }] } });
+    expect(checkRoutes(s, [g])).toEqual([]);
+  });
+
+  it('refuses a capture-only page as a guide\'s route or its doItNow', () => {
+    const g = planted({ device: 'desktop', offline: undefined, routes: ['/tech/sync', '/permits/:id/print'], doItNow: '/labels' });
+    expect(checkRoutes(s, [g])).toEqual(['tech-x: route /permits/:id/print is not a screen.', 'tech-x: doItNow /labels matches no screen.']);
   });
 });
 
@@ -364,6 +424,30 @@ describe('proof: the words (group 7)', () => {
     ]);
   });
 
+  it('flags "tap" in a desktop guide only (P3), next to Help 1\'s "click" and "انقر" rules', () => {
+    const texts = [step('Click Save.', 'اضغط حفظ.'), step('Tap Save.', 'اضغط حفظ.'), step('Select Save.', 'انقر على حفظ.')];
+    expect(checkWords([planted({ device: 'desktop', offline: undefined, steps: texts })])).toEqual([
+      'tech-x step 1: English says "click"; use "Select" or "Press".',
+      'tech-x step 2: English says "tap"; use "Select" or "Press".',
+      'tech-x step 3: Arabic text says "انقر"; use "اضغط" or "اختر".',
+    ]);
+    expect(checkWords([planted({ steps: texts })])).toEqual([
+      'tech-x step 1: phone English says "click"; use "Tap".',
+      'tech-x step 3: Arabic phone text says "انقر"; use "اضغط".',
+    ]);
+  });
+
+  it('reads "tap" as a whole word in any case and form, in titles and summaries too', () => {
+    const desktop = (en: string) => checkWords([planted({ device: 'desktop', offline: undefined, steps: [step(en, 'اختر حفظ.')] })]);
+    for (const en of ['TAP Save.', 'It taps the row.', 'Once tapped, it opens.', 'Tapping it opens the row.']) {
+      expect(desktop(en), en).toEqual(['tech-x step 1: English says "tap"; use "Select" or "Press".']);
+    }
+    for (const en of ['Use the tape measure.', 'Fit the tapered pin.', 'Open the stopcock on the tapline.']) expect(desktop(en), en).toEqual([]);
+    expect(desktop('Select **Assets**, then press [[common.save]].')).toEqual([]);
+    expect(checkWords([planted({ device: 'desktop', offline: undefined, title: { en: 'Tap to save', ar: 'احفظ' }, steps: [step('Select Save.', 'اختر حفظ.')] })]))
+      .toEqual(['tech-x title: English says "tap"; use "Select" or "Press".']);
+  });
+
   it('flags a safety step without a warning note (D4), and every step of a permits guide (D27)', () => {
     const safety = (note?: 'warning' | 'info') => planted({ steps: [step('Tap Apply.', 'اضغط تطبيق.', { anchor: 'tech.safety.apply', note })] });
     expect(checkWords([safety()])).toEqual(['tech-x step 1: a permit, lock-out or safety step needs a warning note.']);
@@ -435,31 +519,31 @@ describe('proof: the pictures (group 6, run for real in shots.test.ts)', () => {
     expect(checkShots([g], both, (lang) => (lang === 'en' ? null : { bytes: 1000 }))).toEqual(['tech-x step 1: picture en/phone/tech-x/job.webp is missing.']);
   });
 
-  it('flags a shot with no entry, an anchor with no box, a picture over 150 KB, a total over 20 MB and an entry no guide uses', () => {
+  it('flags a shot with no entry, an anchor with no box, a picture over 150 KB, a total over 60 MB and an entry no guide uses', () => {
     const m = { en: manifest({ 'tech-x/job': entry([]), 'tech-old/x': { ...entry([]), file: 'phone/tech-old/x.webp' } }), ar: manifest({}) };
-    const sizes: Record<string, number> = { 'phone/tech-x/job.webp': 162 * 1024, 'phone/tech-old/x.webp': 21.2 * 1024 * 1024 };
+    const sizes: Record<string, number> = { 'phone/tech-x/job.webp': 162 * 1024, 'phone/tech-old/x.webp': 61.2 * 1024 * 1024 };
     expect(checkShots([g], m, (lang, path) => (lang === 'en' ? { bytes: sizes[path] } : null))).toEqual([
       'tech-x step 1: picture en/phone/tech-x/job.webp has no box for anchor tech.one.',
       'tech-x step 1: shot job has no picture in ar.',
       'Picture en/phone/tech-x/job.webp is 162 KB; the limit is 150 KB.',
-      'Picture en/phone/tech-old/x.webp is 21709 KB; the limit is 150 KB.',
-      'Help pictures total 21.4 MB; the budget is 20 MB.',
+      'Picture en/phone/tech-old/x.webp is 62669 KB; the limit is 150 KB.',
+      'Help pictures total 61.4 MB; the budget is 60 MB.',
       'Manifest en entry tech-old/x is used by no guide.',
     ]);
   });
 
-  it('passes a picture of exactly 150 KB, and a total of exactly 20 MB; one byte more is over', () => {
+  it('passes a picture of exactly 150 KB, and a total of exactly 60 MB; one byte more is over', () => {
     const both = { en: manifest({ 'tech-x/job': entry(['tech.one']) }), ar: manifest({ 'tech-x/job': entry(['tech.one']) }) };
     expect(checkShots([g], both, () => ({ bytes: 150 * 1024 }))).toEqual([]);
     expect(checkShots([g], both, () => ({ bytes: 150 * 1024 + 1 }))).toEqual([
       'Picture en/phone/tech-x/job.webp is 151 KB; the limit is 150 KB.',
       'Picture ar/phone/tech-x/job.webp is 151 KB; the limit is 150 KB.',
     ]);
-    // 160 pictures of 128 KB are 20 MB exactly.
-    const many = manifest(Object.fromEntries(Array.from({ length: 160 }, (_, i) => [`tech-x/s${i}`, { ...entry([]), file: `phone/tech-x/s${i}.webp` }])));
+    // 480 pictures of 128 KB are 60 MB exactly.
+    const many = manifest(Object.fromEntries(Array.from({ length: 480 }, (_, i) => [`tech-x/s${i}`, { ...entry([]), file: `phone/tech-x/s${i}.webp` }])));
     const total = (extra: number) => checkShots([g], { en: many, ar: manifest({}) }, (_, path) => ({ bytes: 128 * 1024 + (path === 'phone/tech-x/s0.webp' ? extra : 0) }))
       .filter((m) => m.startsWith('Help pictures'));
     expect(total(0)).toEqual([]);
-    expect(total(1)).toEqual(['Help pictures total 20.1 MB; the budget is 20 MB.']);
+    expect(total(1)).toEqual(['Help pictures total 60.1 MB; the budget is 60 MB.']);
   });
 });

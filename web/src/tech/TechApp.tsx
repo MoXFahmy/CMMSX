@@ -426,7 +426,6 @@ function MyJobsPage() {
           ))}
         </Stack>
       ) : (
-        // One element around the groups, the same gap as the page, for the help's box over all of them (0.43.0).
         <Stack gap="sm" data-help="tech.jobs.groups">
           {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
           {groups.map(({ g, items }, gi) => (

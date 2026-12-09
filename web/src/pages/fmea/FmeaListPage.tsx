@@ -4,6 +4,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { helpFirst } from '@/help/shell/anchor';
 import { IconSearch } from '@tabler/icons-react';
 import { get } from '@/api/client';
 import type { FmeaCategoryRow } from '@/api/types';
@@ -26,7 +27,7 @@ export function FmeaListPage() {
       <PageHeader title={t('fmea.title')} subtitle={t('fmea.subtitle')} />
       <Stack gap="md">
         <Group gap="sm" wrap="wrap">
-          <TextInput placeholder={t('fmea.search')} aria-label={t('fmea.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)}
+          <TextInput data-help="fmea.list.search" placeholder={t('fmea.search')} aria-label={t('fmea.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)}
             w={{ base: '100%', xs: 280 }} />
           <Select aria-label={t('fmea.sort')} allowDeselect={false}
             renderOption={({ option }) => (option.value === 'rpn' ? <Tooltip label={t('fmea.rpnTip')} multiline w={260} withArrow><span>{option.label}</span></Tooltip> : <span>{option.label}</span>)} w={{ base: '100%', xs: 220 }} value={sort} onChange={(v) => setSort(v === 'name' ? 'name' : 'rpn')}
@@ -58,10 +59,10 @@ export function CategoriesTable({ rows }: { rows: FmeaCategoryRow[] }) {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {rows.map((c) => (
+          {rows.map((c, ci) => (
             <Table.Tr key={c.id}>
               <Table.Td>
-                <Anchor component={Link} to={`/failure-modes/${c.id}`} fw={500}>{c.name}</Anchor>
+                <Anchor {...helpFirst(ci, 'fmea.list.first')} component={Link} to={`/failure-modes/${c.id}`} fw={500}>{c.name}</Anchor>
                 <Text fz="xs" c="dimmed">{c.code}</Text>
               </Table.Td>
               <Table.Td ta="end">{fmtNumber(c.modes)}</Table.Td>

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "permit-board",
+  "kind": "task",
+  "device": "desktop",
+  "module": "permits",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/permits/board"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Watch live permits on the board", "ar": "تابع التصاريح القائمة على اللوحة" },
+  "summary": {
+    "en": "See every live permit by site and area, with its time left and its locks. The board refreshes every minute.",
+    "ar": "اعرض كل تصريح قائم حسب الموقع والمنطقة، مع الوقت المتبقي والأقفال. وتُحدَّث اللوحة كل دقيقة."
+  },
+  "keywords": {
+    "en": ["permit board", "live permits", "permits by area", "time left", "locks on", "expired permit", "isolation point", "shared isolation", "control room", "ptw"],
+    "ar": ["لوحة التصاريح", "التصاريح القائمة", "التصاريح حسب المنطقة", "الوقت المتبقي", "الأقفال المركّبة", "تصريح منتهي", "نقطة العزل", "عزل مشترك", "غرفة التحكم", "تصريح العمل"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "permit.list.board", "note": "warning",
+      "text": { "en": "In **[[permits.title]]**, press **[[permits.boardLink]]**.",
+                "ar": "في صفحة **[[permits.title]]**، اضغط زر **[[permits.boardLink]]**." } },
+    { "shot": "board", "anchor": "permit.board.columns", "note": "warning",
+      "text": { "en": "Each card is a live permit, grouped by site and area. It shows the time left and how many locks are on.",
+                "ar": "كل بطاقة تمثّل تصريحًا قائمًا، وتُجمَّع البطاقات حسب الموقع والمنطقة. وتعرض البطاقة الوقت المتبقي وعدد الأقفال المركّبة." } },
+    { "shot": null, "noShot": "Whether a permit has expired depends on the time of the capture, so it is not pictured.", "note": "warning",
+      "text": { "en": "A card with a red edge, marked **[[safety.wo.expired]]**, is past its end time. Stop the work under it at once.",
+                "ar": "البطاقة ذات الحافة الحمراء، التي تحمل حالة **[[safety.wo.expired]]**، تجاوزت وقت انتهائها. أوقف العمل المرتبط بها فورًا." } },
+    { "shot": null, "noShot": "A shared isolation point depends on which permits are live at the time, so it is not pictured.", "note": "warning",
+      "text": { "en": "An orange line names another permit that relies on the same isolation point.",
+                "ar": "يذكر السطر البرتقالي تصريحًا آخر يعتمد على نقطة العزل نفسها." } },
+    { "shot": "board", "anchor": "permit.board.list", "note": "warning",
+      "text": { "en": "Press **[[permits.list]]** to go back to the list.",
+                "ar": "اضغط زر **[[permits.list]]** للعودة إلى القائمة." } }
+  ],
+  "related": ["permit-overview", "permit-suspend", "permit-issue", "permit-print"],
+  "capture": {
+    "user": "engineer",
+    "start": "/permits",
+    "shots": [
+      { "id": "list", "do": [["goto", "/permits"], ["wait", "permit.list.board"]] },
+      { "id": "board", "do": [["goto", "/permits/board"], ["wait", "permit.board.list"]] }
+    ]
+  }
+}

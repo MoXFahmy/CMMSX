@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "pur-levels",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/purchasing"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Set approval levels", "ar": "اضبط مستويات الاعتماد" },
+  "summary": {
+    "en": "Make larger purchase orders need more approvals: add levels by order total, each with its approvers.",
+    "ar": "اجعل أوامر الشراء الأكبر تحتاج إلى اعتمادات أكثر: أضف مستويات حسب إجمالي الأمر، لكل منها معتمِدوه."
+  },
+  "keywords": {
+    "en": ["approval levels", "approval limit", "approvers", "authorization", "sign-off", "order total", "plant manager", "who must sign", "approval rule", "try an amount", "purchase approval"],
+    "ar": ["مستويات الاعتماد", "حد الاعتماد", "المعتمدون", "تفويض", "توقيع", "إجمالي الأمر", "مدير المصنع", "من يجب أن يوقع", "قاعدة الاعتماد", "جرب مبلغا", "اعتماد المشتريات"]
+  },
+  "steps": [
+    { "shot": "levels", "anchor": "settings.purchasing.try",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.purchasingTab]]**, fill in **[[approvals.tryAmount]]** to see which levels an order of that total needs.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.purchasingTab]]**، املأ حقل **[[approvals.tryAmount]]** لترى المستويات التي يحتاجها أمر بهذا الإجمالي." } },
+    { "shot": "levels", "anchor": "settings.purchasing.new-level",
+      "text": { "en": "Press **[[approvals.newLevel]]**.",
+                "ar": "اضغط زر **[[approvals.newLevel]]**." } },
+    { "shot": "form", "anchor": "settings.purchasing.amount",
+      "text": { "en": "Fill in **[[approvals.name]]** and **[[approvals.minAmount]]**. The level applies to orders from this total up, tax and shipping included.",
+                "ar": "املأ حقلي **[[approvals.name]]** و**[[approvals.minAmount]]**. وينطبق المستوى على الأوامر التي يبلغ إجماليها هذا المبلغ أو أكثر، شاملًا الضريبة والشحن." } },
+    { "shot": "form", "anchor": "settings.purchasing.approver",
+      "text": { "en": "Select up to five **[[approvals.approvers]]**, then select **[[approvals.ruleAny]]** or **[[approvals.ruleAll]]** under **[[approvals.rule]]**.",
+                "ar": "اختر حتى خمسة أشخاص من قائمة **[[approvals.approvers]]**، ثم اختر خيار **[[approvals.ruleAny]]** أو خيار **[[approvals.ruleAll]]** في قسم **[[approvals.rule]]**." } },
+    { "shot": "form", "anchor": "settings.purchasing.save",
+      "text": { "en": "Press **[[common.save]]**. Orders of that size submitted from then on need this level's approval.",
+                "ar": "اضغط زر **[[common.save]]**. فتحتاج الأوامر بهذا الحجم التي تُرسل للاعتماد بعد ذلك إلى اعتماد هذا المستوى." } }
+  ],
+  "related": ["pur-approve", "pur-order", "pur-overview"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/purchasing",
+    "shots": [
+      { "id": "levels", "do": [["goto", "/settings/purchasing"], ["wait", "settings.purchasing.new-level"], ["fill", "settings.purchasing.try", "75000"]] },
+      { "id": "form", "do": [
+        ["click", "settings.purchasing.new-level"],
+        ["wait", "settings.purchasing.save"],
+        ["fill", "settings.purchasing.name", { "en": "Plant manager", "ar": "مدير المصنع" }],
+        ["fill", "settings.purchasing.amount", "50000"],
+        ["select", "settings.purchasing.approver", "Samir Nabil"]
+      ], "crop": "modal" }
+    ]
+  }
+}

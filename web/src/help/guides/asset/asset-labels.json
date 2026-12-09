@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "asset-labels",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer", "admin"],
+  "since": "0.46.0",
+  "routes": ["/assets", "/locations"],
+  "permissions": ["assets.edit"],
+  "title": { "en": "Print QR labels", "ar": "اطبع ملصقات QR" },
+  "summary": {
+    "en": "Print QR labels for assets and places. Scanning a label on the phone opens its record.",
+    "ar": "اطبع ملصقات QR للأصول والأماكن. ومسح الملصق بالهاتف يفتح سجله."
+  },
+  "keywords": {
+    "en": ["qr code", "qr label", "print labels", "asset tag", "barcode", "label sheet", "sticker", "label printer", "scan"],
+    "ar": ["رمز QR", "ملصق QR", "طباعة الملصقات", "بطاقة الأصل", "الباركود", "ورقة الملصقات", "ملصق", "طابعة الملصقات", "مسح"]
+  },
+  "steps": [
+    { "shot": "bulk", "anchor": "asset.list.select-first",
+      "text": { "en": "On the asset list, tick the assets that need a label.",
+                "ar": "في قائمة الأصول، حدد الأصول التي تحتاج إلى ملصق." } },
+    { "shot": "bulk", "anchor": "asset.list.labels",
+      "text": { "en": "Press **[[labels.printLabels]]** in the bar above the list. The label sheet opens in a new tab.",
+                "ar": "اضغط **[[labels.printLabels]]** في الشريط أعلى القائمة، فتُفتح ورقة الملصقات في علامة تبويب جديدة." } },
+    { "shot": "sheet",
+      "text": { "en": "Check the sheet. Each label has a QR code, the asset's number and its name.",
+                "ar": "راجع الورقة؛ فكل ملصق يحمل رمز QR ورقم الأصل واسمه." } },
+    { "shot": "sheet", "anchor": "labels.page.print", "note": "info",
+      "text": { "en": "Press **[[labels.print]]**. Your browser's print window opens, where you choose the label printer.",
+                "ar": "اضغط **[[labels.print]]**، فتُفتح نافذة الطباعة في المتصفح لتختار منها طابعة الملصقات." } },
+    { "shot": "places", "anchor": "loc.menu.labels",
+      "text": { "en": "On a place's page, press the QR button, **[[labels.printLabels]]**, to print its label.",
+                "ar": "في صفحة المكان، اضغط زر QR، **[[labels.printLabels]]**، لطباعة ملصقه." } },
+    { "shot": null, "noShot": "The phone app runs on another device, so this desktop guide has no picture of it.",
+      "text": { "en": "On the phone, **[[tech.scan]]** reads a label's QR code and opens its asset or place.",
+                "ar": "على الهاتف، يقرأ **[[tech.scan]]** رمز QR في الملصق ويفتح أصله أو مكانه." } }
+  ],
+  "related": ["tech-scan", "loc-overview", "asset-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-labels-asset", "place": "asset-labels-place" },
+    "start": "/assets",
+    "shots": [
+      { "id": "bulk", "do": [["goto", "/assets?search={asset}"], ["check", "asset.list.select-first"]] },
+      { "id": "sheet", "do": [["click", "asset.list.labels"], ["goto", "/labels"], ["wait", "labels.page.print"]], "crop": "page" },
+      { "id": "places", "do": [["goto", "/locations?loc={place}"], ["wait", "loc.panel.view-assets"]] }
+    ]
+  }
+}

@@ -14,6 +14,8 @@ export type PlaceFieldsProps = {
   assetLabel?: string; assetDescription?: string; excludeAssetId?: string; initialAsset?: AssetOption | null;
   errors?: Partial<Record<keyof PlaceValue, React.ReactNode>>; required?: boolean;
   onAssetPicked?: (a: AssetOption | null) => void;
+  /** The help anchors of the site, location and asset boxes, each an object with one data-help key (0.46.0). */
+  siteHelp?: { 'data-help'?: string }; locationHelp?: { 'data-help'?: string }; assetHelp?: { 'data-help'?: string };
 };
 
 /**
@@ -73,17 +75,17 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
   };
 
   const site = fixedSiteId ? null : (
-    <Select label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} {...siteBoxBehaviour(mode)}
+    <Select {...p.siteHelp} label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} {...siteBoxBehaviour(mode)}
       error={p.errors?.siteId} onChange={(v) => apply({ kind: 'site', siteId: v })} nothingFoundMessage={t('common.noRecords')} />
   );
   const location = !withLocation ? null : (
-    <Select label={terms.location} data={locData} value={value.locationId} searchable clearable filter={locFilter}
+    <Select {...p.locationHelp} label={terms.location} data={locData} value={value.locationId} searchable clearable filter={locFilter}
       description={p.errors?.locationId ? undefined : noteFor('location')} error={p.errors?.locationId}
       onChange={(v) => apply({ kind: 'location', locationId: v })} nothingFoundMessage={t('common.noRecords')}
       comboboxProps={{ width: 'max-content', position: 'bottom-start' }} maxDropdownHeight={320} />
   );
   const asset = !withAsset ? null : (
-    <AssetPicker label={p.assetLabel ?? terms.asset} value={value.assetId} excludeId={p.excludeAssetId} initial={p.initialAsset && p.initialAsset.id === value.assetId ? p.initialAsset : null}
+    <AssetPicker helpProps={p.assetHelp} label={p.assetLabel ?? terms.asset} value={value.assetId} excludeId={p.excludeAssetId} initial={p.initialAsset && p.initialAsset.id === value.assetId ? p.initialAsset : null}
       siteId={value.siteId} locationId={assetScope === 'location' ? value.locationId : undefined}
       description={p.errors?.assetId ? undefined : noteFor('asset') ?? p.assetDescription} error={p.errors?.assetId}
       onChange={() => { /* the edit is applied in onPick, with the asset's place */ }}

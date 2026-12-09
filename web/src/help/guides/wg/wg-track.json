@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "wg-track",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-groups",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-groups/:id"],
+  "permissions": ["workorders.edit", "workorders.execute"],
+  "title": { "en": "Follow a work group's progress", "ar": "تابع تقدم مجموعة العمل" },
+  "summary": {
+    "en": "See how a group's work orders are going, and act on all of them at once.",
+    "ar": "تابع سير أوامر عمل المجموعة، ونفّذ الإجراءات عليها كلها دفعة واحدة."
+  },
+  "keywords": {
+    "en": ["work group", "group progress", "shutdown progress", "assign group", "group report", "change status", "due date", "group comment", "bulk", "all work orders"],
+    "ar": ["مجموعة عمل", "تقدم المجموعة", "تقدم الإيقاف", "تكليف المجموعة", "تقرير المجموعة", "تغيير الحالة", "تاريخ الاستحقاق", "تعليق المجموعة", "إجراء جماعي", "كل أوامر العمل"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "wg.page.progress", "note": "tip",
+      "text": { "en": "On the work group, each work order shows its **[[wo.tasks]]** and **[[common.status]]**. Actions apply to all of them, unless you tick some.",
+                "ar": "في مجموعة العمل، يعرض كل أمر عمل **[[wo.tasks]]** و**[[common.status]]**. وتشمل الإجراءات كل أوامر العمل، إلا إذا حددت بعضها." } },
+    { "shot": "page", "anchor": "wg.page.assign",
+      "text": { "en": "Press **[[groups.assign]]** to add people to each work order. Finished work and work with hours logged stay as they are.",
+                "ar": "اضغط **[[groups.assign]]** لإضافة أشخاص إلى كل أمر عمل. وتبقى الأعمال المنتهية والتي سُجّلت عليها ساعات كما هي." } },
+    { "shot": "page", "anchor": "wg.page.report",
+      "text": { "en": "Press **[[groups.report]]** to write one report into each unfinished work order. What a work order already has is kept.",
+                "ar": "اضغط **[[groups.report]]** لكتابة تقرير واحد في كل أمر عمل غير منتهٍ. ويبقى ما في أمر العمل من قبل." } },
+    { "shot": "page", "anchor": "wg.page.status",
+      "text": { "en": "Press **[[groups.status]]** to move them all at once. Each follows its normal rules, and those that can't change say why.",
+                "ar": "اضغط **[[groups.status]]** لتغيير حالتها كلها دفعة واحدة. ويتبع كل أمر عمل قواعده المعتادة، وما لا يمكن تغييره يذكر السبب." } },
+    { "shot": "page", "anchor": "wg.page.due",
+      "text": { "en": "Select a new **[[groups.newDue]]**, then press **[[common.save]]**. Every unfinished work order of the group gets it.",
+                "ar": "اختر **[[groups.newDue]]** جديدًا، ثم اضغط **[[common.save]]**. فينتقل إلى كل أمر عمل غير منتهٍ في المجموعة." } },
+    { "shot": "comment", "anchor": "wg.page.comment", "note": "info",
+      "text": { "en": "Write a comment under **[[groups.comments]]**, then press **[[tech.send]]**. It shows on every work order of the group, also on the phone.",
+                "ar": "اكتب تعليقًا ضمن **[[groups.comments]]**، ثم اضغط **[[tech.send]]**. ويظهر في كل أوامر عمل المجموعة، وعلى الهاتف أيضًا." } }
+  ],
+  "related": ["wg-create", "wo-assign", "wo-complete", "wo-hold"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "group": "wg-track-group" },
+    "start": "/work-groups/{group}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/work-groups/{group}"], ["wait", "wg.page.progress"]] },
+      { "id": "comment", "do": [["scroll", "wg.page.comment"]] }
+    ]
+  }
+}

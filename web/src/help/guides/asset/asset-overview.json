@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "asset-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.view"],
+  "title": { "en": "An asset's page: what each tab shows", "ar": "صفحة الأصل: ما يعرضه كل تبويب" },
+  "summary": {
+    "en": "Learn what each part of an asset's page shows: the header, components, work, downtime, spare parts, plan and health.",
+    "ar": "تعرّف على ما يعرضه كل جزء من صفحة الأصل: الرأس والمكونات والأعمال والتوقفات وقطع الغيار والخطة والصحة."
+  },
+  "keywords": {
+    "en": ["asset page", "asset tabs", "asset details", "equipment", "components", "work orders", "downtime", "spare parts", "maintenance plan", "health score"],
+    "ar": ["صفحة الأصل", "تبويبات الأصل", "تفاصيل الأصل", "المعدات", "المكونات", "أوامر العمل", "التوقفات", "قطع الغيار", "خطة الصيانة", "درجة الصحة"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "asset.page.actions",
+      "text": { "en": "The top shows the asset's status and **[[criticality.label]]**. Press **⋯** for more actions on the asset.",
+                "ar": "يعرض أعلى الصفحة حالة الأصل و**[[criticality.label]]**. اضغط **⋯** لمزيد من الإجراءات على الأصل." } },
+    { "shot": "page", "anchor": "asset.tab.components",
+      "text": { "en": "**[[assets.components]]** lists the parts that are assets in their own right, such as a motor.",
+                "ar": "يعرض تبويب **[[assets.components]]** الأجزاء التي تُعد أصولًا قائمة بذاتها، مثل المحرك." } },
+    { "shot": "page", "anchor": "asset.tab.work",
+      "text": { "en": "**[[assets.workOrders]]** lists every job on the asset, open and done.",
+                "ar": "يعرض تبويب **[[assets.workOrders]]** كل الأعمال على الأصل، المفتوحة منها والمنجزة." } },
+    { "shot": "page", "anchor": "asset.tab.downtime",
+      "text": { "en": "**[[downtime.tab]]** shows when the asset stopped and its availability over the last 30 days.",
+                "ar": "يعرض تبويب **[[downtime.tab]]** أوقات توقف الأصل ونسبة إتاحته خلال آخر 30 يومًا." } },
+    { "shot": "page", "anchor": "asset.tab.parts",
+      "text": { "en": "**[[assetParts.tab]]** lists the spare parts the asset takes. They come first when parts are planned for its work.",
+                "ar": "يعرض تبويب **[[assetParts.tab]]** قطع الغيار التي يحتاجها الأصل، وتظهر أولًا عند تخطيط القطع لأعماله." } },
+    { "shot": "page", "anchor": "asset.tab.pm",
+      "text": { "en": "**[[pm.maintenancePlan]]** holds the asset's **[[checklists.title]]**, **[[pm.schedules]]** and **[[pm.meters]]**.",
+                "ar": "يضم تبويب **[[pm.maintenancePlan]]** ما يخص الأصل من **[[checklists.title]]** و**[[pm.schedules]]** و**[[pm.meters]]**." } },
+    { "shot": "health", "anchor": "asset.tab.health",
+      "text": { "en": "**[[healthTab.tab]]** shows the **[[healthTab.score]]** and **[[healthTab.riskLabel]]** once they are worked out.",
+                "ar": "يعرض تبويب **[[healthTab.tab]]** قيمتي **[[healthTab.score]]** و**[[healthTab.riskLabel]]** بعد حسابهما." } }
+  ],
+  "related": ["asset-history", "asset-specs", "asset-downtime", "asset-safety", "asset-edit-move"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-overview-asset" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "page", "do": [["wait", "asset.page.actions"]] },
+      { "id": "health", "do": [["tab", "health"]] }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "rep-kpis",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "reports",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/reports/kpis"],
+  "permissions": ["reports.view"],
+  "title": { "en": "Read KPI trends", "ar": "اقرأ اتجاهات المؤشرات" },
+  "summary": {
+    "en": "KPI trends shows up to ten key figures side by side, month by month. See where maintenance is heading.",
+    "ar": "تعرض صفحة اتجاهات المؤشرات حتى عشرة أرقام رئيسية جنبًا إلى جنب، شهرًا بشهر. وترى منها إلى أين تتجه الصيانة."
+  },
+  "keywords": {
+    "en": ["KPI", "KPI trends", "trend", "key figures", "MTTR", "downtime", "PM compliance", "breakdowns", "backlog", "maintenance cost", "monthly", "chart"],
+    "ar": ["مؤشرات", "اتجاهات المؤشرات", "اتجاه", "أرقام رئيسية", "متوسط وقت الإصلاح", "التوقف", "الالتزام بالصيانة الوقائية", "الأعطال", "الأعمال المفتوحة", "تكلفة الصيانة", "شهري", "رسم بياني"]
+  },
+  "steps": [
+    { "shot": "kpis", "anchor": "rep.kpis.choose",
+      "text": { "en": "On **[[rep.kpis.title]]**, select up to ten in **[[rep.kpis.choose]]**, such as breakdowns, downtime or mean time to repair.",
+                "ar": "في صفحة **[[rep.kpis.title]]**، اختر حتى عشرة مؤشرات من قائمة **[[rep.kpis.choose]]**، مثل الأعطال أو التوقف أو متوسط وقت الإصلاح." } },
+    { "shot": "kpis", "anchor": "rep.kpis.period",
+      "text": { "en": "Select the **[[rep.kpis.period]]**: 3, 6, 12 or 24 months. Each month's figure matches its report run for that month.",
+                "ar": "اختر من قائمة **[[rep.kpis.period]]** مدة 3 أو 6 أو 12 أو 24 شهرًا. ويطابق رقم كل شهر تقريره عند تشغيله لذلك الشهر." } },
+    { "shot": "kpis", "anchor": "rep.kpis.chart", "note": "info",
+      "text": { "en": "Here, if completed stays below raised, open work grows. Each KPI you add in **[[rep.kpis.choose]]** gets its own line.",
+                "ar": "هنا، إذا بقيت الأعمال المكتملة دون المنشأة، تزايدت الأعمال المفتوحة. ولكل مؤشر تضيفه من قائمة **[[rep.kpis.choose]]** خط خاص به." } }
+  ],
+  "related": ["rep-overview", "dash-cards", "rep-run"],
+  "capture": {
+    "user": "engineer",
+    "start": "/reports/kpis",
+    "shots": [
+      { "id": "kpis", "do": [["goto", "/reports/kpis"], ["wait", "rep.kpis.chart"]] }
+    ]
+  }
+}

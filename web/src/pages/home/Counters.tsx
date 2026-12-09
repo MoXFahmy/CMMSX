@@ -7,6 +7,7 @@ import { get, getBackground, put } from '@/api/client';
 import type { Paged } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { notifyError } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { counterAccess, counterLink, counterRequest, moveInOrder, type PinnedView } from './counters';
 
 const HOME_KEY = ['views', 'home'];
@@ -32,7 +33,7 @@ function Tile({ view, order }: { view: PinnedView; order: string[] }) {
     <Card p="sm" style={{ position: 'relative' }}>
       <Menu position="bottom-end">
         <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('home.tileMenu')} style={{ position: 'absolute', insetInlineEnd: 6, top: 6 }}><IconDots size={14} /></ActionIcon>
+          <ActionIcon {...helpFirst(order.indexOf(view.id), 'home.counter-menu')} variant="subtle" color="gray" size="sm" aria-label={t('home.tileMenu')} style={{ position: 'absolute', insetInlineEnd: 6, top: 6 }}><IconDots size={14} /></ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item leftSection={<IconArrowLeft size={14} />} disabled={order[0] === view.id} onClick={() => move.mutate(-1)}>{t('home.moveEarlier')}</Menu.Item>
@@ -59,7 +60,7 @@ export function Counters() {
   if (data.length === 0) return <Text fz="sm" c="dimmed" mb="md">{t('home.pinHint')}</Text>;
   const order = data.map((v) => v.id);
   return (
-    <Stack gap={6} mb="lg">
+    <Stack data-help="home.counters" gap={6} mb="lg">
       <Group justify="space-between"><Text className="cmx-label">{t('home.myCounters')}</Text></Group>
       <SimpleGrid cols={{ base: 2, sm: 3, md: 4, lg: 6 }} spacing="sm">
         {data.map((v) => <Tile key={v.id} view={v} order={order} />)}

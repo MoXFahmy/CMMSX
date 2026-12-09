@@ -254,6 +254,41 @@ check "release.sh builds the help check list before the Drive folder" 0 test -n 
 check "release.sh checks What's new before the Drive folder" 0 test -n "$wn_line" -a -n "$fd_line" -a "${wn_line:-999}" -lt "${fd_line:-0}"
 check "release.sh checks screenshots before the Drive folder" 0 test -n "$sm_line" -a "${sm_line:-999}" -lt "${fd_line:-0}"
 check "release.sh checks the --no-shots line before the Drive folder" 0 test -n "$ns_line" -a "${ns_line:-999}" -lt "${fd_line:-0}"
+
+# allowlist_clean (fixture allowlists only; the repository's own file is checked by release.sh)
+t21=$(mktemp -d)
+printf '[{"screen":"a","reason":"Operational screen, no guide needed"},{"screen":"b","reason":"Covered by a parent guide"},{"screen":"c","reason":"Redirect only"}]\n' > "$t21/clean.json"
+printf '[{"screen":"a","reason":"Redirect only"},{"screen":"h2","reason":"Help 2 writes the guide for this screen."}]\n' > "$t21/h2.json"
+printf '[{"screen":"h1","reason":"Help 1 guide task writes the guide for this screen."}]\n' > "$t21/h1.json"
+printf '[{"screen":"x","reason":"Covered by the Help 2 guides"}]\n' > "$t21/mid.json"
+printf 'not json\n' > "$t21/bad.json"
+out=$(allowlist_clean "$t21/clean.json"); rc=$?
+equals "allowlist_clean: permanent entries pass" "0" "$rc"
+equals "allowlist_clean: permanent entries print nothing" "" "$out"
+out=$(allowlist_clean "$t21/h2.json"); rc=$?
+equals "allowlist_clean: a Help 2 entry fails" "1" "$rc"
+equals "allowlist_clean: a Help 2 entry names its screen" "h2" "$out"
+out=$(allowlist_clean "$t21/h1.json"); rc=$?
+equals "allowlist_clean: a Help 1 entry fails" "1" "$rc"
+equals "allowlist_clean: a Help 1 entry names its screen" "h1" "$out"
+allowlist_clean "$t21/mid.json" >/dev/null; rc=$?
+equals "allowlist_clean: 'Help 2' not at the start passes" "0" "$rc"
+allowlist_clean "$t21/nope.json" >/dev/null 2>&1; rc=$?
+equals "allowlist_clean: a missing file returns 2" "2" "$rc"
+allowlist_clean "$t21/bad.json" >/dev/null 2>&1; rc=$?
+equals "allowlist_clean: a non-JSON file returns 2" "2" "$rc"
+mkdir "$t21/nojq"
+# shellcheck disable=SC2123 # a PATH without jq, on purpose
+(PATH="$t21/nojq"; hash -r; allowlist_clean "$t21/clean.json") >/dev/null 2>&1; rc=$?
+equals "allowlist_clean: no jq on the PATH returns 3" "3" "$rc"
+contains "release.sh names jq when allowlist_clean returns 3" '3) die "jq is needed for the help allowlist check (brew install jq)." ;;' "$(cat ./release.sh)"
+al_line=$(line_of 'allowlist_clean ')
+ns_end=$(awk 'f && /^fi$/ { print NR; exit } /^if \[ "\$RELEASE_NO_SHOTS" -eq 1 \]/ { f = 1 }' ./release.sh)
+check "release.sh checks the allowlist after the --no-shots block" 0 test -n "$al_line" -a -n "$ns_end" -a "${al_line:-0}" -gt "${ns_end:-999}"
+check "release.sh checks the allowlist before the Drive folder" 0 test -n "$al_line" -a "${al_line:-999}" -lt "${fd_line:-0}"
+jq_line=$(line_of 'command -v jq')
+check "release.sh checks for jq before its first jq use" 0 test -n "$jq_line" -a "${jq_line:-999}" -lt "${wn_line:-0}"
+rm -rf "$t21"
 rm -rf "$t22"
 
 if [ "$failures" -eq 0 ]; then echo "All release tests passed."; else echo "$failures failing"; exit 1; fi

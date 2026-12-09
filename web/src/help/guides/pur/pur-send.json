@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "pur-send",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/purchasing/orders/:id"],
+  "permissions": ["purchasing.create"],
+  "title": { "en": "Send or print a purchase order", "ar": "أرسل أمر شراء أو اطبعه" },
+  "summary": {
+    "en": "E-mail an approved purchase order to its supplier, or print it for the supplier or your files.",
+    "ar": "أرسل أمر شراء معتمدًا إلى مورده بالبريد الإلكتروني، أو اطبعه للمورد أو لملفاتك."
+  },
+  "keywords": {
+    "en": ["send order", "e-mail supplier", "email purchase order", "send to supplier", "print order", "printed order", "order sheet", "supplier e-mail", "approved order", "purchase order"],
+    "ar": ["إرسال الأمر", "مراسلة المورد", "البريد الإلكتروني", "إرسال إلى المورد", "طباعة الأمر", "نسخة مطبوعة", "ورقة الأمر", "بريد المورد", "أمر معتمد", "أمر شراء"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "pur.order.send",
+      "text": { "en": "Once an order is approved, press **[[po.sendToSupplier]]** to e-mail it to its supplier.",
+                "ar": "بعد اعتماد أمر الشراء، اضغط زر **[[po.sendToSupplier]]** لإرسال الأمر إلى مورده بالبريد الإلكتروني." } },
+    { "shot": "send", "anchor": "pur.send.to",
+      "text": { "en": "Check the supplier's e-mail address in the message. To change it, edit the company under **[[po.tabs.companies]]**.",
+                "ar": "تحقق من عنوان البريد الإلكتروني للمورد في الرسالة. ولتغييره، عدّل بيانات الشركة في تبويب **[[po.tabs.companies]]**." } },
+    { "shot": "send", "anchor": "pur.send.go",
+      "text": { "en": "Press **[[po.send]]**. The e-mail lists the lines and totals in its text, with no file attached. Replies come back to you.",
+                "ar": "اضغط زر **[[po.send]]**. تعرض الرسالة السطور والإجماليات في نصها، دون ملف مرفق. وتصلك الردود." } },
+    { "shot": "page", "anchor": "pur.order.print",
+      "text": { "en": "To print the order instead, press **[[po.print]]**. The order opens ready to print in a new browser tab.",
+                "ar": "ولطباعة الأمر بدلًا من ذلك، اضغط زر **[[po.print]]**. فيُفتح الأمر جاهزًا للطباعة في تبويب جديد في المتصفح." } },
+    { "shot": "sheet", "anchor": "pur.print.page",
+      "text": { "en": "The sheet shows the supplier, the lines and the totals. Your browser's print window opens by itself.",
+                "ar": "تعرض الورقة المورد والسطور والإجماليات. وتُفتح نافذة الطباعة في متصفحك تلقائيًا." } },
+    { "shot": null, "noShot": "The e-mail switch is in the administrator's Notifications settings, which this guide does not open.", "note": "info",
+      "text": { "en": "Sending works only when an administrator has switched on e-mail in **[[nav.settings]]** › **[[settings.notifications]]**.",
+                "ar": "لا يعمل الإرسال إلا إذا فعّل مسؤول النظام البريد الإلكتروني من صفحة **[[nav.settings]]**، تبويب **[[settings.notifications]]**." } }
+  ],
+  "related": ["pur-receive", "pur-suppliers", "pur-order", "pur-approve", "pur-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "order": "pur-send-approved" },
+    "start": "/purchasing/orders/{order}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/purchasing/orders/{order}"], ["wait", "pur.order.send"]] },
+      { "id": "send", "do": [["click", "pur.order.send"], ["wait", "pur.send.go"]], "crop": "modal" },
+      { "id": "sheet", "do": [["goto", "/purchasing/orders/{order}/print"], ["wait", "pur.print.page"]], "crop": "page" }
+    ]
+  }
+}

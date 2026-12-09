@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "asset-add",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets", "/assets/new"],
+  "permissions": ["assets.create"],
+  "title": { "en": "Add an asset", "ar": "أضف أصلًا" },
+  "summary": {
+    "en": "Add a machine or piece of equipment: its number, name, category, place and criticality.",
+    "ar": "أضف آلة أو معدة: رقمها واسمها وفئتها ومكانها ودرجة أهميتها."
+  },
+  "keywords": {
+    "en": ["add asset", "new asset", "new equipment", "new machine", "register equipment", "asset number", "category", "criticality", "location", "parent asset"],
+    "ar": ["إضافة أصل", "أصل جديد", "معدة جديدة", "آلة جديدة", "تسجيل المعدات", "رقم الأصل", "الفئة", "درجة الأهمية", "المكان", "الأصل الرئيسي"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "asset.list.new",
+      "text": { "en": "Press **[[assets.new]]** at the top of the asset list.",
+                "ar": "اضغط **[[assets.new]]** أعلى قائمة الأصول." } },
+    { "shot": "form", "anchor": "asset.form.number", "note": "tip",
+      "text": { "en": "Type the **[[assets.number]]**, such as WP-9, and the name. If **[[settings.autoNumber]]** is on in settings, leave the number empty to have it made for you.",
+                "ar": "اكتب **[[assets.number]]**، مثل WP-9، ثم الاسم. وإذا كان **[[settings.autoNumber]]** مفعّلًا في الإعدادات، فاترك الرقم فارغًا ليُنشأ تلقائيًا." } },
+    { "shot": "form", "anchor": "asset.form.category", "note": "info",
+      "text": { "en": "Select the **[[assets.category]]**. It decides which extra fields and specifications the asset has.",
+                "ar": "اختر **[[assets.category]]**؛ فهي تحدد الحقول الإضافية والمواصفات التي يحملها الأصل." } },
+    { "shot": "form", "anchor": "asset.form.criticality",
+      "text": { "en": "Select its **[[criticality.label]]**, which says how much a breakdown would matter.",
+                "ar": "اختر **[[criticality.label]]**، أي مدى تأثير تعطل الأصل." } },
+    { "shot": "place", "anchor": "asset.form.location",
+      "text": { "en": "Select the **[[wo.location]]** where the asset stands. The **[[locations.site]]** fills in from it.",
+                "ar": "اختر **[[wo.location]]** الذي يوجد فيه الأصل، فيُملأ **[[locations.site]]** منه تلقائيًا." } },
+    { "shot": "place", "anchor": "asset.form.parent",
+      "text": { "en": "For a component, select its **[[assets.parent]]**: the asset it is part of.",
+                "ar": "إن كان الأصل مكوّنًا، فاختر **[[assets.parent]]** الذي يتبعه." } },
+    { "shot": "form", "anchor": "asset.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top. The asset's page opens.",
+                "ar": "اضغط **[[common.create]]** أعلى الصفحة، فتُفتح صفحة الأصل." } }
+  ],
+  "related": ["asset-components", "asset-edit-move", "asset-specs", "asset-labels"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "asset-add-category", "site": "asset-add-site", "place": "asset-add-place" },
+    "start": "/assets",
+    "shots": [
+      { "id": "list", "do": [["wait", "asset.list.new"]] },
+      { "id": "form", "do": [["click", "asset.list.new"], ["fill", "asset.form.number", "WP-9"], ["fill", "asset.form.name", { "en": "Water pump WP-9", "ar": "مضخة مياه WP-9" }], ["select", "asset.form.category", { "en": "Water pumps", "ar": "مضخات المياه" }]] },
+      { "id": "place", "do": [["select", "asset.form.location", "{site} › {place}"], ["scroll", "asset.form.parent"]] }
+    ]
+  }
+}

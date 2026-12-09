@@ -7,8 +7,8 @@
 export const APP_ORIGIN = 'http://localhost:8080';
 /** The instant the stack starts at (Exact values "Clock"); both manifests carry it. */
 export const FROZEN_AT = '2026-05-12T07:00:00Z';
-/** Exact values "Pictures": total ≤ 20 MB at 0.43.0; a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
-export const TOTAL_BUDGET_MB = 20;
+/** Exact values "Pictures": total ≤ 60 MB from 0.46.0 (E19; 20 MB at 0.43.0); a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
+export const TOTAL_BUDGET_MB = 60;
 export const WARN_REWRITTEN_MB = 15;
 export const STOP_REWRITTEN_MB = 40;
 /** The keep rule: fewer than 0.2 % of the pixels changed (pixelmatch threshold 0.1) keeps the old picture. */
@@ -38,17 +38,56 @@ export const USERS = {
 /** The custom role's name in each language (a role name is data: the Arabic organizations see it in Arabic). */
 export const STORE_KEEPER_ROLE = { en: 'Store keeper', ar: 'أمين المخزن' };
 
-/** A user's sign-in address: unique across the four organizations (sign-in looks the address up before it knows the organization). */
-export const emailFor = (user, org) => `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@${org}.demo-suit.test`;
+/**
+ * A user's sign-in address (carry-over 1, P21): `<name>@demo-suit-<n>.example`, n the organization's place in ORGS (1–4), so a picture
+ * shows no worker key; `.example` as the fixture addresses (E30). It must be unique across the four organizations: the server keeps one
+ * account per address in all organizations (Program.cs:39 RequireUniqueEmail; AppUser is not tenant-owned, Identity.cs:6), and sign-in
+ * looks the address up before it knows the organization.
+ */
+export function emailFor(user, org) {
+  return `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@${domainFor(org)}`;
+}
+
+/**
+ * The organization's own mail domain, `demo-suit-<n>.example` (Task 17): a `fill` writes it as `{domain}`, so a user a guide invites
+ * (adm-users' `new.planner@{domain}`) is new in each of the four organizations, as user e-mail is unique across them (see emailFor).
+ */
+export function domainFor(org) {
+  const n = ORGS.indexOf(org) + 1;
+  if (n === 0) throw new Error(`${org} is not a capture organization.`);
+  return `demo-suit-${n}.example`;
+}
+
+/** E13: what the desktop store guides need (Help 2, 0.46.0), on top of what the phone's receive and count routes need. */
+const STORE_KEEPER_ADDS = ['inventory.view', 'inventory.manage', 'inventory.transact', 'purchasing.view', 'purchasing.create', 'purchasing.request',
+  'purchasing.receive', 'suppliers.manage', 'reports.view', 'dashboard.view', 'locations.view', 'assets.view', 'workorders.view'];
 
 /**
  * The Store keeper role (Task 8): the Technician role without doing or raising work, plus receiving, which the phone's receive route
  * checks (TechActions.cs:406 `po.receive`; TechEndpoints.cs:352 lists open purchase orders only with it). Counting needs
  * `inventory.transact` (TechActions.cs:450, TechEndpoints.cs:348) and the stock screen `workorders.view` (TechEndpoints.cs:365): both stay.
+ * Help 2 adds E13's list for the desktop store guides. It never holds editing work, doing it or managing users, even when the organization's
+ * Technician role does, so suggestedPath stays `storekeeper`.
  */
 export function storeKeeperPermissions(technician) {
-  const drop = new Set(['workorders.execute', 'workorders.create', 'requests.create']);
-  return [...new Set([...technician.filter((p) => !drop.has(p)), 'purchasing.receive'])].sort();
+  const drop = new Set(['workorders.execute', 'workorders.create', 'workorders.edit', 'requests.create', 'users.manage']);
+  return [...new Set([...technician.filter((p) => !drop.has(p)), ...STORE_KEEPER_ADDS])].sort();
+}
+
+/**
+ * The settings PUT that setUpOrganization makes after the sample data (Exact values "Capture organizations", F17, E42): Africa/Cairo, the
+ * organization's language, AI and maps on, and cycle counting on (the Demo Suit leaves it off, and InventoryPage.tsx then hides the Cycle
+ * counts tab). The rest stays as read, the way InventorySettings.tsx saves: the whole settings object, read, changed and written back.
+ */
+export function organizationSettings(current, lang) {
+  const s = current.settings;
+  return {
+    name: current.name,
+    settings: {
+      ...s, timeZone: 'Africa/Cairo', defaultLanguage: lang, aiEnabled: true, maps: { ...(s.maps ?? {}), on: true },
+      inventory: { ...(s.inventory ?? {}), cycleCounting: true },
+    },
+  };
 }
 
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -173,18 +212,98 @@ export function boxesFor(rects, crop, dpr) {
 }
 
 /**
+ * Picture fix 1 (M3, S13) and carry-over 7: of the fixed and sticky elements around an anchor (`barsAround` in capture.mjs), the bars that
+ * stay on the screen, as `{ y, height, side, name }`. A bar is on top (one under a dialog's overlay is not), on the screen, lower than half
+ * the screen, and at least half as wide as its box; a sticky one only while stuck to its box's top or bottom edge (`top` or `bottom` its CSS
+ * offset, null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays
+ * at the top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
+ * A sticky element covers only what scrolls in its own box, so one whose box does not hold the anchor (`inBox` false) is no bar to it
+ * (0.46.0): a data table's header, sticky at the top of the table's own scroll area, never hides a tab above the table (asset-components).
+ * `side` is the edge a sticky bar is stuck to ('top' or 'bottom'; null for a fixed bar), which freeBand uses: a table's header stuck to the
+ * top of a table that starts in the screen's lower half still covers only what scrolls up under it (0.46.0 fix 1: asset-labels, wo-find).
+ * `name` is the candidate's, for the message of a step that is not clear of them (null when it has none).
+ * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop, inBox, name }`, viewport CSS pixels.
+ */
+export function stayingBars(candidates, vh) {
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  const out = [];
+  for (const c of candidates) {
+    if (!c.onTop || c.height <= 0 || c.height >= vh / 2 || c.y + c.height <= 0 || c.y >= vh || c.width < c.box.width / 2) continue;
+    let side = null;
+    if (c.position === 'sticky') {
+      if (c.inBox === false) continue;
+      if (c.top !== null && near(c.y, c.box.top + c.top)) side = 'top';
+      else if (c.bottom !== null && near(c.box.bottom - (c.y + c.height), c.bottom)) side = 'bottom';
+      else continue;
+    }
+    out.push({ y: c.y, height: c.height, side, name: c.name ?? null });
+  }
+  return out;
+}
+
+/**
+ * Carry-over 7: a modal dialog (Mantine 8's Modal content is role="dialog" with aria-modal), and what shows one is open or closing: it or a
+ * modal's or drawer's overlay. A Popover's dropdown (a menu, a date picker, a combobox list) is role="dialog" without aria-modal, so it is
+ * never taken for a dialog that is closing.
+ */
+export const MODAL_DIALOG = '[role="dialog"][aria-modal="true"]';
+export const OPEN_DIALOGS = `${MODAL_DIALOG}, .mantine-Modal-overlay, .mantine-Drawer-overlay`;
+
+/**
+ * Looks with `check` every `every` ms until it is true, at most `tries` waits, with a last look at the end: `{ done, ms }`, so a caller can
+ * say what really happened (carry-over 7: dialogsGone said "waited 2000 ms" both when the dialog went and when it never did). `sleep` is
+ * passed in, so the test needs no clock.
+ */
+export async function until(check, { tries, every, sleep }) {
+  for (let i = 0; ; i++) {
+    if (await check()) return { done: true, ms: i * every };
+    if (i === tries) return { done: false, ms: i * every };
+    await sleep(every);
+  }
+}
+
+/** The line dialogsGone's outcome prints before a scroll: nothing when no dialog was closing. */
+export function dialogWaitLine(label, { done, ms }) {
+  if (!done) return `${label}: a dialog was still open after ${ms} ms; scrolling anyway.`;
+  return ms > 0 ? `${label}: waited ${ms} ms for a closing dialog to go before scrolling.` : null;
+}
+
+/**
+ * Waits until `read` gives the same mark on `looks` looks in a row after the first, `every` ms apart, at most `tries` looks: `{ still, ms }`.
+ * layoutStill uses it (three looks 100 ms apart, at most 5 s) and says when the page never stood still (carry-over 7).
+ */
+export async function untilSteady(read, { tries, every, sleep, looks = 2 }) {
+  let last = await read();
+  let same = 0;
+  let i = 0;
+  for (; i < tries && same < looks; i++) {
+    await sleep(every);
+    const now = await read();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  return { still: same >= looks, ms: i * every };
+}
+
+/**
  * Picture fix 1 (M3, S13, S15): the bars that stay on the screen while the page scrolls under them, such as the phone's header, its
- * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); one whose middle is in the screen's upper
- * half closes the free band from the top, any other from the bottom. The band is the part of the screen a control can be seen in.
+ * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); a sticky one (`side`, from stayingBars)
+ * closes the free band from the edge it is stuck to, any other from the top when its middle is in the screen's upper half, else from the
+ * bottom. The band is the part of the screen a control can be seen in.
  */
 export function freeBand(bars, vh) {
   let top = 0;
   let bottom = vh;
   for (const b of bars) {
-    if (b.y + b.height / 2 < vh / 2) top = Math.max(top, b.y + b.height);
+    if (fromTop(b, vh)) top = Math.max(top, b.y + b.height);
     else bottom = Math.min(bottom, b.y);
   }
   return { top, bottom };
+}
+
+/** Whether a bar closes the free band from the top (freeBand). */
+function fromTop(bar, vh) {
+  return bar.side ? bar.side === 'top' : bar.y + bar.height / 2 < vh / 2;
 }
 
 /** The part of `rect` in the band (its y and height cut to it, x and width kept), or null when all of it is under the bars. */
@@ -192,6 +311,58 @@ export function clearOfBars(rect, band) {
   const y0 = Math.max(rect.y, band.top);
   const y1 = Math.min(rect.y + rect.height, band.bottom);
   return y1 > y0 ? { ...rect, y: y0, height: y1 - y0 } : null;
+}
+
+/**
+ * The failure of a step whose anchor is not clear of the bars (stepRect; `label` is "<guide> step <n>"). It starts as it always did and
+ * goes on with why (0.46.0 fix 1), so a run's report says what to fix: the bar the anchor is under, by name (barsAround), with where both
+ * are; or, when no bar is to blame, that the anchor is below or above the screen (a `scroll` to it is missing). Viewport CSS pixels.
+ */
+export function notClearMessage(label, anchor, rect, bars, vh) {
+  const at = (y, height) => `y ${Math.round(y)} to ${Math.round(y + height)}`;
+  const head = `${label}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`;
+  if (rect.y >= vh) return `${head} No bar covers it: it is below the screen (${at(rect.y, rect.height)}; the screen ends at ${Math.round(vh)}).`;
+  if (rect.y + rect.height <= 0) return `${head} No bar covers it: it is above the screen (${at(rect.y, rect.height)}).`;
+  const band = freeBand(bars, vh);
+  const top = rect.y + rect.height <= band.top;
+  const edge = bars.filter((b) => fromTop(b, vh) === top && (top ? b.y + b.height === band.top : b.y === band.bottom));
+  const under = edge.map((b) => `${b.name ?? 'a bar'} (${at(b.y, b.height)})`).join(' and ') || 'the bars';
+  return `${head} It is at ${at(rect.y, rect.height)}, under ${under}; the free band is ${at(band.top, band.bottom - band.top)}.`;
+}
+
+/**
+ * The `tab` action's choice (0.46.0 fix 1): 'tab' when one visible Mantine tab has the value, else 'segment' when one segmented control's
+ * choice has it, else null, to look again. A tab list drawn once the page's data is in, or a dialog's control while the dialog opens, is
+ * not there yet when the action before it returns (health-read, pm-calendars: "there is no tab").
+ */
+export function tabChoice(tabs, segments) {
+  if (tabs === 1) return 'tab';
+  if (segments === 1) return 'segment';
+  return null;
+}
+
+/**
+ * Where a click on a `select` anchor lands (Task 17 fix round 1): 'self' when the anchor, or something inside it, is the topmost element
+ * at its centre; 'field' when its own Mantine field box (`.mantine-Input-input`) takes that point instead; 'off' when its centre is off
+ * the screen; 'other' for anything else, such as a dialog still closing over it. A MultiSelect that is not searchable (Settings ›
+ * Users › Roles) makes its input readonly and lets the box take the click that opens it, so Playwright's click on the input waits for
+ * a point it never gets. Runs in the page (`loc.evaluate(lib.pointerTarget)`), so it uses only its argument.
+ */
+export function pointerTarget(el) {
+  const r = el.getBoundingClientRect();
+  const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (!hit) return 'off';
+  if (hit === el || el.contains(hit)) return 'self';
+  const field = el.closest('.mantine-Input-input');
+  return field && field !== el && field.contains(hit) ? 'field' : 'other';
+}
+
+/** The `tab` action's failure after waiting `ms`: none to choose, or more than one (tabChoice). */
+export function noTabMessage(value, tabs, segments, ms) {
+  const waited = `after ${ms / 1000} s`;
+  if (tabs > 1) return `there are ${tabs} tabs ${value} on the screen ${waited}; there should be one`;
+  if (segments > 1) return `there are ${segments} segmented choices ${value} ${waited}; there should be one`;
+  return `there is no tab ${value} ${waited}`;
 }
 
 /**
@@ -229,6 +400,24 @@ export function keepDecision(old, next, changedRatio) {
 
 export function budgetCheck({ rewrittenMB, totalMB, allowChurn }) {
   return { warn: rewrittenMB > WARN_REWRITTEN_MB, stop: rewrittenMB > STOP_REWRITTEN_MB && !allowChurn, over: totalMB > TOTAL_BUDGET_MB };
+}
+
+/** HELP_SHOTS_KEEP_GOING=1 (0.46.0): the line said when a guide fails and the run goes on; its message's first line (all of it at the end). */
+export const keepGoingLine = (org, guide, message) => `${org}: ${guide} failed; going on. ${String(message).split('\n')[0]}`;
+
+/**
+ * HELP_SHOTS_KEEP_GOING=1 (0.46.0): every guide that failed, `{ org, guide, message }` in run order, as one text: grouped by organization
+ * in the order they ran, a block per guide with its full message indented under it, so one run lists every faulty guide.
+ */
+export function keepGoingReport(failures) {
+  const byOrg = new Map();
+  for (const f of failures) byOrg.set(f.org, [...(byOrg.get(f.org) ?? []), f]);
+  const lines = [`${failures.length} guide(s) failed in this keep-going run:`];
+  for (const [org, list] of byOrg) {
+    lines.push('', `${org} (${list.length}):`);
+    for (const f of list) lines.push(`  ${f.guide}:`, ...String(f.message).split('\n').map((l) => `    ${l}`));
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -666,10 +855,14 @@ export const CAPTURE_CSS = [
  * The init script of every capture context: the CSS above, and risk 1's guard. The phone writes `cmx.help.offline.<lang>` (the Sync row's
  * "Help pictures on this phone: X of Y") after every sync; X and Y depend on the pictures of the build under capture, so the run before
  * a release and the run after it would show different counts. The guard drops that one write, so the row always reads "No help pictures on
- * this phone yet." (together with requestRule, which refuses the download itself).
+ * this phone yet." (together with requestRule, which refuses the download itself). E27: print pages call `window.print()` on load; the
+ * capture never opens the browser's print window, so print does nothing here, and page code can neither put it back nor redefine it.
  */
 export function captureInitSource() {
   return `(() => {
+  try {
+    if (typeof window !== 'undefined') Object.defineProperty(window, 'print', { value: () => {}, writable: false, configurable: false });
+  } catch { /* already fixed in this frame */ }
   try {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -705,16 +898,27 @@ export function languageInitSource(lang) {
 })();`;
 }
 
+/** Where the camera tracker keeps its count across the documents of one tab (cameraTrackerSource). */
+export const CAMERA_KEY = 'cmx.capture.camera';
+
 /**
  * The init script that lets the `scan` action know when the camera has read its code: it counts the camera streams the page opened
- * (`__cmxCamera.opened`) and how many are still running (`live`). The scan page stops the camera when it reads a code, so "opened, and
- * none live" (or a new address) means the code was read.
+ * (`__cmxCamera.opened`), how many are still running (`live`), and the address the last one opened at (`at`). The scan page stops the
+ * camera when it reads a code, so "opened, and none live" (or another address than the camera's) means the code was read.
+ * The count and the address outlive a full page load in the same tab (sessionStorage, CAMERA_KEY), and `live` starts at 0 in each document,
+ * as a page's camera stops when it is left (0.46.0 fix 1, tech-scan): a code that sends the phone to the full app loads a new document,
+ * which used to start the count again at 0, so the wait could never end, though the code had been read.
  */
 export function cameraTrackerSource() {
   return `(() => {
   const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
   if (!md || typeof md.getUserMedia !== 'function') return;
-  const state = { opened: 0, live: 0 };
+  const key = ${JSON.stringify(CAMERA_KEY)};
+  let store = null;
+  try { store = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { /* no storage here */ }
+  let kept = {};
+  try { kept = JSON.parse((store && store.getItem(key)) || '{}') || {}; } catch { kept = {}; }
+  const state = { opened: Number(kept.opened) || 0, live: 0, at: typeof kept.at === 'string' ? kept.at : null };
   Object.defineProperty(globalThis, '__cmxCamera', { value: state });
   const open = md.getUserMedia.bind(md);
   md.getUserMedia = async (constraints) => {
@@ -722,6 +926,8 @@ export function cameraTrackerSource() {
     const tracks = stream.getTracks();
     let left = tracks.length;
     state.opened += 1;
+    state.at = typeof location !== 'undefined' ? location.href : null;
+    try { if (store) store.setItem(key, JSON.stringify({ opened: state.opened, at: state.at })); } catch { /* best effort */ }
     state.live += left > 0 ? 1 : 0;
     for (const track of tracks) {
       const stop = track.stop.bind(track);
@@ -737,4 +943,28 @@ export function cameraTrackerSource() {
     return stream;
   };
 })();`;
+}
+
+/**
+ * Whether the page has read the code the camera shows (the `scan` action, from `__cmxCamera` and the page's address): a camera opened, and
+ * none running now or the page gone from where it opened. Self-contained, as capture.mjs runs its source in the page.
+ */
+export function cameraRead(camera, href) {
+  return !!camera && camera.opened > 0 && (camera.live === 0 || href !== camera.at);
+}
+
+/**
+ * After `scan` (0.46.0 fix 1, tech-scan): null when the phone stayed in its own view (/tech), else why the guide cannot go on. The scan
+ * page opens the full app when the record is not in the phone's copy (scan.ts placeTarget), which the guide's next step never shows.
+ */
+export function scanLanding(path) {
+  if (path === '/tech' || path.startsWith('/tech/')) return null;
+  return `the phone read the code but opened the full app at ${path}, not its own page: the record was not in the phone's copy (its places) when the code was read`;
+}
+
+/** The `scan` action's failure when the page did not read the code in `ms` (0.46.0 fix 1): what the camera and the page showed then. */
+export function scanTimeoutMessage(ms, seen) {
+  const camera = seen.camera ? `the camera opened ${seen.camera.opened} time(s), ${seen.camera.live} still running` : 'no camera tracker on the page';
+  const alert = seen.alert ? `; the page says "${seen.alert}"` : '';
+  return `the page did not read the code in ${ms / 1000} s (${camera}; at ${seen.path}${alert})`;
 }

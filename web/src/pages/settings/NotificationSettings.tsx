@@ -66,12 +66,12 @@ export function NotificationSettings() {
         <Group justify="space-between" align="flex-start">
           <div><Title order={5}>{t('email.title')}</Title><Text c="dimmed" fz="sm">{t('email.hint')}</Text>
             {lastChanged && <Text c="dimmed" fz="xs">{lastChanged}</Text>}</div>
-          {canSendTestEmail(me) && <Button variant="light" leftSection={<IconSend size={16} />} onClick={sendTest} disabled={!status.allowed}>{t('email.sendTest')}</Button>}
+          {canSendTestEmail(me) && <Button data-help="settings.notifications.test" variant="light" leftSection={<IconSend size={16} />} onClick={sendTest} disabled={!status.allowed}>{t('email.sendTest')}</Button>}
         </Group>
-        <Switch label={t('email.enabled')} description={t('email.enabledHint')} checked={s.emailEnabled} disabled={!status.allowed}
+        <Switch data-help="settings.notifications.save" label={t('email.enabled')} description={t('email.enabledHint')} checked={s.emailEnabled} disabled={!status.allowed}
           onChange={(e) => void save({ emailEnabled: e.currentTarget.checked })} />
       </Stack></Card>
-      <Card p={0}>
+      <Card data-help="settings.notifications.grid" p={0}>
         <Stack gap={4} px="md" pt="sm"><Title order={5}>{t('email.whoGetsWhich')}</Title><Text c="dimmed" fz="sm">{t('email.gridHint')}</Text></Stack>
         <Table.ScrollContainer minWidth={820}>
           <Table verticalSpacing={6} striped>

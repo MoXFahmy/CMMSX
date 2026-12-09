@@ -21,6 +21,7 @@ import { pick } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></Stack>;
@@ -31,7 +32,7 @@ export function Stat({ label, value, sub, color }: { label: string; value: React
 }
 
 /** A stock line's ABC class (0.34.0): the badge, "set by hand" when pinned, and with Manage inventory a menu to set the class or go back to automatic. */
-function LevelClass({ level, canManage }: { level: StockLevelItem; canManage: boolean }) {
+function LevelClass({ level, canManage, helpProps }: { level: StockLevelItem; canManage: boolean; helpProps?: { 'data-help'?: string } }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const set = async (abcClass: AbcClass | null) => {
@@ -50,7 +51,7 @@ function LevelClass({ level, canManage }: { level: StockLevelItem; canManage: bo
       {level.abcClass && level.abcPinned && <Text fz="xs" c="dimmed">{t('inv.abc.byHand')}</Text>}
       {canManage && (
         <Menu position="bottom-start">
-          <Menu.Target><ActionIcon size="xs" variant="subtle" aria-label={t('inv.abc.setClass')}><IconEdit size={12} /></ActionIcon></Menu.Target>
+          <Menu.Target><ActionIcon {...helpProps} size="xs" variant="subtle" aria-label={t('inv.abc.setClass')}><IconEdit size={12} /></ActionIcon></Menu.Target>
           <Menu.Dropdown>
             {(['A', 'B', 'C'] as AbcClass[]).map((c) => <Menu.Item key={c} onClick={() => set(c)}>{t('inv.abc.class')} {c}</Menu.Item>)}
             {level.abcPinned && <><Menu.Divider /><Menu.Item onClick={() => set(null)}>{t('inv.abc.backToAuto')}</Menu.Item></>}
@@ -96,14 +97,14 @@ export function PartDetailPage() {
             <Button variant={serial ? 'filled' : 'default'} leftSection={<IconPackageImport size={16} />} onClick={() => setTx({ kind: 'receive' })}>{t('inv.tx.receive')}</Button>
           </>}
           <Menu position="bottom-end">
-            <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon data-help="inv.part-page.actions" variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {can(P.inventoryTransact) && !serial && actions.filter((a) => a.kind !== 'issue' && a.kind !== 'receive').map((a) =>
                 <Menu.Item key={a.kind} leftSection={<a.icon size={16} />} onClick={() => setTx({ kind: a.kind })}>{t(`inv.tx.${a.kind}`)}</Menu.Item>)}
               {can(P.purchasingCreate) && <Menu.Item leftSection={<IconShoppingCart size={16} />} component={Link} to={`/purchasing/orders/new?partId=${p.id}`}>{t('inv.orderPart')}</Menu.Item>}
               {can(P.inventoryManage) && <>
                 <Menu.Divider />
-                <Menu.Item leftSection={<IconEdit size={16} />} component={Link} to={`/inventory/parts/${p.id}/edit`}>{t('common.edit')}</Menu.Item>
+                <Menu.Item data-help="inv.part-page.edit" leftSection={<IconEdit size={16} />} component={Link} to={`/inventory/parts/${p.id}/edit`}>{t('common.edit')}</Menu.Item>
                 <Menu.Item leftSection={<IconBarcode size={16} />} onClick={() => setTracking(true)}>{t('units.serialTracking')}</Menu.Item>
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => confirmDelete(p.partNumber, async () => {
                   try { await del(`/parts/${p.id}`); await qc.invalidateQueries({ queryKey: ['parts'] }); navigate('/inventory'); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Menu.Item>
@@ -121,17 +122,17 @@ export function PartDetailPage() {
       </SimpleGrid>
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
-          <Tabs.Tab value="stock">{t('inv.stockLevels')}</Tabs.Tab>
-          {serial && <Tabs.Tab value="units">{t('units.tab')}</Tabs.Tab>}
-          {!serial && !p.isShelfItem && <Tabs.Tab value="kit">{t('kits.tab')}</Tabs.Tab>}
+          <Tabs.Tab data-help="inv.part-page.tab-levels" value="stock">{t('inv.stockLevels')}</Tabs.Tab>
+          {serial && <Tabs.Tab data-help="inv.part-page.tab-units" value="units">{t('units.tab')}</Tabs.Tab>}
+          {!serial && !p.isShelfItem && <Tabs.Tab data-help="inv.part-page.tab-kits" value="kit">{t('kits.tab')}</Tabs.Tab>}
           <Tabs.Tab value="suppliers">{t('catalogue.title')}</Tabs.Tab>
-          <Tabs.Tab value="history">{t('inv.tabs.transactions')}</Tabs.Tab>
+          <Tabs.Tab data-help="inv.part-page.tab-transactions" value="history">{t('inv.tabs.transactions')}</Tabs.Tab>
           <Tabs.Tab value="details">{t('common.details')}</Tabs.Tab>
           <Tabs.Tab value="files">{t('wo.files')}</Tabs.Tab>
           <Tabs.Tab value="audit">{t('audit.title')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="stock">
-          <Card p={0}>
+          <Card data-help="inv.part-page.levels" p={0}>
             <Table.ScrollContainer minWidth={720}>
               <Table verticalSpacing="sm" highlightOnHover>
                 <Table.Thead><Table.Tr>
@@ -141,14 +142,14 @@ export function PartDetailPage() {
                 </Table.Tr></Table.Thead>
                 <Table.Tbody>
                   {p.levels.length === 0 && <Table.Tr><Table.Td colSpan={12}><Text c="dimmed" ta="center" py="md">{t('inv.noLevels')}</Text></Table.Td></Table.Tr>}
-                  {p.levels.map((l) => {
+                  {p.levels.map((l, i) => {
                     const atReorder = l.reorderQuantity > 0 && l.available <= l.reorderLevel;
                     const pct = l.maxLevel > 0 ? Math.min(100, (l.quantityOnHand / l.maxLevel) * 100) : 0;
                     return (
                       <Table.Tr key={l.id}>
                         <Table.Td><Text fz="sm" fw={600}>{l.storeCode}</Text><Text fz="xs" c="dimmed">{l.storeName}</Text></Table.Td>
                         <Table.Td>{l.bin ?? '—'}</Table.Td>
-                        <Table.Td><LevelClass level={l} canManage={can(P.inventoryManage)} /></Table.Td>
+                        <Table.Td><LevelClass level={l} canManage={can(P.inventoryManage)} helpProps={helpFirst(i, 'inv.part-page.abc')} /></Table.Td>
                         <Table.Td>{l.nextCountOn ? fmtDate(l.nextCountOn) : '—'}</Table.Td>
                         <Table.Td ta="end"><Text fz="sm" fw={600} c={l.quantityOnHand <= 0 ? 'red' : atReorder ? 'orange' : undefined}>{fmtQty(l.quantityOnHand)}</Text>
                           {l.maxLevel > 0 && <Tooltip label={`${Math.round(pct)}% of max`}><Progress value={pct} size={4} mt={4} color={atReorder ? 'orange' : 'teal'} /></Tooltip>}</Table.Td>
@@ -156,8 +157,8 @@ export function PartDetailPage() {
                         <Table.Td ta="end"><Text fz="sm" c={l.available < 0 ? 'red' : undefined}>{fmtQty(l.available)}</Text></Table.Td>
                         <Table.Td ta="end">{fmtQty(l.minLevel)}</Table.Td><Table.Td ta="end">{fmtQty(l.reorderLevel)}</Table.Td><Table.Td ta="end">{fmtQty(l.maxLevel)}</Table.Td><Table.Td ta="end">{fmtQty(l.reorderQuantity)}</Table.Td>
                         <Table.Td ta="end">{can(P.inventoryTransact) && <Group gap={4} justify="flex-end" wrap="nowrap">
-                          {!serial && <Button size="compact-xs" variant="light" onClick={() => setTx({ kind: 'issue', storeId: l.storeId })}>{t('inv.issueShort')}</Button>}
-                          <Button size="compact-xs" variant="default" onClick={() => setTx({ kind: 'receive', storeId: l.storeId })}>{t('inv.receiveShort')}</Button></Group>}</Table.Td>
+                          {!serial && <Button {...helpFirst(i, 'inv.part-page.issue')} size="compact-xs" variant="light" onClick={() => setTx({ kind: 'issue', storeId: l.storeId })}>{t('inv.issueShort')}</Button>}
+                          <Button {...helpFirst(i, 'inv.part-page.receive')} size="compact-xs" variant="default" onClick={() => setTx({ kind: 'receive', storeId: l.storeId })}>{t('inv.receiveShort')}</Button></Group>}</Table.Td>
                       </Table.Tr>
                     );
                   })}

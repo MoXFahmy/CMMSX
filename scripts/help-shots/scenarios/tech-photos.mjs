@@ -12,9 +12,9 @@ export default async ({ page, shot, act, camera }) => {
   await shot('card');
 
   await act(['offline', true]);
-  const chooser = page.waitForEvent('filechooser');
-  await act(['click', 'tech.job.pick-photo']);
-  await (await chooser).setFiles(join(camera, 'pump.jpg'));
+  // Waited for together with the click: a click that fails leaves no wait behind to end a keep-going run later.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), act(['click', 'tech.job.pick-photo'])]);
+  await chooser.setFiles(join(camera, 'pump.jpg'));
   // The chip that counts the photos waiting to send: the one status chip in the photos card.
   await page.locator(`${PHOTOS} [data-tone]`).first().waitFor({ state: 'visible', timeout: 15_000 });
   await act(['scroll', 'tech.job.photos']);

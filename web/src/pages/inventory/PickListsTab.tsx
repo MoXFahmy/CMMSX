@@ -8,6 +8,7 @@ import { IconPrinter } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import { fmtDate, fmtQty, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
 import { byJob, defaultStage, jobsToMark, type PickList, type PickRow, type ReadyResult } from './pickList';
+import { helpFirst } from '@/help/shell/anchor';
 
 type Store = { id: string; code: string; name: string };
 
@@ -18,10 +19,10 @@ type ViewProps = {
 };
 
 /** One table of pick lines: tick to stage, with the quantity to set aside. */
-function Lines({ rows, showJob, p }: { rows: PickRow[]; showJob: boolean; p: ViewProps }) {
+function Lines({ rows, showJob, p, tableIndex }: { rows: PickRow[]; showJob: boolean; p: ViewProps; tableIndex: number }) {
   const { t } = useTranslation();
   return (
-    <Table verticalSpacing={4} withTableBorder>
+    <Table {...helpFirst(tableIndex, 'inv.pick.first')} verticalSpacing={4} withTableBorder>
       <Table.Thead><Table.Tr>
         <Table.Th w={40}>{t('inv.pick.staged')}</Table.Th>
         <Table.Th>{t('inv.bin')}</Table.Th>
@@ -34,12 +35,12 @@ function Lines({ rows, showJob, p }: { rows: PickRow[]; showJob: boolean; p: Vie
         <Table.Th w={130}>{t('inv.pick.quantity')}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>
-        {rows.map((r) => {
+        {rows.map((r, ri) => {
           const qty = p.quantities[r.lineId] ?? defaultStage(r);
           return (
             <Table.Tr key={r.lineId}>
               <Table.Td>
-                <Checkbox aria-label={t('inv.pick.stage')} checked={r.staged > 0} disabled={p.busy || (r.staged <= 0 && !(Number(qty) > 0))}
+                <Checkbox {...helpFirst(tableIndex === 0 ? ri : 1, 'inv.pick.stage')} aria-label={t('inv.pick.stage')} checked={r.staged > 0} disabled={p.busy || (r.staged <= 0 && !(Number(qty) > 0))}
                   onChange={(e) => (e.currentTarget.checked ? p.onStage(r, Number(qty)) : p.onUnstage(r))} />
               </Table.Td>
               <Table.Td>{r.bin ?? '—'}</Table.Td>
@@ -75,11 +76,11 @@ export function PickListView(p: ViewProps) {
     <Stack className="pick-list">
       <Group justify="space-between" className="no-print">
         <Text c="dimmed" fz="sm">{list.stagingBin ? t('inv.pick.stagingBin', { bin: list.stagingBin }) : t('inv.pick.noStagingBin')}</Text>
-        <Button variant="default" disabled={!toMark.length || p.busy} onClick={p.onReadyAll}>{t('inv.pick.readyAll')}</Button>
+        <Button {...helpFirst(0, 'inv.pick.ready-all')} variant="default" disabled={!toMark.length || p.busy} onClick={p.onReadyAll}>{t('inv.pick.readyAll')}</Button>
       </Group>
       {!list.rows.length && <Text c="dimmed" ta="center" py="md">{t('inv.pick.nothing')}</Text>}
       {p.byJob
-        ? byJob(list.rows).map((g) => {
+        ? byJob(list.rows).map((g, gi) => {
           const first = g.rows[0];
           const marked = !!first.partsReadyAt;
           return (
@@ -89,11 +90,11 @@ export function PickListView(p: ViewProps) {
                   {marked && <Badge color="teal" variant="light">{t('wo.partsReady')}</Badge>}</Group>
                 <Button size="xs" variant="light" className="no-print" disabled={p.busy || !g.rows.some((r) => r.staged > 0)} onClick={() => p.onReady(first.workOrderId)}>{t('inv.pick.markReady')}</Button>
               </Group>
-              <Lines rows={g.rows} showJob={false} p={p} />
+              <Lines rows={g.rows} showJob={false} p={p} tableIndex={gi} />
             </Card>
           );
         })
-        : list.rows.length > 0 && <Lines rows={list.rows} showJob p={p} />}
+        : list.rows.length > 0 && <Lines rows={list.rows} showJob p={p} tableIndex={0} />}
       {list.putBack.length > 0 && (
         <Card withBorder p="sm">
           <Text fw={600} mb={4}>{t('inv.pick.putBack')}</Text>
@@ -152,12 +153,12 @@ export function PickListsTab() {
     <Stack>
       <Group justify="space-between" className="no-print" align="flex-end">
         <Group align="flex-end">
-          <Select label={t('invPhone.store')} w={220} allowDeselect={false} data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
-          {!workOrderId && <DateInput label={t('inv.pick.day')} placeholder={t('inv.pick.today')} clearable valueFormat="DD MMM YYYY" value={day} onChange={setDay} />}
+          <Select data-help="inv.pick.store" label={t('invPhone.store')} w={220} allowDeselect={false} data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
+          {!workOrderId && <DateInput data-help="inv.pick.day" label={t('inv.pick.day')} placeholder={t('inv.pick.today')} clearable valueFormat="DD MMM YYYY" value={day} onChange={setDay} />}
           <SegmentedControl value={grouped ? 'job' : 'bin'} onChange={(v) => setGrouped(v === 'job')}
             data={[{ value: 'bin', label: t('inv.pick.binOrder') }, { value: 'job', label: t('inv.pick.byJob') }]} />
         </Group>
-        <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>{t('inv.pick.print')}</Button>
+        <Button data-help="inv.pick.print" variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>{t('inv.pick.print')}</Button>
       </Group>
       {workOrderId && (
         <Group gap="xs" className="no-print"><Text fz="sm">{t('inv.pick.oneJob')}</Text>

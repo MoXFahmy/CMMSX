@@ -36,8 +36,11 @@ public static class SamplePermits
         if (await db.Permits.AnyAsync(ct)) return 0;
 
         // The pumps in a fixed order (AssetNumber is sequential per organization; CreatedAt is the same on every asset and Id is random in its sort bytes).
-        var pumps = await db.Assets.Where(a => a.Name == "Centrifugal Pump").OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
-        if (pumps.Count == 0) pumps = await db.Assets.Where(a => a.Name.Contains("Pump")).OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
+        // Centrifugal pumps first, then the other pumps (0.46.0: the sample's work follows today's date, and on some days no centrifugal
+        // pump's site had two open orders, so the issued permit was missing).
+        var centrifugal = await db.Assets.Where(a => a.Name == "Centrifugal Pump").OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
+        var others = await db.Assets.Where(a => a.Name.Contains("Pump") && a.Name != "Centrifugal Pump").OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
+        var pumps = centrifugal.Concat(others).ToList();
         // The first pump whose site has the work the three permits need (two open orders, one finished); else simply the first pump.
         var pump = pumps.FirstOrDefault();
         foreach (var candidate in pumps)

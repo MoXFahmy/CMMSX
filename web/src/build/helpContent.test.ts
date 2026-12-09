@@ -196,12 +196,44 @@ describe('languageModule and toContent', () => {
     expect(content).toEqual(toContent(s, 'en'));
   });
 
+  it('does not ship a step\'s noShot text: nothing at runtime reads it', () => {
+    const s = read(helpFolder());
+    expect(s.guides.find((g) => g.json.id === 'tech-start-job')!.json.steps[2].noShot).toBe('Nothing changes on the screen here.');
+    for (const lang of ['en', 'ar'] as const) {
+      const c = toContent(s, lang);
+      for (const g of c.guides) for (const st of g.steps) expect(st).not.toHaveProperty('noShot');
+      expect(JSON.stringify(c)).not.toContain('Nothing changes on the screen here.');
+    }
+    expect(languageModule(s, 'en', 'unused')).not.toContain('noShot');
+  });
+
+  it('gives each step of a shared picture only the box of its own anchor, and {} when it has none', () => {
+    const s = clone(read(helpFolder()));
+    const g = s.guides.find((x) => x.json.id === 'tech-start-job')!.json;
+    const text = g.steps[0].text;
+    g.steps = [
+      { text, anchor: 'tech.a', shot: 'list' }, { text, anchor: 'tech.b', shot: 'list' },
+      { text, shot: 'list' }, { text, anchor: 'tech.missing', shot: 'list' },
+    ];
+    for (const lang of ['en', 'ar'] as const) {
+      s.manifests[lang].shots['tech-start-job/list'].boxes = { 'tech.a': [1, 2, 3, 4], 'tech.b': [5, 6, 7, 8], 'tech.c': [9, 9, 9, 9] };
+    }
+    for (const lang of ['en', 'ar'] as const) {
+      const steps = guideIn(toContent(s, lang), 'tech-start-job').steps;
+      expect(steps.map((st) => st.shot?.boxes)).toEqual([{ 'tech.a': [1, 2, 3, 4] }, { 'tech.b': [5, 6, 7, 8] }, {}, {}]);
+      expect(steps[0].shot).toMatchObject({ w: 720, h: 1560, scale: 2 });
+    }
+    // The manifest itself is untouched.
+    expect(Object.keys(s.manifests.en.shots['tech-start-job/list'].boxes)).toEqual(['tech.a', 'tech.b', 'tech.c']);
+  });
+
   it('gives a picture whose file is missing url null, and a step with no manifest entry or no shot null', () => {
     const dir = helpFolder();
     const s = read(dir);
     const en = parseModule(languageModule(s, 'en', join(dir, 'shots'))).content;
-    expect(guideIn(en, 'tech-start-job').steps[1].shot).toEqual({ url: null, w: 720, h: 1560, scale: 2, boxes: { 'tech.jobs.first': [10, 20, 300, 48] } });
-    expect(guideIn(en, 'tech-start-job').steps[2]).toEqual({ text: 'The phone keeps the time while you work offline.', shot: null, noShot: 'Nothing changes on the screen here.' });
+    // The step's anchor (tech.job.start) has no box in this entry, so it gets none; the overlay then shows no frame, as before.
+    expect(guideIn(en, 'tech-start-job').steps[1].shot).toEqual({ url: null, w: 720, h: 1560, scale: 2, boxes: {} });
+    expect(guideIn(en, 'tech-start-job').steps[2]).toEqual({ text: 'The phone keeps the time while you work offline.', shot: null });
     expect(guideIn(en, 'tech-finish-job').steps[0].shot).toBeNull();
     const ar = languageModule(s, 'ar', join(dir, 'shots'));
     expect(ar).not.toMatch(/^import /m);

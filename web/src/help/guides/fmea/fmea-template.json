@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "fmea-template",
+  "kind": "task",
+  "device": "desktop",
+  "module": "failure-modes",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/failure-modes/:categoryId"],
+  "permissions": ["fmea.manage", "pm.manage"],
+  "title": { "en": "Turn a task into a work template and PMs", "ar": "حوّل مهمة إلى قالب عمل وصيانة وقائية" },
+  "summary": {
+    "en": "Turn a failure mode's recommended task into a work template, with a PM for each asset of the category.",
+    "ar": "حوّل المهمة الموصى بها لنمط فشل إلى قالب عمل، مع صيانة وقائية لكل أصل في الفئة."
+  },
+  "keywords": {
+    "en": ["work template", "PM", "preventive maintenance", "recommended task", "adopt task", "FMEA", "make template", "PM schedule", "interval", "failure mode task"],
+    "ar": ["قالب عمل", "صيانة وقائية", "الصيانة الوقائية", "مهمة موصى بها", "اعتماد مهمة", "FMEA", "إنشاء قالب", "جدول صيانة وقائية", "الفترة", "مهمة نمط الفشل"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "fmea.modes.first",
+      "text": { "en": "Open the asset category, then select a failure mode.",
+                "ar": "افتح فئة الأصول، ثم اختر نمط فشل." } },
+    { "shot": "mode", "anchor": "fmea.mode.add-task",
+      "text": { "en": "Each task can become a work template. To add one, press **[[fmea.addTask]]**, then press **[[common.save]]**.",
+                "ar": "يمكن أن تصبح كل مهمة قالب عمل. ولإضافة مهمة، اضغط **[[fmea.addTask]]**، ثم اضغط **[[common.save]]**." } },
+    { "shot": "mode", "anchor": "fmea.mode.adopt",
+      "text": { "en": "On a saved task, press **[[fmea.adopt.button]]**.",
+                "ar": "في بطاقة مهمة محفوظة، اضغط **[[fmea.adopt.button]]**." } },
+    { "shot": "adopt", "anchor": "fmea.adopt.template",
+      "text": { "en": "Select **[[fmea.adopt.newTemplate]]**, or **[[fmea.adopt.existingTemplate]]** to reuse one you have. A new template's code and name fill in for you.",
+                "ar": "اختر **[[fmea.adopt.newTemplate]]**، أو **[[fmea.adopt.existingTemplate]]** لإعادة استخدام قالب لديك. ويُملأ رمز القالب الجديد واسمه تلقائيًا." } },
+    { "shot": "adopt", "anchor": "fmea.adopt.every",
+      "text": { "en": "Untick any asset that needs no PM. Then check the interval under **[[fmea.every]]** and the **[[pm.startDate]]**.",
+                "ar": "أزل التحديد عن أي أصل لا يحتاج صيانة وقائية. ثم راجع الفترة في **[[fmea.every]]** و**[[pm.startDate]]**." } },
+    { "shot": "adopt", "anchor": "fmea.adopt.save", "note": "info",
+      "text": { "en": "Press **[[fmea.adopt.submit]]**. It makes the work template and one PM for each ticked asset.",
+                "ar": "اضغط **[[fmea.adopt.submit]]**، فيُنشأ قالب العمل وصيانة وقائية واحدة لكل أصل محدد." } }
+  ],
+  "related": ["fmea-overview", "fmea-rate", "fmea-manual", "pm-template"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "fmea-template-category" },
+    "start": "/failure-modes/{category}",
+    "shots": [
+      { "id": "page", "do": [["wait", "fmea.modes.first"]] },
+      { "id": "mode", "do": [["open", "fmea.modes.first"], ["scroll", "fmea.mode.adopt"]], "crop": "modal" },
+      { "id": "adopt", "do": [["open", "fmea.mode.adopt"], ["wait", "fmea.adopt.save"]], "crop": "region:fmea.adopt.template" }
+    ]
+  }
+}

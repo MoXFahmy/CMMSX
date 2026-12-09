@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "wo-assign",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id/edit", "/work-orders/:id"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Assign people or a team", "ar": "أسند العمل إلى أشخاص أو فريق" },
+  "summary": {
+    "en": "Open the work order's edit form to choose who does the job. You can also add technicians to many jobs at once.",
+    "ar": "افتح نموذج تعديل أمر العمل لتختار من ينفّذه. ويمكنك أيضًا إضافة فنيين إلى عدة أوامر عمل دفعة واحدة."
+  },
+  "keywords": {
+    "en": ["assign", "assign technician", "assigned to", "team", "crew", "trade", "technician", "add technicians", "bulk assign", "who does the job"],
+    "ar": ["إسناد", "إسناد فني", "مسند إلى", "الفريق", "الطاقم", "التخصص", "فني", "إضافة فنيين", "إسناد جماعي", "من ينفذ العمل"]
+  },
+  "steps": [
+    { "shot": "actions", "anchor": "wo.page.edit",
+      "text": { "en": "On the work order, press **⋯**, then select **[[common.edit]]**.",
+                "ar": "في أمر العمل، اضغط **⋯**، ثم اختر **[[common.edit]]**." } },
+    { "shot": "edit", "anchor": "wo.form.trade",
+      "text": { "en": "Set the **[[wo.trade]]**. People with that trade then come first in **[[wo.assignees]]**.",
+                "ar": "اضبط **[[wo.trade]]**، فيظهر أصحاب هذا التخصص أولًا في **[[wo.assignees]]**." } },
+    { "shot": "edit", "anchor": "wo.form.assignees",
+      "text": { "en": "Select one or more people in **[[wo.assignees]]**. Someone who lacks a needed qualification is greyed out, with the reason.",
+                "ar": "اختر شخصًا أو أكثر في **[[wo.assignees]]**. ويظهر باهتًا من تنقصه مؤهلات مطلوبة، مع ذكر السبب." } },
+    { "shot": "edit", "anchor": "wo.form.team",
+      "text": { "en": "If your organization has teams, select a **[[teams.team]]**, then press **[[qual.wo.addTeam]]**. Everyone in the team sees the job on their phone.",
+                "ar": "إن كانت لدى مؤسستك فرق، فاختر **[[teams.team]]**، ثم اضغط **[[qual.wo.addTeam]]**. ويرى كل أعضاء الفريق العمل على هواتفهم." } },
+    { "shot": "picked", "anchor": "wo.form.save",
+      "text": { "en": "Press **[[common.saveChanges]]** at the top. Each person then finds the job under **[[wo.mine]]**.",
+                "ar": "اضغط **[[common.saveChanges]]** في الأعلى. ويجد كل منهم العمل بعدها في **[[wo.mine]]**." } },
+    { "shot": "bulk", "anchor": "list.bulk", "note": "tip",
+      "text": { "en": "To give many jobs the same people, tick them in the list, then press **[[list.addTechnicians]]**.",
+                "ar": "لإسناد عدة أوامر عمل إلى الأشخاص أنفسهم، حدّدها في القائمة، ثم اضغط **[[list.addTechnicians]]**." } }
+  ],
+  "related": ["wo-labor", "wo-create", "wo-find"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-assign-wo", "person": "wo-assign-person" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "actions", "do": [["goto", "/work-orders/{wo}"], ["open", "wo.page.actions"], ["wait", "wo.page.edit"]], "crop": "page" },
+      { "id": "edit", "do": [["goto", "/work-orders/{wo}/edit"], ["wait", "wo.form.assignees"]] },
+      { "id": "picked", "do": [["select", "wo.form.assignees", "{person} · Mechanical"], ["press", "Escape"]] },
+      { "id": "bulk", "do": [
+        ["click", "wo.form.save"],
+        ["wait", "wo.page.status"],
+        ["goto", "/work-orders"],
+        ["check", "wo.list.select-first"],
+        ["wait", "list.bulk"]
+      ] }
+    ]
+  }
+}

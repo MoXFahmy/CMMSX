@@ -1,5 +1,5 @@
 import { Text } from '@mantine/core';
-import { modals } from '@mantine/modals';
+import { modals, type ConfirmModalProps } from '@mantine/modals';
 import i18n from '@/i18n';
 import { post } from '@/api/client';
 import type { PmRunResult } from '@/api/types';
@@ -11,6 +11,8 @@ export function generateNow(scheduleId: string, date: string, onDone: () => Prom
     title: i18n.t('pm.generateNowTitle'),
     children: <Text size="sm">{i18n.t('pm.generateNowBody', { date: fmtDate(date) })}</Text>,
     labels: { confirm: i18n.t('pm.generateNow'), cancel: i18n.t('common.cancel') },
+    // A data-* key is not in the confirm button's props type, so the object is cast; the modal puts these props on its confirm button.
+    confirmProps: { 'data-help': 'pm.generate.now' } as ConfirmModalProps['confirmProps'],
     onConfirm: async () => {
       try {
         const r = await post<{ created: number; results: PmRunResult[] }>('/pm/generate', { until: date, scheduleIds: [scheduleId] });

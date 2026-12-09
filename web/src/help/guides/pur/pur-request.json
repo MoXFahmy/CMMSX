@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "pur-request",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["engineer", "storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/purchasing/requests/new", "/purchasing/requests", "/purchasing/requests/:id", "/purchasing/requests/:id/edit"],
+  "permissions": ["purchasing.request"],
+  "title": { "en": "Raise a purchase request", "ar": "أنشئ طلب شراء" },
+  "summary": {
+    "en": "Ask for parts or services with a purchase request, save it as a draft, then submit it for approval.",
+    "ar": "اطلب قطعًا أو خدمات بطلب شراء، واحفظه كمسودة، ثم أرسله للاعتماد."
+  },
+  "keywords": {
+    "en": ["purchase request", "new request", "requisition", "ask to buy", "needed by", "request line", "non-stock item", "service", "save draft", "submit for approval", "buy parts"],
+    "ar": ["طلب شراء", "طلب جديد", "طلب توريد", "طلب الشراء", "مطلوب بحلول", "بند الطلب", "صنف غير مخزني", "خدمة", "حفظ كمسودة", "إرسال للاعتماد", "شراء قطع"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "pur.new-request",
+      "text": { "en": "On **[[po.tabs.requests]]**, press **[[pr.new]]**.",
+                "ar": "في تبويب **[[po.tabs.requests]]**، اضغط زر **[[pr.new]]**." } },
+    { "shot": "form", "anchor": "pur.request.site",
+      "text": { "en": "Select the **[[locations.site]]**, then fill in **[[pr.neededBy]]**.",
+                "ar": "اختر الموقع من قائمة **[[locations.site]]**، ثم املأ حقل **[[pr.neededBy]]**." } },
+    { "shot": "form", "anchor": "pur.request.line-part",
+      "text": { "en": "On the first line, select the **[[pr.part]]**. Its name and unit fill **[[pr.description]]** and **[[pr.unit]]**. For a service, fill in only **[[pr.description]]**.",
+                "ar": "في السطر الأول، اختر القطعة من قائمة **[[pr.part]]**. ويملأ اسمها ووحدتها حقلي **[[pr.description]]** و**[[pr.unit]]**. وللخدمة، املأ حقل **[[pr.description]]** وحده." } },
+    { "shot": "form", "anchor": "pur.request.line-qty",
+      "text": { "en": "Fill in the **[[pr.quantity]]**.",
+                "ar": "املأ حقل **[[pr.quantity]]**." } },
+    { "shot": "form", "anchor": "pur.request.add-line", "note": "tip",
+      "text": { "en": "Press **[[pr.addLine]]** for each further part or service.",
+                "ar": "اضغط زر **[[pr.addLine]]** لكل قطعة أو خدمة أخرى." } },
+    { "shot": "form", "anchor": "pur.request.save",
+      "text": { "en": "Press **[[pr.saveDraft]]**.",
+                "ar": "اضغط زر **[[pr.saveDraft]]**." } },
+    { "shot": "saved", "anchor": "pur.request.submit",
+      "text": { "en": "Check the request, then press **[[pr.submit]]**. It goes to the people who approve requests.",
+                "ar": "راجع الطلب، ثم اضغط زر **[[pr.submit]]**. فيصل إلى من يعتمدون الطلبات." } }
+  ],
+  "related": ["pur-approve", "pur-overview", "pur-proposal", "tech-request-parts"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "pur-request-part" },
+    "start": "/purchasing/requests",
+    "shots": [
+      { "id": "list", "do": [["goto", "/purchasing/requests"], ["wait", "pur.new-request"]] },
+      { "id": "form", "do": [
+        ["open", "pur.new-request"],
+        ["wait", "pur.request.site"],
+        ["select", "pur.request.site", "Cairo Production Plant"],
+        ["fill", "pur.request.needed-by", "2026-05-20"],
+        ["press", "Escape"],
+        ["select", "pur.request.line-part", { "en": "BRG-NU207-E · Cylindrical roller bearing NU 207 E", "ar": "BRG-NU207-E · محمل بكرات أسطوانية NU 207 E" }],
+        ["fill", "pur.request.line-qty", "6"]
+      ] },
+      { "id": "saved", "do": [["click", "pur.request.save"], ["wait", "pur.request.submit"]] }
+    ]
+  }
+}

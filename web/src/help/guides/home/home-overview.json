@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "home-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "dashboards",
+  "roles": ["engineer", "storekeeper", "admin"],
+  "since": "0.46.0",
+  "routes": ["/"],
+  "permissions": [],
+  "title": { "en": "Your home page and how to choose it", "ar": "صفحتك الرئيسية وكيف تختارها" },
+  "summary": {
+    "en": "See what your home page shows and pin the counters you check every day. Learn who chooses each role's home page.",
+    "ar": "تعرّف على ما تعرضه صفحتك الرئيسية، وثبّت العدّادات التي تتابعها كل يوم. واعرف من يحدد الصفحة الرئيسية لكل دور."
+  },
+  "keywords": {
+    "en": ["home", "home page", "dashboard", "overview", "counters", "my counters", "pin", "saved view", "start page", "front page"],
+    "ar": ["الرئيسية", "الصفحة الرئيسية", "لوحة المعلومات", "نظرة عامة", "عدادات", "عداداتي", "تثبيت", "طريقة عرض محفوظة", "صفحة البداية", "الواجهة"]
+  },
+  "steps": [
+    { "shot": "overview", "anchor": "shell.nav",
+      "text": { "en": "Select **[[nav.dashboard]]** at the top of the menu to open your home page from any screen.",
+                "ar": "اختر **[[nav.dashboard]]** أعلى القائمة لتفتح صفحتك الرئيسية من أي شاشة." } },
+    { "shot": "overview", "anchor": "home.counters",
+      "text": { "en": "Check **[[home.myCounters]]** at the top. Each counter shows how many records one of your saved views holds now.",
+                "ar": "راجع **[[home.myCounters]]** في الأعلى؛ فكل عدّاد يعرض عدد السجلات الموجودة الآن في إحدى طرق العرض التي حفظتها." } },
+    { "shot": null, "noShot": "Pinning happens on the list pages, which their own guides show.",
+      "text": { "en": "Open a list such as **[[nav.workOrders]]** and select a saved view in **[[list.views]]**. Then select **[[list.pinToHome]]** in the same menu.",
+                "ar": "افتح قائمة مثل **[[nav.workOrders]]** واختر طريقة عرض محفوظة من **[[list.views]]**. ثم اختر **[[list.pinToHome]]** من القائمة نفسها." } },
+    { "shot": "menu", "anchor": "home.counter-menu",
+      "text": { "en": "Press **⋯** on a counter, then select **[[home.moveEarlier]]**, **[[home.moveLater]]** or **[[home.removeFromHome]]**.",
+                "ar": "اضغط **⋯** على العدّاد، ثم اختر **[[home.moveEarlier]]** أو **[[home.moveLater]]** أو **[[home.removeFromHome]]**." } },
+    { "shot": "sections", "anchor": "home.sections", "note": "info",
+      "text": { "en": "Scroll down for the work and assets of your sites, such as assets by status and by category. The sections you see follow your permissions.",
+                "ar": "مرّر إلى الأسفل لترى أعمال مواقعك وأصولها، مثل الأصول حسب الحالة وحسب الفئة. وتظهر لك الأقسام بحسب صلاحياتك." } },
+    { "shot": null, "noShot": "Only an administrator sees the role settings that choose each role's home page.",
+      "text": { "en": "Choose each role's own home page in **[[nav.settings]]** › **[[settings.roles]]** › **[[roles.tabs.home]]** if you are an administrator. It can hold cards such as **[[home.reportProblem]]**.",
+                "ar": "إن كنت مسؤول النظام، فاختر صفحة رئيسية خاصة بكل دور من **[[nav.settings]]** › **[[settings.roles]]** › **[[roles.tabs.home]]**، ويمكن أن تضم بطاقات مثل **[[home.reportProblem]]**." } }
+  ],
+  "related": ["dash-make", "acct-language", "help-use-help"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "overdue": "home-overview-overdue", "unassigned": "home-overview-unassigned" },
+    "start": "/",
+    "shots": [
+      { "id": "overview", "do": [["wait", "home.counters"]], "crop": "page" },
+      { "id": "menu", "do": [["open", "home.counter-menu"]], "crop": "page" },
+      { "id": "sections", "do": [["goto", "/"], ["scroll", "home.sections"]] }
+    ]
+  }
+}

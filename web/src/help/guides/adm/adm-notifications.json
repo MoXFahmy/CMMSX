@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "adm-notifications",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/notifications"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Choose who gets which e-mails", "ar": "حدد من يتلقى كل رسالة بريد إلكتروني" },
+  "summary": {
+    "en": "Switch on e-mail for your organization, then select which e-mails go out and who gets each one.",
+    "ar": "فعّل البريد الإلكتروني لمؤسستك، ثم حدد الرسائل التي تُرسل ومن يتلقى كل واحدة منها."
+  },
+  "keywords": {
+    "en": ["e-mail", "email", "notifications", "alerts", "who gets", "recipients", "test e-mail", "switch off e-mails", "mail", "messages"],
+    "ar": ["البريد الإلكتروني", "الإشعارات", "التنبيهات", "من يتلقى", "المستلمون", "رسالة تجريبية", "إيقاف الرسائل", "البريد", "الرسائل"]
+  },
+  "steps": [
+    { "shot": "top", "anchor": "settings.notifications.save",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.notifications]]**, turn on **[[email.enabled]]**. Turning it off stops every notification e-mail.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.notifications]]**، فعّل خيار **[[email.enabled]]**. وإيقافه يوقف كل رسائل الإشعارات." } },
+    { "shot": "grid", "anchor": "settings.notifications.grid",
+      "text": { "en": "In **[[email.whoGetsWhich]]**, each row is an e-mail and each column is who gets it.",
+                "ar": "في قسم **[[email.whoGetsWhich]]**، كل صف رسالة، وكل عمود فئة من يتلقاها." } },
+    { "shot": null, "noShot": "The capture keeps the organization's e-mail off, so the grid's switches and boxes would show greyed.",
+      "text": { "en": "Once e-mail is on, switch an e-mail off in **[[email.on]]**, or tick who gets it. Each change is saved at once.",
+                "ar": "بعد تفعيل البريد، أوقف أي رسالة من عمود **[[email.on]]**، أو حدد من يتلقاها. ويُحفظ كل تغيير فورًا." } },
+    { "shot": "top", "anchor": "settings.notifications.test",
+      "text": { "en": "Press **[[email.sendTest]]** to check that e-mail reaches you.",
+                "ar": "اضغط زر **[[email.sendTest]]** لتتأكد من وصول البريد إليك." } }
+  ],
+  "related": ["adm-users", "adm-organization"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/notifications",
+    "shots": [
+      { "id": "top", "do": [["goto", "/settings/notifications"], ["wait", "settings.notifications.save"]] },
+      { "id": "grid", "do": [["scroll", "settings.notifications.grid"]] }
+    ]
+  }
+}

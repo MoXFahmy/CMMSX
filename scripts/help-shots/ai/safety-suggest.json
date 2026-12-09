@@ -1,0 +1,30 @@
+{
+  "route": "**/api/safety/suggest",
+  "body": {
+    "hazards": [
+      {
+        "id": "7c2e9a41-5b3d-4f08-9e6a-1d4b8c0f2a73",
+        "code": "PRESS",
+        "name": { "en": "Stored pressure", "ar": "الضغط المخزن" },
+        "reason": {
+          "en": "The pump casing can hold pressure from the discharge line after the pump stops.",
+          "ar": "قد يبقى في جسم المضخة ضغط من خط الطرد بعد توقفها."
+        }
+      }
+    ],
+    "permitTypes": [],
+    "points": [],
+    "newPoints": [
+      {
+        "where": { "en": "Discharge valve", "ar": "صمام الطرد" },
+        "energyType": "Process",
+        "lockType": "ValveLock",
+        "verifyMethod": "PressureGauge",
+        "reason": {
+          "en": "Close it so the discharge line cannot push water back into the pump.",
+          "ar": "أغلقه حتى لا يدفع خط الطرد الماء عائدًا إلى المضخة."
+        }
+      }
+    ]
+  }
+}

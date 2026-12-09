@@ -82,11 +82,11 @@ export function ContractFormPage() {
       <form onSubmit={submit}>
         <Stack maw={980}>
           <Card><Stack>
-            <TextInput label={t('contracts.contractTitle')} required {...form.getInputProps('title')} />
+            <TextInput data-help="con.form.title" label={t('contracts.contractTitle')} required {...form.getInputProps('title')} />
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              <Select label={t('contracts.company')} required searchable data={companyOptions} {...form.getInputProps('supplierId')} />
+              <Select data-help="con.form.company" label={t('contracts.company')} required searchable data={companyOptions} {...form.getInputProps('supplierId')} />
               <Select label={t('contracts.manager')} clearable searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('managerId')} />
-              <Select label={t('common.type')} clearable data={typeOptions} {...form.getInputProps('contractTypeId')} />
+              <Select data-help="con.form.type" label={t('common.type')} clearable data={typeOptions} {...form.getInputProps('contractTypeId')} />
               <Select label={t('contracts.trade')} clearable searchable data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('tradeId')} />
               <Select label={terms.site} description={t('contracts.siteHint')} clearable placeholder={t('contracts.allSites')}
                 data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
@@ -97,9 +97,9 @@ export function ContractFormPage() {
           <Card><Stack>
             <Title order={5}>{t('contracts.terms')}</Title>
             <SimpleGrid cols={{ base: 1, sm: 4 }}>
-              <DateInput label={t('contracts.start')} required valueFormat="DD MMM YYYY" {...form.getInputProps('startDate')} />
-              <DateInput label={t('contracts.end')} required valueFormat="DD MMM YYYY" {...form.getInputProps('endDate')} />
-              <NumberInput label={t('contracts.value')} min={0} decimalScale={2} thousandSeparator="," {...form.getInputProps('value')} />
+              <DateInput data-help="con.form.start" label={t('contracts.start')} required valueFormat="DD MMM YYYY" {...form.getInputProps('startDate')} />
+              <DateInput data-help="con.form.end" label={t('contracts.end')} required valueFormat="DD MMM YYYY" {...form.getInputProps('endDate')} />
+              <NumberInput data-help="con.form.value" label={t('contracts.value')} min={0} decimalScale={2} thousandSeparator="," {...form.getInputProps('value')} />
               <TextInput label={t('po.currency')} placeholder={currency} maxLength={3} {...form.getInputProps('currency')} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -108,11 +108,11 @@ export function ContractFormPage() {
               <Select label={t('contracts.expectedPer')} data={(['Year', 'Quarter', 'Month'] as ExpectedPer[]).map((p) => ({ value: p, label: t(`contracts.per.${p}`) }))}
                 disabled={form.values.expectedWorkOrders === ''} {...form.getInputProps('expectedPer')} />
             </SimpleGrid>
-            <Switch label={t('contracts.autoRenew')} description={t('contracts.autoRenewHint')} {...form.getInputProps('autoRenew', { type: 'checkbox' })} />
+            <Switch data-help="con.form.auto-renew" label={t('contracts.autoRenew')} description={t('contracts.autoRenewHint')} {...form.getInputProps('autoRenew', { type: 'checkbox' })} />
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
               {form.values.autoRenew && <NumberInput label={t('contracts.renewalMonths')} min={1} max={120} {...form.getInputProps('renewalMonths')} />}
-              {form.values.autoRenew && <NumberInput label={t('contracts.noticeDays')} description={t('contracts.noticeDaysHint')} min={0} max={3650} {...form.getInputProps('noticeDays')} />}
-              <NumberInput label={t('contracts.alertDays')} description={t('contracts.alertDaysHint')} min={0} max={3650} {...form.getInputProps('alertDays')} />
+              {form.values.autoRenew && <NumberInput data-help="con.form.notice" label={t('contracts.noticeDays')} description={t('contracts.noticeDaysHint')} min={0} max={3650} {...form.getInputProps('noticeDays')} />}
+              <NumberInput data-help="con.form.alert" label={t('contracts.alertDays')} description={t('contracts.alertDaysHint')} min={0} max={3650} {...form.getInputProps('alertDays')} />
             </SimpleGrid>
           </Stack></Card>
 
@@ -143,7 +143,7 @@ export function ContractFormPage() {
 
           <Group justify="flex-end">
             <Button variant="default" onClick={() => navigate(id ? `/contracts/${id}` : '/contracts')}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={form.submitting}>{t('common.save')}</Button>
+            <Button data-help="con.form.save" type="submit" loading={form.submitting}>{t('common.save')}</Button>
           </Group>
         </Stack>
       </form>

@@ -23,6 +23,7 @@ import { CrewTypesTab } from './CrewTypesTab';
 import { PersonQualifications } from './PersonQualifications';
 import { QualificationsTab } from './QualificationsTab';
 import { qualificationName, savedWarnings, showPicker, teamBody, type CrewType } from './qualifications';
+import { helpFirst } from '@/help/shell/anchor';
 
 export function PeoplePage() {
   const { t } = useTranslation();
@@ -32,8 +33,8 @@ export function PeoplePage() {
     <>
       <PageHeader title={t('people.title')} subtitle={t('people.subtitle')} />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List mb="lg"><Tabs.Tab value="people">{t('people.peopleTab')}</Tabs.Tab><Tabs.Tab value="teams">{t('teams.tab')}</Tabs.Tab><Tabs.Tab value="trades">{t('people.tradesTab')}</Tabs.Tab>
-          <Tabs.Tab value="qualifications">{t('qual.tab')}</Tabs.Tab><Tabs.Tab value="crewTypes">{t('qual.crewTab')}</Tabs.Tab></Tabs.List>
+        <Tabs.List mb="lg"><Tabs.Tab data-help="ppl.tab.people" value="people">{t('people.peopleTab')}</Tabs.Tab><Tabs.Tab data-help="ppl.tab.teams" value="teams">{t('teams.tab')}</Tabs.Tab><Tabs.Tab data-help="ppl.tab.trades" value="trades">{t('people.tradesTab')}</Tabs.Tab>
+          <Tabs.Tab data-help="ppl.tab.qualifications" value="qualifications">{t('qual.tab')}</Tabs.Tab><Tabs.Tab data-help="ppl.tab.crew-types" value="crewTypes">{t('qual.crewTab')}</Tabs.Tab></Tabs.List>
         <Tabs.Panel value="people"><EmployeesTable /></Tabs.Panel>
         <Tabs.Panel value="teams"><TeamsTable /></Tabs.Panel>
         <Tabs.Panel value="trades"><LookupTable path="/trades" title={t('people.trades')} newLabel={t('people.newTrade')} editable={can(P.peopleManage)} withColor /></Tabs.Panel>
@@ -82,21 +83,21 @@ function EmployeesTable() {
   return (
     <Card p={0}>
       <Group justify="space-between" p="md">
-        <TextInput placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
+        <TextInput data-help="ppl.list.search" placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
         {editable && !shadow && <Button data-help="people.list.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={rows} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
         columns={[
-          { accessor: 'fullName', title: t('common.name'), render: (e) => <Stack gap={0}><Text fz="sm" fw={500}>{e.fullName}</Text><Text fz="xs" c="dimmed">{e.code}{e.jobTitle && ` · ${e.jobTitle}`}</Text></Stack> },
+          { accessor: 'fullName', title: t('common.name'), render: (e, i) => <Stack {...helpFirst(i, 'ppl.list.first')} gap={0}><Text fz="sm" fw={500}>{e.fullName}</Text><Text fz="xs" c="dimmed">{e.code}{e.jobTitle && ` · ${e.jobTitle}`}</Text></Stack> },
           { accessor: 'tradeIds', title: t('people.trades'), render: (e) => <Group gap={4}>{e.tradeIds.map((id) => <Badge key={id} variant="default">{tradeName(id)}</Badge>)}</Group> },
           { accessor: 'isContractor', title: t('common.type'), render: (e) => (e.isContractor ? <Badge color="grape">{e.companyName ?? e.company ?? t('people.contractor')}</Badge> : <Text fz="sm" c="dimmed">{t('people.inHouse')}</Text>) },
           { accessor: 'hourlyRate', title: t('people.hourlyRate'), textAlign: 'right', render: (e) => fmtMoney(e.hourlyRate, currency) },
           { accessor: 'openWorkOrders', title: t('people.openWork'), textAlign: 'right' },
           { accessor: 'isActive', title: t('common.status'), render: (e) => (e.anonymisedAt ? <Badge color="dark" variant="light">{t('anonymise.badge')}</Badge>
             : <ActiveChip active={!!e.isActive} />) },
-          { accessor: 'qualifications', title: '', textAlign: 'right', render: (e) => (
-            <Tooltip label={t('qual.person.open')}><ActionIcon variant="subtle" aria-label={t('qual.person.open')} onClick={(ev) => { ev.stopPropagation(); setQualFor(e); }}><IconCertificate size={18} /></ActionIcon></Tooltip>) },
+          { accessor: 'qualifications', title: '', textAlign: 'right', render: (e, i) => (
+            <Tooltip label={t('qual.person.open')}><ActionIcon {...helpFirst(i, 'ppl.person-qualifications.open')} variant="subtle" aria-label={t('qual.person.open')} onClick={(ev) => { ev.stopPropagation(); setQualFor(e); }}><IconCertificate size={18} /></ActionIcon></Tooltip>) },
         ]} />
       <PersonQualifications person={qualFor} onClose={() => setQualFor(null)} canManage={editable} />
       <AnonymiseModal who={anonymise} onClose={() => setAnonymise(null)} onDone={m.close} />
@@ -110,7 +111,7 @@ function EmployeesTable() {
               {/* 0.25.0: someone who has left can be anonymised once they (and their sign-in) are inactive. */}
               {can(P.usersManage) && !editing.isActive && !editing.anonymisedAt && <Button variant="subtle" color="gray" onClick={() => setAnonymise({ employeeId: editing.id })}>{t('anonymise.action')}</Button>}
             </Group> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button>{(!shadow || (editing && users)) && <Button type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button>{(!shadow || (editing && users)) && <Button data-help="ppl.form.save" type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
           </Group>
         </Stack></form>
       </Modal>
@@ -144,18 +145,18 @@ export function EmployeeFields({ form, shadow, trades, sites, companies, users, 
   return (
     <>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('people.code')} disabled={shadow} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} disabled={shadow} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('fullName')} />
+            <TextInput data-help="ppl.form.code" label={t('people.code')} disabled={shadow} required {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.form.name" label={t('common.name')} disabled={shadow} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('fullName')} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <TextInput label={t('settings.jobTitle')} disabled={shadow} {...form.getInputProps('jobTitle')} />
             <TextInput label={t('auth.email')} disabled={shadow} {...form.getInputProps('email')} />
             <TextInput label={t('settings.phone')} disabled={shadow} {...form.getInputProps('phone')} />
           </SimpleGrid>
-          <MultiSelect label={t('people.trades')} disabled={shadow} data={trades.map((x) => ({ value: x.id, label: x.name }))} searchable clearable {...form.getInputProps('tradeIds')} />
-          <MultiSelect label={t('people.sites')} disabled={shadow} description={t('people.sitesHint')} data={sites.map((s) => ({ value: s.id, label: s.name }))} clearable {...form.getInputProps('siteIds')} />
+          <MultiSelect data-help="ppl.form.trades" label={t('people.trades')} disabled={shadow} data={trades.map((x) => ({ value: x.id, label: x.name }))} searchable clearable {...form.getInputProps('tradeIds')} />
+          <MultiSelect data-help="ppl.form.sites" label={t('people.sites')} disabled={shadow} description={t('people.sitesHint')} data={sites.map((s) => ({ value: s.id, label: s.name }))} clearable {...form.getInputProps('siteIds')} />
           <SimpleGrid cols={2}>
-            <NumberInput label={t('people.hourlyRate')} disabled={shadow} min={0} decimalScale={2} {...form.getInputProps('hourlyRate')} />
+            <NumberInput data-help="ppl.form.rate" label={t('people.hourlyRate')} disabled={shadow} min={0} decimalScale={2} {...form.getInputProps('hourlyRate')} />
             <NumberInput label={t('people.overtimeRate')} disabled={shadow} min={0} decimalScale={2} {...form.getInputProps('overtimeRate')} />
           </SimpleGrid>
           <Group grow align="flex-end">
@@ -221,7 +222,7 @@ function TeamsTable() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <Text c="dimmed" fz="sm">{t('teams.hint')}</Text>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('teams.new')}</Button>}
+        {editable && <Button data-help="ppl.teams.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('teams.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
@@ -235,25 +236,25 @@ function TeamsTable() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('teams.edit') : t('teams.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="ppl.team.code" label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.team.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label={terms.site} placeholder={t('access.allSites', { sites: terms.sites.toLowerCase() })} clearable data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
               {...form.getInputProps('siteId')} />
             <ColorInput label={t('teams.color')} {...form.getInputProps('color')} />
           </SimpleGrid>
-          <MultiSelect label={t('teams.members')} searchable clearable data={memberOptions} value={form.values.memberIds}
+          <MultiSelect data-help="ppl.team.members" label={t('teams.members')} searchable clearable data={memberOptions} value={form.values.memberIds}
             onChange={(ids) => { form.setFieldValue('memberIds', ids); if (form.values.leadEmployeeId && !ids.includes(form.values.leadEmployeeId)) form.setFieldValue('leadEmployeeId', null); }} error={form.errors.memberIds} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Select label={t('qual.team.lead')} description={t('qual.team.leadHint')} searchable clearable data={memberOptions.filter((o) => form.values.memberIds.includes(o.value))} {...form.getInputProps('leadEmployeeId')} />
-            {crewTypeOptions && showPicker(crewTypeOptions, !!form.values.crewTypeId) && <Select label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
+            <Select data-help="ppl.team.lead" label={t('qual.team.lead')} description={t('qual.team.leadHint')} searchable clearable data={memberOptions.filter((o) => form.values.memberIds.includes(o.value))} {...form.getInputProps('leadEmployeeId')} />
+            {crewTypeOptions && showPicker(crewTypeOptions, !!form.values.crewTypeId) && <Select data-help="ppl.team.crew-type" label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
               data={crewTypeOptions} {...form.getInputProps('crewTypeId')} />}
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">
             {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.name, async () => { try { await del(`/teams/${editing.id}`); await qc.invalidateQueries({ queryKey: ['teams'] }); m.close(); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.team.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Group>
         </Stack></form>
       </Modal>

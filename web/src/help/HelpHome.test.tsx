@@ -5,8 +5,11 @@ import HelpHome from './HelpHome';
 import { registerHelpWords } from './registerWords';
 import type { HelpContent } from './types';
 import enWords from './words/en.json';
+import modulesFile from './modules.json';
+import type { ModuleFile } from './types';
 
-vi.mock('@/auth/AuthContext', async (orig) => ({ ...(await orig<typeof import('@/auth/AuthContext')>()), useAuth: () => ({ me: null }) }));
+const auth = vi.hoisted(() => ({ me: null as { permissions: string[] } | null }));
+vi.mock('@/auth/AuthContext', async (orig) => ({ ...(await orig<typeof import('@/auth/AuthContext')>()), useAuth: () => ({ me: auth.me }) }));
 
 // B1: the loader registers the help words before a page renders; here the test does.
 registerHelpWords(i18n, 'en', enWords);
@@ -29,5 +32,19 @@ describe('/help (HelpHome)', () => {
     const html = renderHtml(<HelpHome content={CONTENT} />);
     expect(html).toContain('>Inventory<');
     expect(html).not.toContain('[[nav.inventory]]');
+  });
+
+  // P20: /settings opens for everyone (the Organization tab), so the grid must not mark it closed.
+  it('shows no "Not in your role" badge on the settings module for a user without settings.manage (P20), but does on a module they cannot open', () => {
+    const real = (modulesFile as ModuleFile[]).filter((m) => m.key === 'settings' || m.key === 'permits')
+      .map((m) => ({ key: m.key, icon: m.icon, title: m.title.en, text: m.text.en, anyOf: m.anyOf, other: { title: m.title.ar } }));
+    auth.me = { permissions: ['assets.view'] };
+    try {
+      const html = renderHtml(<HelpHome content={{ ...CONTENT, modules: real }} />);
+      const card = (title: string) => html.split('<a ').find((c) => c.includes(`>${title}<`)) ?? '';
+      expect(card('Settings')).not.toBe('');
+      expect(card('Settings')).not.toContain('Not in your role');
+      expect(card('Permits and isolation')).toContain('Not in your role');
+    } finally { auth.me = null; }
   });
 });

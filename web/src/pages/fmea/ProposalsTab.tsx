@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, get, getBackground, post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
+import { helpFirst } from '@/help/shell/anchor';
 import type { FmeaProposalDetail, FmeaProposalRow, FmeaProposalStatus } from '@/api/types';
 import { fmtDateTime, notifyError } from '@/components/utils';
 import { DraftReview } from './DraftReview';
@@ -33,7 +34,13 @@ export function useRefreshProposals() {
 }
 
 /** One proposal as a row: kind and file, status, who and when, the error, how many rows are open, added and dismissed, and its buttons. */
-export function ProposalRow({ row, canManage, showFile = true, onReview }: { row: FmeaProposalRow; canManage: boolean; showFile?: boolean; onReview: (id: string) => void }) {
+/** Each proposal with its position among the Ready ones (the only rows with a Review button); others get 1. */
+export function withReadyIndex(rows: FmeaProposalRow[] | undefined, start = 0): [FmeaProposalRow, number][] | undefined {
+  let n = start;
+  return rows?.map((r) => [r, r.status === 'Ready' ? n++ : 1]);
+}
+
+export function ProposalRow({ row, canManage, showFile = true, onReview, index }: { index: number; row: FmeaProposalRow; canManage: boolean; showFile?: boolean; onReview: (id: string) => void }) {
   const { t } = useTranslation();
   const refresh = useRefreshProposals();
   const retry = async () => {
@@ -53,7 +60,7 @@ export function ProposalRow({ row, canManage, showFile = true, onReview }: { row
       </Stack>
       <Group gap="xs" wrap="nowrap">
         {showRetry(row, canManage) && <Button size="compact-sm" variant="light" onClick={() => void retry()}>{t('fmea.proposals.tryAgain')}</Button>}
-        {row.status === 'Ready' && <Button size="compact-sm" onClick={() => onReview(row.id)}>{t('fmea.proposals.review')}</Button>}
+        {row.status === 'Ready' && <Button {...helpFirst(index, 'fmea.proposals.review')} size="compact-sm" onClick={() => onReview(row.id)}>{t('fmea.proposals.review')}</Button>}
       </Group>
     </Group>
   );
@@ -71,7 +78,7 @@ export function ProposalsTab({ categoryId }: { categoryId: string }) {
       {isLoading && <Loader size="sm" />}
       {isError && <Text c="red">{t('fmea.loadFailed')}</Text>}
       {data && data.length === 0 && <Text c="dimmed">{t('fmea.proposals.none')}</Text>}
-      {data?.map((r) => <ProposalRow key={r.id} row={r} canManage={can(P.fmeaManage)} onReview={setReviewing} />)}
+      {withReadyIndex(data)?.map(([r, ri]) => <ProposalRow key={r.id} index={ri} row={r} canManage={can(P.fmeaManage)} onReview={setReviewing} />)}
       {reviewing && <ProposalReview id={reviewing} onClose={() => setReviewing(null)} />}
     </Stack>
   );

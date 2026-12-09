@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "plan-board",
+  "kind": "task",
+  "device": "desktop",
+  "module": "planning",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/planning"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Plan work on the planning board", "ar": "خطّط العمل على لوحة التخطيط" },
+  "summary": {
+    "en": "See who does what, day by day, and drag jobs onto people and days. Each day shows planned hours against hours available.",
+    "ar": "اعرض توزيع الأعمال على الأشخاص يومًا بيوم، واسحب الأعمال إلى الأشخاص والأيام. ويعرض كل يوم الساعات المخططة مقابل الساعات المتاحة."
+  },
+  "keywords": {
+    "en": ["planning", "planning board", "schedule", "plan the week", "drag", "assign", "workload", "capacity", "hours", "no date", "unscheduled", "time away"],
+    "ar": ["التخطيط", "لوحة التخطيط", "الجدولة", "تخطيط الأسبوع", "سحب", "إسناد", "عبء العمل", "السعة", "الساعات", "بلا تاريخ", "غير مجدول", "الغياب"]
+  },
+  "steps": [
+    { "shot": "board", "anchor": "plan.board.week",
+      "text": { "en": "Press **[[planning.previous]]** or **[[planning.next]]** to change the week, or **[[planning.today]]** to come back.",
+                "ar": "اضغط زر **[[planning.previous]]** أو **[[planning.next]]** لتغيير الأسبوع، أو زر **[[planning.today]]** للعودة إلى الفترة الحالية." } },
+    { "shot": "board", "anchor": "plan.board.trade",
+      "text": { "en": "Narrow the board by **[[wo.trade]]** or **[[teams.team]]**.",
+                "ar": "ضيّق اللوحة حسب **[[wo.trade]]** أو **[[teams.team]]**." } },
+    { "shot": "people", "anchor": "plan.board.first-person",
+      "text": { "en": "Each row is one person. A day shows planned hours against hours available, in red when over.",
+                "ar": "يمثّل كل صف شخصًا واحدًا. وتعرض خانة كل يوم الساعات المخططة مقابل الساعات المتاحة، باللون الأحمر عند التجاوز." } },
+    { "shot": "board", "anchor": "plan.board.jobs",
+      "text": { "en": "Jobs waiting for a day are listed in **[[planning.earlier]]** and **[[planning.unscheduled]]**.",
+                "ar": "تُسرد الأعمال التي تنتظر يومًا في قسمَي **[[planning.earlier]]** و**[[planning.unscheduled]]**." } },
+    { "shot": "trays", "anchor": "plan.board.first-job",
+      "text": { "en": "Drag a job card onto a person's row, on the day you want.",
+                "ar": "اسحب بطاقة العمل إلى صف الشخص، في اليوم الذي تريده." } },
+    { "shot": "people", "anchor": "plan.board.away",
+      "text": { "en": "To record someone's time away, press **[[availability.addAway]]**, the + beside their name.",
+                "ar": "لتسجيل غياب شخص، اضغط زر **[[availability.addAway]]**، وهو علامة + بجانب اسمه." } },
+    { "shot": null, "noShot": "Undo shows only for a few seconds after a move, so it is not pictured.", "note": "info",
+      "text": { "en": "Moved a job by mistake? Press **[[planning.undo]]** in the message that shows.",
+                "ar": "نقلت عملًا بالخطأ؟ اضغط زر **[[planning.undo]]** في الرسالة التي تظهر." } }
+  ],
+  "related": ["plan-crew", "plan-availability", "plan-timesheet", "plan-map"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "job": "plan-board-job" },
+    "start": "/planning",
+    "shots": [
+      { "id": "board", "do": [["goto", "/planning"], ["wait", "plan.board.first-person"]] },
+      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] },
+      { "id": "people", "do": [["scroll", "plan.board.first-person"], ["scroll", "plan.board.away"]] }
+    ]
+  }
+}

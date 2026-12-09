@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "adm-request-types",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/request-types", "/settings/cancel-reasons"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Request types and cancel reasons", "ar": "أنواع الطلبات وأسباب الإلغاء" },
+  "summary": {
+    "en": "Sort requests into types that set the trade and can approve them at once. Keep the reasons for cancelling a job.",
+    "ar": "صنّف الطلبات في أنواع تحدد الحرفة ويمكنها اعتمادها فورًا، وأعدّ أسباب إلغاء العمل."
+  },
+  "keywords": {
+    "en": ["request type", "request category", "auto approve", "approve automatically", "default trade", "cancel reason", "cancellation", "why cancelled", "work request"],
+    "ar": ["نوع الطلب", "فئة الطلب", "اعتماد تلقائي", "الحرفة الافتراضية", "سبب الإلغاء", "إلغاء", "لماذا أُلغي", "طلب عمل"]
+  },
+  "steps": [
+    { "shot": "types", "anchor": "settings.request-types.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[requestTypes.title]]**, press **[[requestTypes.new]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[requestTypes.title]]**، اضغط زر **[[requestTypes.new]]**." } },
+    { "shot": "type", "anchor": "settings.request-types.name",
+      "text": { "en": "Fill in the **[[common.code]]** and **[[common.name]]**. Select a **[[requestTypes.defaultTrade]]** if one trade does most of this work.",
+                "ar": "املأ حقلَي **[[common.code]]** و**[[common.name]]**. واختر من قائمة **[[requestTypes.defaultTrade]]** الحرفة التي تقوم بمعظم هذا العمل." } },
+    { "shot": "type", "anchor": "settings.request-types.auto-approve",
+      "text": { "en": "Turn on **[[requestTypes.autoApprove]]** to make each request of this type a work order at once.",
+                "ar": "فعّل خيار **[[requestTypes.autoApprove]]** ليصبح كل طلب من هذا النوع أمر عمل فورًا." } },
+    { "shot": "type", "anchor": "settings.request-types.save",
+      "text": { "en": "Press **[[common.save]]**. People select the type when they send a request.",
+                "ar": "اضغط زر **[[common.save]]**. ويختار مقدمو الطلبات النوع عند إرسال الطلب." } },
+    { "shot": "reasons", "anchor": "settings.lookup.new",
+      "text": { "en": "Select **[[settings.cancelReasons]]**, then press **[[settings.newCancelReason]]**.",
+                "ar": "اختر تبويب **[[settings.cancelReasons]]**، ثم اضغط زر **[[settings.newCancelReason]]**." } },
+    { "shot": "reason", "anchor": "settings.lookup.save", "note": "info",
+      "text": { "en": "Fill in its **[[common.code]]** and **[[common.name]]**, then press **[[common.save]]**. Cancelling a job asks for one of the active reasons.",
+                "ar": "املأ حقلَي **[[common.code]]** و**[[common.name]]**، ثم اضغط زر **[[common.save]]**. وعند إلغاء أي عمل يُطلب اختيار أحد الأسباب النشطة." } }
+  ],
+  "related": ["req-submit", "wo-hold", "adm-codes"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/request-types",
+    "shots": [
+      { "id": "types", "do": [["goto", "/settings/request-types"], ["wait", "settings.request-types.new"]] },
+      { "id": "type", "crop": "modal", "do": [
+        ["open", "settings.request-types.new"],
+        ["wait", "settings.request-types.name"],
+        ["fill", "settings.request-types.code", "BLDG"],
+        ["fill", "settings.request-types.name", { "en": "Building repair", "ar": "إصلاح المباني" }]
+      ] },
+      { "id": "reasons", "do": [
+        ["click", "settings.request-types.save"],
+        ["gone", "settings.request-types.save"],
+        ["goto", "/settings/cancel-reasons"],
+        ["wait", "settings.lookup.new"]
+      ] },
+      { "id": "reason", "crop": "modal", "do": [
+        ["open", "settings.lookup.new"],
+        ["wait", "settings.lookup.code"],
+        ["fill", "settings.lookup.code", "REPLACED"],
+        ["fill", "settings.lookup.name", { "en": "Asset replaced", "ar": "استُبدل الأصل" }]
+      ] }
+    ]
+  }
+}

@@ -293,11 +293,27 @@ describe('help search: speed (test 12)', () => {
 });
 
 describe('synonyms.json', () => {
-  it('holds 30 groups of non-empty members', () => {
-    expect(synonyms).toHaveLength(30);
+  it('holds 50 groups of non-empty members (30 of Help 1, 20 of Help 2)', () => {
+    expect(synonyms).toHaveLength(50);
     for (const group of synonyms) {
       expect(group.length).toBeGreaterThanOrEqual(2);
       for (const m of group) expect(typeof m === 'string' && m.trim() !== '').toBe(true);
     }
+  });
+});
+
+describe('synonyms.json: no overlap (Task 19, E17)', () => {
+  it('puts no synonym member in two groups', () => {
+    const owner = new Map<string, number>();
+    const clashes: string[] = [];
+    (synonyms as string[][]).forEach((group, i) => {
+      for (const m of group) {
+        const key = words(m).join(' ');
+        const other = owner.get(key);
+        if (other !== undefined && other !== i) clashes.push(`"${m}" (group ${i}) is "${key}" in group ${other}`);
+        else owner.set(key, i);
+      }
+    });
+    expect(clashes).toEqual([]);
   });
 });

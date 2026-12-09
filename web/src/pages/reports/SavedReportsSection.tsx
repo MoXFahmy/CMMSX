@@ -8,6 +8,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { deleteSavedReport, listSavedReports, presetLabel, savedLink, type SavedReport } from './savedReports';
+import { helpFirst } from '@/help/shell/anchor';
 import { ScheduleDialog, type ScheduleTarget } from './ScheduleDialog';
 
 /** The "Saved" section on top of the reports page (0.36.0): the reports saved by the person or shared with them; opening one fills the report with its choices. */
@@ -29,7 +30,7 @@ export function SavedReportsSection({ filter }: { filter: string }) {
     <div>
       <Group gap="xs" mb="sm"><IconDeviceFloppy size={18} /><Title order={4}>{t('rep.saved.title')}</Title></Group>
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-        {list.map((s) => (
+        {list.map((s, i) => (
           <Card key={s.id} component={Link} to={savedLink(s)} className="hover-card" padding="lg">
             <Group justify="space-between" wrap="nowrap" align="flex-start">
               <Stack gap={2} style={{ minWidth: 0 }}>
@@ -39,7 +40,7 @@ export function SavedReportsSection({ filter }: { filter: string }) {
               <Group gap={2} wrap="nowrap">
                 {can(P.dashboardsManage) && (
                   <Tooltip label={t('rep.schedule.sendByEmail')}>
-                    <ActionIcon variant="subtle" aria-label={t('rep.schedule.sendByEmail')}
+                    <ActionIcon {...helpFirst(i, 'rep.run.schedule')} variant="subtle" aria-label={t('rep.schedule.sendByEmail')}
                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); setScheduling({ savedReportId: s.id, name: s.name }); }}><IconMailForward size={16} /></ActionIcon>
                   </Tooltip>
                 )}

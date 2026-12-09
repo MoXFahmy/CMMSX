@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "rep-run",
+  "kind": "task",
+  "device": "desktop",
+  "module": "reports",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/reports/:key"],
+  "permissions": ["reports.view"],
+  "title": { "en": "Run a report and export it", "ar": "شغّل تقريرًا وصدّره" },
+  "summary": {
+    "en": "Set the period and filters and read the result. Then export it to a spreadsheet, print it or save it.",
+    "ar": "اضبط الفترة والمرشحات واقرأ النتيجة. ثم صدّرها إلى جدول بيانات أو اطبعها أو احفظها."
+  },
+  "keywords": {
+    "en": ["run report", "report", "period", "filter", "dates", "export", "CSV", "spreadsheet", "Excel", "print", "PDF", "save report"],
+    "ar": ["تشغيل تقرير", "تقرير", "الفترة", "مرشح", "التواريخ", "تصدير", "جدول بيانات", "إكسل", "طباعة", "ملف PDF", "حفظ التقرير", "حفظ باسم"]
+  },
+  "steps": [
+    { "shot": "run", "anchor": "rep.run.period",
+      "text": { "en": "On the report, select the **[[rep.period]]**, such as **[[rep.presets.last12]]**. Or fill in the **[[rep.dates]]** yourself.",
+                "ar": "في صفحة التقرير، اختر من قائمة **[[rep.period]]**، مثل خيار **[[rep.presets.last12]]**. أو املأ حقل **[[rep.dates]]** بنفسك." } },
+    { "shot": "run", "anchor": "rep.run.filters",
+      "text": { "en": "Narrow it with the other filters, such as the site. Each report has its own.",
+                "ar": "ضيّق النتيجة ببقية المرشحات، مثل الموقع. ولكل تقرير مرشحاته الخاصة." } },
+    { "shot": "table", "anchor": "rep.run.table",
+      "text": { "en": "Read the result in the table. Select a column heading to sort the rows by it.",
+                "ar": "اقرأ النتيجة في الجدول. اختر عنوان عمود لترتيب الصفوف حسبه." } },
+    { "shot": "run", "anchor": "rep.run.export",
+      "text": { "en": "Press **[[common.export]]** to download the rows as a spreadsheet file.",
+                "ar": "اضغط زر **[[common.export]]** لتنزيل الصفوف في ملف جدول بيانات." } },
+    { "shot": "run", "anchor": "rep.run.print",
+      "text": { "en": "Press **[[rep.printPdf]]** to print it with the filters you set. For a PDF, select Save as PDF in the print window.",
+                "ar": "اضغط زر **[[rep.printPdf]]** لطباعته مع المرشحات التي ضبطتها. وللحصول على ملف PDF، اختر الحفظ بصيغة PDF في نافذة الطباعة." } },
+    { "shot": "run", "anchor": "rep.run.save",
+      "text": { "en": "Press **[[rep.saved.saveAs]]** to keep these choices under a name. It shows under **[[rep.saved.title]]** on **[[rep.title]]**, for you and the roles you share it with.",
+                "ar": "اضغط زر **[[rep.saved.saveAs]]** لحفظ هذه الاختيارات باسم. ويظهر التقرير في قسم **[[rep.saved.title]]** في صفحة **[[rep.title]]**، لك وللأدوار التي تشاركه معها." } }
+  ],
+  "related": ["rep-schedule", "rep-overview", "rep-kpis", "dash-cards"],
+  "capture": {
+    "user": "engineer",
+    "start": "/reports/wo-throughput",
+    "shots": [
+      { "id": "run", "do": [["goto", "/reports/wo-throughput"], ["wait", "rep.run.save"]] },
+      { "id": "table", "do": [["scroll", "rep.run.table"]] }
+    ]
+  }
+}

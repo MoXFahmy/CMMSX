@@ -6,9 +6,10 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle, IconCheck, IconDots, IconEdit, IconMailForward, IconLock, IconPackageImport, IconPrinter, IconSend, IconTrash, IconArrowBackUp, IconX } from '@tabler/icons-react';
 import { del, get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { PoDetail } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
-import { modals } from '@mantine/modals';
+import { modals, type ConfirmModalProps } from '@mantine/modals';
 import { PageHeader } from '@/components/PageHeader';
 import { PoStatusBadge } from '@/components/InventoryBadges';
 import { useStores } from '@/components/PartPicker';
@@ -68,23 +69,25 @@ export function PoDetailPage() {
         badge={<Group gap={6}><PoStatusBadge status={o.status} />{o.isOverdue && <StatusChip tone="stopped" size="md" label={t('wo.overdueBadge')} />}</Group>}
         subtitle={<>{o.siteName} · {t('po.orderedOn', { date: fmtDate(o.orderDate) })}{o.expectedDate && ` · ${t('po.expectedOn', { date: fmtDate(o.expectedDate) })}`}</>}
         actions={<>
-          {a.submit && <Button leftSection={<IconSend size={16} />} variant={a.approve ? 'default' : 'filled'} onClick={() => act('submit', t('po.submitted'))}>{t('po.submit')}</Button>}
-          {a.approve && <Button leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('po.approved'))}>{t('po.approve')}</Button>}
-          {a.receive && <Button leftSection={<IconPackageImport size={16} />} onClick={() => setReceiveOpen(true)}>{t('po.receive')}</Button>}
+          {a.submit && <Button data-help="pur.order.submit" leftSection={<IconSend size={16} />} variant={a.approve ? 'default' : 'filled'} onClick={() => act('submit', t('po.submitted'))}>{t('po.submit')}</Button>}
+          {a.approve && <Button data-help="pur.order.approve" leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('po.approved'))}>{t('po.approve')}</Button>}
+          {a.receive && <Button data-help="pur.order.receive" leftSection={<IconPackageImport size={16} />} onClick={() => setReceiveOpen(true)}>{t('po.receive')}</Button>}
           {can(P.purchasingCreate) && ['Approved', 'PartiallyReceived', 'Received', 'Closed'].includes(o.status) && (
-            <Button variant="default" leftSection={<IconMailForward size={16} />} onClick={() => {
+            <Button data-help="pur.order.send" variant="default" leftSection={<IconMailForward size={16} />} onClick={() => {
               if (!o.supplier.email) { notifyError(new Error(t('po.noSupplierEmail'))); return; }
               modals.openConfirmModal({
-                title: t('po.sendTitle'), children: <Text size="sm">{t('po.sendBody', { number: o.number, email: o.supplier.email })}</Text>,
+                title: t('po.sendTitle'), children: <Text data-help="pur.send.to" size="sm">{t('po.sendBody', { number: o.number, email: o.supplier.email })}</Text>,
                 labels: { confirm: t('po.send'), cancel: t('common.cancel') },
+                // A data-* key is not in the confirm button's props type, so the object is cast; the modal puts these props on its confirm button.
+                confirmProps: { 'data-help': 'pur.send.go' } as ConfirmModalProps['confirmProps'],
                 onConfirm: async () => { try { await post(`/purchase-orders/${o.id}/send`); notifySuccess(t('po.sentTo', { email: o.supplier.email })); } catch (e) { notifyError(e); } },
               });
             }}>{t('po.sendToSupplier')}</Button>
           )}
-          <Button variant="default" leftSection={<IconPrinter size={16} />} component={Link} to={`/purchasing/orders/${o.id}/print`} target="_blank">{t('po.print')}</Button>
+          <Button data-help="pur.order.print" variant="default" leftSection={<IconPrinter size={16} />} component={Link} to={`/purchasing/orders/${o.id}/print`} target="_blank">{t('po.print')}</Button>
           {(a.edit || a.reject || a.close || a.cancel || a.delete) && (
             <Menu position="bottom-end">
-              <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+              <Menu.Target><ActionIcon data-help="pur.order.actions" variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
                 {a.edit && <Menu.Item leftSection={<IconEdit size={16} />} component={Link} to={`/purchasing/orders/${o.id}/edit`}>{t('common.edit')}</Menu.Item>}
                 {a.reject && <Menu.Item leftSection={<IconArrowBackUp size={16} />} onClick={() => setReason({ kind: 'reject', text: '' })}>{t('po.reject')}</Menu.Item>}
@@ -242,19 +245,19 @@ function ReceiveModal({ o, onClose, onDone }: { o: PoDetail; onClose: () => void
     <Modal opened onClose={onClose} title={t('po.receiveTitle', { number: o.number })} size="xl">
       <Stack>
         <Group grow>
-          <DateInput label={t('po.receivedOn')} value={date} onChange={setDate} maxDate={new Date()} valueFormat="DD MMM YYYY" />
-          <TextInput label={t('po.deliveryNote')} value={reference} onChange={(e) => setReference(e.currentTarget.value)} placeholder={o.number} />
+          <DateInput data-help="pur.receive.date" label={t('po.receivedOn')} value={date} onChange={setDate} maxDate={new Date()} valueFormat="DD MMM YYYY" />
+          <TextInput data-help="pur.receive.note" label={t('po.deliveryNote')} value={reference} onChange={(e) => setReference(e.currentTarget.value)} placeholder={o.number} />
         </Group>
         <Table.ScrollContainer minWidth={760}>
           <Table verticalSpacing={6}>
             <Table.Thead><Table.Tr><Table.Th>{t('common.description')}</Table.Th><Table.Th ta="end">{t('po.outstanding')}</Table.Th><Table.Th w={120}>{t('po.receiveNow')}</Table.Th><Table.Th w={170}>{t('po.deliverTo')}</Table.Th><Table.Th w={210}>{t('inv.batch')}</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
-              {open.map((l) => (<Fragment key={l.id}>
+              {open.map((l, i) => (<Fragment key={l.id}>
                 <Table.Tr>
                   <Table.Td><Text fz="sm" fw={500}>{l.partNumber ?? l.description}</Text>{l.partNumber && <Text fz="xs" c="dimmed">{l.description}</Text>}</Table.Td>
                   <Table.Td ta="end">{fmtQty(l.outstanding)} {l.unitOfMeasure}
                     {(l.packSize ?? 1) !== 1 && <Text fz="xs" c="dimmed">{t('catalogue.receivesPieces', { pieces: fmtQty(piecesOf(rows[l.id].qty === '' ? 0 : rows[l.id].qty as number, l.packSize)), unit: l.partUnit ?? '' })}</Text>}</Table.Td>
-                  <Table.Td><NumberInput size="xs" min={0} max={l.outstanding} decimalScale={3} value={rows[l.id].qty} onChange={(v) => set(l.id, { qty: v === '' ? '' : Number(v) })} aria-label={`${t('po.receiveNow')} ${l.lineNumber}`} /></Table.Td>
+                  <Table.Td><NumberInput {...helpFirst(i, 'pur.receive.qty')} size="xs" min={0} max={l.outstanding} decimalScale={3} value={rows[l.id].qty} onChange={(v) => set(l.id, { qty: v === '' ? '' : Number(v) })} aria-label={`${t('po.receiveNow')} ${l.lineNumber}`} /></Table.Td>
                   <Table.Td>{l.partId || l.unitId
                     ? <Select size="xs" data={(stores ?? []).map((s) => ({ value: s.id, label: s.code }))} value={rows[l.id].storeId} onChange={(v) => set(l.id, { storeId: v })} aria-label={t('inv.store')}
                         placeholder={l.unitId ? t('units.backInto') : undefined} />
@@ -274,7 +277,7 @@ function ReceiveModal({ o, onClose, onDone }: { o: PoDetail; onClose: () => void
         </Table.ScrollContainer>
         <Group justify="space-between">
           <Button variant="subtle" size="xs" onClick={() => setRows((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, qty: 0 }])))}>{t('po.clearQuantities')}</Button>
-          <Group><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button loading={busy} onClick={submit} leftSection={<IconPackageImport size={16} />}>{t('po.postReceipt')}</Button></Group>
+          <Group><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="pur.receive.post" loading={busy} onClick={submit} leftSection={<IconPackageImport size={16} />}>{t('po.postReceipt')}</Button></Group>
         </Group>
       </Stack>
     </Modal>
@@ -298,7 +301,7 @@ export function PoPrintPage() {
   if (!o || !layout) return <Center h={300}><Loader /></Center>;
   const logoUrl = me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null;
   return (
-    <div className="print-doc">
+    <div data-help="pur.print.page" className="print-doc">
       <PageSize size={layout.paperSize} />
       <LayoutChooser layout={layout} matched={matched} layouts={layouts} onChange={choose} />
       <PoBody o={o} layout={layout} orgName={me?.tenant.name ?? ''} terms={terms} logoUrl={logoUrl} language={i18n.language} />

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "wo-tools",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.edit", "inventory.view", "inventory.transact"],
+  "title": { "en": "Plan tools for a work order and check them out", "ar": "خطِّط أدوات أمر العمل واصرفها" },
+  "summary": {
+    "en": "Plan the tools a job needs and their cost, then check them out when they are taken.",
+    "ar": "خطِّط الأدوات التي يحتاجها أمر العمل وتكلفتها، ثم اصرفها عند أخذها."
+  },
+  "keywords": {
+    "en": ["tools", "plan tools", "tool checkout", "check out tool", "special tools", "bearing puller", "tool hire", "tool cost", "hourly charge", "who has the tool"],
+    "ar": ["أدوات", "تخطيط الأدوات", "صرف أداة", "صرف الأدوات", "أدوات خاصة", "ساحب محامل", "استئجار أداة", "تكلفة الأداة", "الرسم بالساعة", "من يحمل الأداة"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.tools",
+      "text": { "en": "On the work order, select **[[qual.tools.tab]]**.",
+                "ar": "في أمر العمل، اختر **[[qual.tools.tab]]**." } },
+    { "shot": "tab", "anchor": "wo.tools.add",
+      "text": { "en": "Under **[[qual.tools.planned]]**, press **[[qual.tools.plan]]**.",
+                "ar": "ضمن **[[qual.tools.planned]]**، اضغط **[[qual.tools.plan]]**." } },
+    { "shot": "form", "anchor": "wo.tools.tool",
+      "text": { "en": "Select the **[[qual.tools.tool]]**. Leave **[[qual.tools.store]]** empty to take it from the **[[qual.tools.defaultStore]]**.",
+                "ar": "اختر **[[qual.tools.tool]]**. واترك **[[qual.tools.store]]** فارغًا لأخذها من **[[qual.tools.defaultStore]]**." } },
+    { "shot": "form", "anchor": "wo.tools.hours",
+      "text": { "en": "Fill in **[[qual.tools.plannedHours]]**. Without hours, the **[[qual.tools.plannedCost]]** is zero.",
+                "ar": "املأ **[[qual.tools.plannedHours]]**. فبدون ساعات تكون **[[qual.tools.plannedCost]]** صفرًا." } },
+    { "shot": "form", "anchor": "wo.tools.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "planned", "anchor": "wo.tools.list",
+      "text": { "en": "The tool now shows under **[[qual.tools.planned]]**, with its **[[qual.tools.plannedCost]]**.",
+                "ar": "تظهر الأداة الآن ضمن **[[qual.tools.planned]]** مع **[[qual.tools.plannedCost]]**." } },
+    { "shot": "checkout", "anchor": "wo.tools.checkout", "note": "info",
+      "text": { "en": "When the tool is taken, press **[[qual.tools.checkout]]**. Technicians can also check tools out on the phone. **[[nav.inventory]]** › **[[qual.tools.title]]** shows who holds each tool.",
+                "ar": "عند أخذ الأداة، اضغط **[[qual.tools.checkout]]**. ويمكن للفنيين صرف الأدوات من الهاتف أيضًا. وتعرض صفحة **[[nav.inventory]]** › **[[qual.tools.title]]** من يحمل كل أداة." } }
+  ],
+  "related": ["tech-tool-out", "tech-tool-return", "wo-parts"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-tools-wo", "tool": "wo-tools-tool" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "tools"], ["wait", "wo.tools.add"]] },
+      { "id": "form", "do": [
+        ["open", "wo.tools.add"],
+        ["select", "wo.tools.tool", { "en": "HBP-10 · Hydraulic bearing puller", "ar": "HBP-10 · ساحب محامل هيدروليكي" }],
+        ["fill", "wo.tools.hours", "4"]
+      ], "crop": "modal" },
+      { "id": "planned", "do": [["click", "wo.tools.save"], ["gone", "wo.tools.save"], ["wait", "wo.tools.list"]] },
+      { "id": "checkout", "do": [["scroll", "wo.tools.checkout"]] }
+    ]
+  }
+}

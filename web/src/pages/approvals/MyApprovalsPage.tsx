@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconArrowBackUp, IconCheck } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { fmtDate, fmtDateTime, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
@@ -58,6 +59,10 @@ export function MyApprovalsPage() {
   };
   if (isLoading || !data) return <Center h={300}><Loader /></Center>;
   const nothing = isNothing(data);
+  // Orders and requests are two lists on one screen: the first row of whichever list comes first carries each anchor, once.
+  const firstList = data.orders.length > 0 ? 'orders' : 'requests';
+  const firstHelp = (list: 'orders' | 'requests', i: number) => helpFirst(list === firstList ? i : 1, 'appr.list.first');
+  const approveHelp = (list: 'orders' | 'requests', i: number) => helpFirst(list === firstList ? i : 1, 'appr.list.approve');
 
   return (
     <>
@@ -71,16 +76,16 @@ export function MyApprovalsPage() {
               <Table.Thead><Table.Tr><Table.Th>{t('po.number')}</Table.Th><Table.Th>{t('po.supplier')}</Table.Th><Table.Th ta="end">{t('po.total')}</Table.Th>
                 <Table.Th>{t('approvals.level')}</Table.Th><Table.Th>{t('myApprovals.signedBefore')}</Table.Th><Table.Th>{t('myApprovals.next')}</Table.Th><Table.Th w={220} /></Table.Tr></Table.Thead>
               <Table.Tbody>
-                {data.orders.map((o) => (
+                {data.orders.map((o, i) => (
                   <Table.Tr key={o.id}>
-                    <Table.Td><Anchor component={Link} to={`/purchasing/orders/${o.id}`} fw={600} fz="sm">{o.number}</Anchor><Text fz="xs" c="dimmed">{fmtDateTime(o.submittedAt)}</Text></Table.Td>
+                    <Table.Td><Anchor {...firstHelp('orders', i)} component={Link} to={`/purchasing/orders/${o.id}`} fw={600} fz="sm">{o.number}</Anchor><Text fz="xs" c="dimmed">{fmtDateTime(o.submittedAt)}</Text></Table.Td>
                     <Table.Td><Text fz="sm">{o.supplierName}</Text><Text fz="xs" c="dimmed">{o.siteName}</Text></Table.Td>
                     <Table.Td ta="end"><Text fz="sm">{fmtPrice(o.total, o.currency)}</Text>{o.currency !== base && <Text fz="xs" c="dimmed">≈ {fmtPrice(o.totalInBase, base)}</Text>}</Table.Td>
                     <Table.Td>{o.levelName ?? <Text fz="sm" c="dimmed">{t('myApprovals.yourLimit')}</Text>}</Table.Td>
                     <Table.Td><Text fz="sm">{o.signedBefore.join(', ') || '—'}</Text></Table.Td>
                     <Table.Td><Text fz="sm">{o.next.join(', ') || '—'}</Text></Table.Td>
                     <Table.Td><Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Button size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-orders/${o.id}/approve`, t('po.approved'))}>{t('po.approve')}</Button>
+                      <Button {...approveHelp('orders', i)} size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-orders/${o.id}/approve`, t('po.approved'))}>{t('po.approve')}</Button>
                       <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} onClick={() => setRejecting({ path: `/purchase-orders/${o.id}/reject`, number: o.number, text: '' })}>{t('pr.reject')}</Button>
                     </Group></Table.Td>
                   </Table.Tr>
@@ -96,15 +101,15 @@ export function MyApprovalsPage() {
               <Table.Thead><Table.Tr><Table.Th>{t('pr.number')}</Table.Th><Table.Th>{t('pr.requestedBy')}</Table.Th><Table.Th>{t('pr.neededBy')}</Table.Th>
                 <Table.Th ta="end">{t('pr.lines')}</Table.Th><Table.Th ta="end">{t('pr.estimate')}</Table.Th><Table.Th w={220} /></Table.Tr></Table.Thead>
               <Table.Tbody>
-                {data.requests.map((r) => (
+                {data.requests.map((r, i) => (
                   <Table.Tr key={r.id}>
-                    <Table.Td><Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm">{r.number}</Anchor><Text fz="xs" c="dimmed">{fmtDateTime(r.submittedAt)}</Text></Table.Td>
+                    <Table.Td><Anchor {...firstHelp('requests', i)} component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm">{r.number}</Anchor><Text fz="xs" c="dimmed">{fmtDateTime(r.submittedAt)}</Text></Table.Td>
                     <Table.Td><Text fz="sm">{r.requestedByName}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Table.Td>
                     <Table.Td>{fmtDate(r.neededBy)}</Table.Td>
                     <Table.Td ta="end">{r.lines}</Table.Td>
                     <Table.Td ta="end">{r.estimatedTotal == null ? '—' : fmtPrice(r.estimatedTotal, base)}</Table.Td>
                     <Table.Td><Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Button size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-requests/${r.id}/approve`, t('pr.approved'))}>{t('pr.approve')}</Button>
+                      <Button {...approveHelp('requests', i)} size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-requests/${r.id}/approve`, t('pr.approved'))}>{t('pr.approve')}</Button>
                       <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} onClick={() => setRejecting({ path: `/purchase-requests/${r.id}/reject`, number: r.number, text: '' })}>{t('pr.reject')}</Button>
                     </Group></Table.Td>
                   </Table.Tr>

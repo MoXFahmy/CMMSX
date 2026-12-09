@@ -1,0 +1,4 @@
+Asset number,Name,Name (Arabic),Site code,Location code,Parent asset number,Category code,Status,Criticality,Manufacturer,Model,Serial number,Barcode,Operation number,Commissioned on,Disposed on,Purchase price,Current value,Salvage value,Expected life (years),Downtime cost per hour,Warranty type,Warranty expires on,Warranty notes,Description,Notes,Notes to technician,Notes to technician (Arabic),Runs hours a day,Runs on,Cost centre code,Latitude,Longitude,Start (km),End (km),Line
+IMP-01,Transfer pump 1,,CAI,CAI-UB-PWR,,MECH,,,,,,,,,,,,,,,,,,,,,,,,,30.0446,31.2359,,,
+IMP-02,Transfer pump 2,,CAI,CAI-UB-PWR,,MECH,,,,,,,,,,,,,,,,,,,,,,,,,30.0447,31.2361,,,
+IMP-03,Booster pump,,CAI,CAI-UB-PWR,,MECH,,,,,,,,,,,,,,,,,,,,,,,,,30.0449,31.2363,,,

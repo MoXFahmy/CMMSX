@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "inv-issue",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/inventory/parts", "/inventory/parts/:id"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Issue parts to a job and take back what was not used", "ar": "اصرف القطع لعمل واسترجع ما لم يُستخدم" },
+  "summary": {
+    "en": "Issue parts from a store to a work order, so the job carries their cost. Return the parts the job did not use.",
+    "ar": "اصرف القطع من المخزن إلى أمر عمل لتُحسب تكلفتها على العمل، وأرجع القطع التي لم يستخدمها العمل."
+  },
+  "keywords": {
+    "en": ["issue", "issue parts", "give out parts", "parts to job", "work order parts", "return", "return to store", "unused parts", "stock out", "job cost"],
+    "ar": ["صرف", "صرف قطع", "تسليم القطع", "قطع لأمر عمل", "قطع أمر العمل", "إرجاع", "إرجاع إلى المخزن", "قطع غير مستخدمة", "إخراج من المخزون", "تكلفة العمل"]
+  },
+  "steps": [
+    { "shot": "menu", "anchor": "inv.page.stock-movement",
+      "text": { "en": "Press **[[inv.stockMovement]]** at the top of the inventory page.",
+                "ar": "اضغط زر **[[inv.stockMovement]]** أعلى صفحة المخزون." } },
+    { "shot": "menu", "anchor": "inv.movement.issue",
+      "text": { "en": "Select **[[inv.tx.issue]]**.",
+                "ar": "اختر خيار **[[inv.tx.issue]]**." } },
+    { "shot": "issue", "anchor": "inv.tx.part",
+      "text": { "en": "Fill in the **[[inv.store]]** and the **[[inv.part]]**. Each part shows how many that store holds.",
+                "ar": "املأ حقلي **[[inv.store]]** و**[[inv.part]]**. وتظهر مع كل قطعة الكمية الموجودة منها في ذلك المخزن." } },
+    { "shot": "issue", "anchor": "inv.tx.work-order",
+      "text": { "en": "Fill in the **[[inv.workOrder]]**. The parts' cost is added to that job's costs.",
+                "ar": "املأ حقل **[[inv.workOrder]]**. وتُضاف تكلفة القطع إلى تكاليف ذلك العمل." } },
+    { "shot": "issue", "anchor": "inv.tx.qty",
+      "text": { "en": "Fill in the **[[inv.quantity]]**, then press **[[inv.tx.issue]]**.",
+                "ar": "املأ حقل **[[inv.quantity]]**، ثم اضغط زر **[[inv.tx.issue]]**." } },
+    { "shot": "menu", "anchor": "inv.movement.return",
+      "text": { "en": "To take back parts the job did not use, select **[[inv.tx.return]]** in the same menu.",
+                "ar": "لاسترجاع القطع التي لم يستخدمها العمل، اختر خيار **[[inv.tx.return]]** من القائمة نفسها." } },
+    { "shot": "return", "anchor": "inv.tx.save",
+      "text": { "en": "Fill in the same **[[inv.store]]**, **[[inv.part]]** and **[[inv.workOrder]]**, and the **[[inv.quantity]]** to return. Then press **[[inv.tx.return]]**.",
+                "ar": "املأ حقول **[[inv.store]]** و**[[inv.part]]** و**[[inv.workOrder]]** بالقيم نفسها، وحقل **[[inv.quantity]]** بما يعود. ثم اضغط زر **[[inv.tx.return]]**." } }
+  ],
+  "related": ["wo-parts", "tech-request-parts", "inv-receive", "inv-pick"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "inv-issue-part", "wo": "inv-issue-wo" },
+    "start": "/inventory/parts",
+    "shots": [
+      { "id": "menu", "do": [
+        ["goto", "/inventory/parts"],
+        ["open", "inv.page.stock-movement"],
+        ["wait", "inv.movement.return"]
+      ], "crop": "page" },
+      { "id": "issue", "do": [
+        ["open", "inv.movement.issue"],
+        ["wait", "inv.tx.store"],
+        ["select", "inv.tx.store", "CAI-MAIN · Cairo main store"],
+        ["fill", "inv.tx.part", "BRG-6204-2RS"],
+        ["select", "inv.tx.part", { "en": "BRG-6204-2RS · Deep groove ball bearing 6204-2RS (12 EA)", "ar": "BRG-6204-2RS · محمل كريات 6204-2RS (12 EA)" }],
+        ["fill", "inv.tx.work-order", "{wo}"],
+        ["select", "inv.tx.work-order", { "en": "{wo} · Replace the bearings on the conveyor idler", "ar": "{wo} · استبدال محامل بكرة السير الناقل الحرة" }],
+        ["fill", "inv.tx.qty", "2"]
+      ], "crop": "modal" },
+      { "id": "return", "do": [
+        ["click", "inv.tx.save"],
+        ["gone", "inv.tx.save"],
+        ["open", "inv.page.stock-movement"],
+        ["open", "inv.movement.return"],
+        ["wait", "inv.tx.store"],
+        ["select", "inv.tx.store", "CAI-MAIN · Cairo main store"],
+        ["fill", "inv.tx.part", "BRG-6204-2RS"],
+        ["select", "inv.tx.part", { "en": "BRG-6204-2RS · Deep groove ball bearing 6204-2RS (10 EA)", "ar": "BRG-6204-2RS · محمل كريات 6204-2RS (10 EA)" }],
+        ["fill", "inv.tx.work-order", "{wo}"],
+        ["select", "inv.tx.work-order", { "en": "{wo} · Replace the bearings on the conveyor idler", "ar": "{wo} · استبدال محامل بكرة السير الناقل الحرة" }],
+        ["fill", "inv.tx.qty", "1"]
+      ], "crop": "modal" }
+    ]
+  }
+}

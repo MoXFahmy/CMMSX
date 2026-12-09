@@ -98,6 +98,11 @@ describe('guide validation', () => {
     it('refuses a route that does not start with a slash', () => {
       expect(edit((g) => { g.routes = ['tech/jobs/:id']; })).toEqual([`${PATH}: routes[0] 'tech/jobs/:id' does not start with /`]);
     });
+    it('refuses routes that are not a list (carry-over 4)', () => {
+      expect(edit((g) => { g.routes = '/tech/jobs/:id'; })).toEqual([`${PATH}: routes is not an array`]);
+      expect(edit((g) => { g.routes = { 0: '/tech' }; })).toEqual([`${PATH}: routes is not an array`]);
+      expect(edit((g) => { g.routes = null; })).toEqual([`${PATH}: routes is not an array`]);
+    });
     it('refuses empty routes unless the capture user is none (D8)', () => {
       expect(edit((g) => { g.routes = []; })).toEqual([`${PATH}: routes is empty; only a guide captured as user none may have no routes`]);
       expect(edit((g) => { g.routes = []; g.capture.user = 'none'; })).toEqual([]);
@@ -142,6 +147,14 @@ describe('guide validation', () => {
       expect(edit((g) => { g.title.en = 'Start <i>x</i>'; })).toEqual([`${PATH}: title.en contains < or >`]);
       expect(edit((g) => { g.keywords.en = ['a\nb']; })).toEqual([`${PATH}: keywords.en[0] has a line break`]);
     });
+    it('keeps keywords plain words: no [[label]] and no ** (search reads them as typed; carry-over 4)', () => {
+      const plain = `has [[ ]] or ** marks; keywords are plain words`;
+      expect(edit((g) => { g.keywords.en = ['start', '[[tech.start]]']; })).toEqual([`${PATH}: keywords.en[1] ${plain}`]);
+      expect(edit((g) => { g.keywords.ar = ['**بدء**']; })).toEqual([`${PATH}: keywords.ar[0] ${plain}`]);
+      expect(edit((g) => { g.keywords.en = ['[[tech start']; })).toEqual([`${PATH}: keywords.en[0] ${plain}`]);
+      expect(edit((g) => { g.keywords.en = ['<b>x</b>', 'x**']; })).toEqual([`${PATH}: keywords.en[0] contains < or >`, `${PATH}: keywords.en[1] ${plain}`]);
+      expect(edit((g) => { g.keywords.en = ['C++ pump', 'a*b', '[x]']; })).toEqual([]);
+    });
     it('allows keys with dots, dashes and underscores', () => {
       expect(edit((g) => { g.steps[0].text.en = 'Tap **[[a.b-c_d9]]**.'; })).toEqual([]);
     });
@@ -150,6 +163,9 @@ describe('guide validation', () => {
   describe('steps', () => {
     it('needs 1 to 7 steps', () => {
       expect(edit((g) => { g.steps = []; })).toEqual([`${PATH}: steps is empty`]);
+      // Carry-over 4: steps that are not a list say so, not "is empty".
+      expect(edit((g) => { g.steps = { text: g.steps[0].text }; })).toEqual([`${PATH}: steps is not an array`]);
+      expect(edit((g) => { g.steps = 'Tap Start.'; })).toEqual([`${PATH}: steps is not an array`]);
       expect(edit((g) => { g.steps = Array.from({ length: 8 }, () => ({ ...g.steps[0] })); })).toEqual([`${PATH}: steps has 8 entries; the limit is 7`]);
       expect(LIMITS.steps).toBe(7);
     });

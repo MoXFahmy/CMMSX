@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "pm-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm", "/pm/schedules", "/pm/schedules/:id"],
+  "permissions": ["pm.view"],
+  "title": { "en": "Preventive maintenance: templates, schedules and generation", "ar": "الصيانة الوقائية: القوالب والجداول والإنشاء" },
+  "summary": {
+    "en": "Work templates describe each job. Schedules say when it is due, and generation turns due schedules into work orders.",
+    "ar": "تصف قوالب العمل كل مهمة، وتحدد الجداول موعد استحقاقها، ويحوّل الإنشاء الجداول المستحقة إلى أوامر عمل."
+  },
+  "keywords": {
+    "en": ["preventive maintenance", "PM", "planned maintenance", "work template", "PM schedule", "schedules", "generate work orders", "forecast", "review intervals", "meters", "calendars"],
+    "ar": ["الصيانة الوقائية", "صيانة وقائية", "صيانة مخططة", "قالب عمل", "جدول صيانة وقائية", "الجداول", "إنشاء أوامر العمل", "التوقعات", "مراجعة الفواصل", "العدادات", "التقويمات"]
+  },
+  "steps": [
+    { "shot": "schedules", "anchor": "pm.tabs",
+      "text": { "en": "**[[pm.title]]** has a tab for each part of the work, such as **[[pm.schedules]]**, **[[pm.tasks]]** and **[[pm.meters]]**.",
+                "ar": "في صفحة **[[pm.title]]** تبويب لكل جزء من العمل، مثل تبويبات **[[pm.schedules]]** و**[[pm.tasks]]** و**[[pm.meters]]**." } },
+    { "shot": "tasks", "anchor": "pm.tasks.first",
+      "text": { "en": "Each work template on **[[pm.tasks]]** holds one job: its sub-tasks, parts, tools and hours.",
+                "ar": "يضم كل قالب عمل في تبويب **[[pm.tasks]]** مهمة واحدة: مهامها الفرعية وقطع غيارها وأدواتها وساعاتها." } },
+    { "shot": "schedules", "anchor": "pm.schedules.first",
+      "text": { "en": "Each schedule on **[[pm.schedules]]** says which assets get a template, and how often: by date or by meter reading.",
+                "ar": "يحدد كل جدول في تبويب **[[pm.schedules]]** الأصول التي يُطبَّق عليها القالب ومدى تكراره: حسب التاريخ أو حسب قراءة العداد." } },
+    { "shot": "generate", "anchor": "pm.generate.list",
+      "text": { "en": "**[[pm.generate]]** turns due schedules into work orders ahead of time. Only people allowed to generate PM work see this tab.",
+                "ar": "يحوّل تبويب **[[pm.generate]]** الجداول المستحقة إلى أوامر عمل قبل موعدها. ولا يظهر هذا التبويب إلا لمن يُسمح له بإنشاء أعمال الصيانة الوقائية." } },
+    { "shot": "schedules", "note": "info",
+      "text": { "en": "**[[pm.forecast]]** shows the PM work coming up. **[[pm.review]]** suggests longer or shorter intervals from each PM's record.",
+                "ar": "يعرض تبويب **[[pm.forecast]]** أعمال الصيانة الوقائية القادمة، ويقترح تبويب **[[pm.review]]** فواصل أطول أو أقصر بناءً على سجل كل جدول." } }
+  ],
+  "related": ["pm-template", "pm-time", "pm-generate", "pm-forecast", "pm-review"],
+  "capture": {
+    "user": "engineer",
+    "start": "/pm/schedules",
+    "shots": [
+      { "id": "schedules", "do": [["goto", "/pm/schedules"], ["wait", "pm.schedules.first"]] },
+      { "id": "tasks", "do": [["goto", "/pm/tasks"], ["wait", "pm.tasks.first"]] },
+      { "id": "generate", "do": [["goto", "/pm/generate"], ["wait", "pm.generate.list"]] }
+    ]
+  }
+}

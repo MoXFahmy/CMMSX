@@ -13,6 +13,7 @@ import type { ActivityRow } from '@/api/types';
 import { exportUrl } from '@/components/list/ListTools';
 import type { ListColumn } from '@/components/list/types';
 import { fmtDateTime } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { ACTIONS, RECORD_TYPES, SOURCES, canFilterBySameChange, changeSummary, humanizeField, parseChanges, personFromSearch, recordPath, showValue } from './activity';
 
 const PAGE_SIZE = 50;
@@ -47,7 +48,7 @@ export function ActivityLog() {
 
   const cols: ListColumn<ActivityRow>[] = [
     { accessor: 'timestamp', title: t('activity.when'), width: 160, render: (r) => <Text fz="sm">{fmtDateTime(r.timestamp)}</Text> },
-    { accessor: 'userName', title: t('activity.who'), render: (r) => <Text fz="sm">{r.userName ?? t('activity.system')}</Text> },
+    { accessor: 'userName', title: t('activity.who'), render: (r, i) => <Text {...helpFirst(i, 'settings.activity.first')} fz="sm">{r.userName ?? t('activity.system')}</Text> },
     { accessor: 'source', title: t('activity.source'), render: (r) => <Badge variant="light" color={sourceColor(r.source)}>{t(`activity.sources.${r.source}`)}</Badge> },
     {
       accessor: 'recordLabel', title: t('activity.record'), render: (r) => {
@@ -66,12 +67,12 @@ export function ActivityLog() {
       <Group justify="space-between" align="flex-end">
         <div><Title order={5}>{t('activity.title')}</Title><Text c="dimmed" fz="sm">{t('activity.intro')}</Text></div>
         <Group gap="xs">
-          <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} component="a" href={href('xlsx')} download>{t('list.exportXlsx')}</Button>
+          <Button data-help="settings.activity.export" size="xs" variant="default" leftSection={<IconDownload size={14} />} component="a" href={href('xlsx')} download>{t('list.exportXlsx')}</Button>
           <Button size="xs" variant="default" component="a" href={href('csv')} download>{t('list.exportCsv')}</Button>
         </Group>
       </Group>
-      <Group gap="xs" align="flex-end" wrap="wrap">
-        <TextInput w={220} label={t('common.search')} leftSection={<IconSearch size={14} />} value={search} onChange={(e) => reset(() => setSearch(e.currentTarget.value))} />
+      <Group data-help="settings.activity.filters" gap="xs" align="flex-end" wrap="wrap">
+        <TextInput data-help="settings.activity.search" w={220} label={t('common.search')} leftSection={<IconSearch size={14} />} value={search} onChange={(e) => reset(() => setSearch(e.currentTarget.value))} />
         <DatePickerInput type="range" w={240} clearable allowSingleDateInRange label={t('activity.dates')} valueFormat="DD MMM YYYY" value={range}
           onChange={(v) => reset(() => setRange([v[0] ? dayjs(v[0]).format('YYYY-MM-DD') : null, v[1] ? dayjs(v[1]).format('YYYY-MM-DD') : null]))} />
         <Select w={190} clearable searchable label={t('activity.who')} value={userId} onChange={(v) => reset(() => setUserId(v))}

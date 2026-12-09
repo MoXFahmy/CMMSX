@@ -64,7 +64,7 @@ export function AiUsageSettings() {
   const reset = (f: () => void) => { f(); setPage(1); };
   return (
     <Stack>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <SimpleGrid data-help="settings.ai.limits" cols={{ base: 1, sm: 2 }}>
         <Card><Stack gap="xs">
           <Title order={5}>{t('ai.thisMonth')}</Title>
           <Text fz="xl" fw={700}>{t('ai.usedOf', { used: u.used, limit: u.limit })}</Text>
@@ -100,11 +100,11 @@ export function AiUsageSettings() {
         <Group justify="space-between" align="flex-end">
           <Title order={5}>{t('ai.log')}</Title>
           <Group gap="xs">
-            <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} component="a" href={href('xlsx')} download>{t('list.exportXlsx')}</Button>
+            <Button data-help="settings.ai.export" size="xs" variant="default" leftSection={<IconDownload size={14} />} component="a" href={href('xlsx')} download>{t('list.exportXlsx')}</Button>
             <Button size="xs" variant="default" component="a" href={href('csv')} download>{t('list.exportCsv')}</Button>
           </Group>
         </Group>
-        <Group gap="xs" align="flex-end" wrap="wrap">
+        <Group data-help="settings.ai.list" gap="xs" align="flex-end" wrap="wrap">
           <Select w={160} clearable label={t('ai.feature')} value={feature} onChange={(v) => reset(() => setFeature(v))}
             data={AI_FEATURES.map((x) => ({ value: x, label: t(`ai.features.${x}`) }))} />
           <Select w={170} clearable label={t('ai.result')} value={result} onChange={(v) => reset(() => setResult(v))}

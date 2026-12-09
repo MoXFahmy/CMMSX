@@ -62,6 +62,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const transitionIcon: Partial<Record<WorkOrderStatus, typeof IconCheck>> = { InProgress: IconPlayerPlay, OnHold: IconPlayerPause, Completed: IconCheck, Closed: IconLock, Cancelled: IconX, Open: IconRefresh };
 
+/** The help anchor of each status button and menu entry: one literal each (0.46.0, E31). */
+const WO_STATUS_HELP: Partial<Record<WorkOrderStatus, Record<string, string>>> = {
+  InProgress: { 'data-help': 'wo.status.start' }, OnHold: { 'data-help': 'wo.status.hold' }, Completed: { 'data-help': 'wo.status.complete' },
+  Closed: { 'data-help': 'wo.status.close' }, Cancelled: { 'data-help': 'wo.status.cancel' }, Open: { 'data-help': 'wo.page.reopen' },
+};
+
 export function WorkOrderDetailPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
@@ -118,27 +124,27 @@ export function WorkOrderDetailPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: t('wo.title'), to: '/work-orders' }, { label: w.number }]} title={<><CodeText>{w.number}</CodeText>{' '}{pick(w.title, w.titleAr)}</>}
-        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}{w.partsReadyAt && <Tooltip label={fmtDateTime(w.partsReadyAt)}><Badge color="teal" variant="light">{t('wo.partsReady')}</Badge></Tooltip>}</Group>}
+        badge={<Group data-help="wo.page.status" gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}{w.partsReadyAt && <Tooltip label={fmtDateTime(w.partsReadyAt)}><Badge color="teal" variant="light">{t('wo.partsReady')}</Badge></Tooltip>}</Group>}
         subtitle={<>{w.onlyWhenStopped && <><StoppedBadge show size="sm" />{' '}</>}{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.status === 'OnHold' && w.holdReason && ` · ${t(`holdReason.${w.holdReason}`)}`}
           {w.request && <> · <Anchor component={Link} to={`/work-requests?open=${w.request.id}`} fz="sm">{t('wo.fromRequest', { number: w.request.number })}</Anchor></>}
           {w.pm && <> · <Anchor component={Link} to={`/pm/schedules/${w.pm.id}`} fz="sm">{t('pm.fromPm', { code: w.pm.code })}</Anchor></>}</>}
         actions={<>
-          {can(P.inventoryTransact) && isOpen && pickListLink(w.id, w.plannedParts) && <Button variant="default" component={Link} to={pickListLink(w.id, w.plannedParts)!}>{t('wo.pickList')}</Button>}
-          <Tooltip label={t('wo.printJobCard')}><ActionIcon variant="default" size="lg" component={Link} to={`/work-orders/${w.id}/print`} target="_blank" aria-label={t('wo.printJobCard')}>
+          {can(P.inventoryTransact) && isOpen && pickListLink(w.id, w.plannedParts) && <Button data-help="wo.page.pick-list" variant="default" component={Link} to={pickListLink(w.id, w.plannedParts)!}>{t('wo.pickList')}</Button>}
+          <Tooltip label={t('wo.printJobCard')}><ActionIcon data-help="wo.page.print" variant="default" size="lg" component={Link} to={`/work-orders/${w.id}/print`} target="_blank" aria-label={t('wo.printJobCard')}>
             <IconPrinter size={16} /></ActionIcon></Tooltip>
           {primary.map((s) => { const Icon = transitionIcon[s] ?? IconCheck; return (
-            <GatedButton key={s} lines={blockLines(w, s, t)} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
+            <GatedButton key={s} {...WO_STATUS_HELP[s]} lines={blockLines(w, s, t)} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
               onClick={() => void move(s)}>{label(s)}</GatedButton>); })}
           {(can(P.woEdit) || can(P.woDelete) || can(P.woCreate) || canCorrect || secondary.length > 0) && (
             <Menu position="bottom-end">
-              <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+              <Menu.Target><ActionIcon data-help="wo.page.actions" variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
-                {can(P.woEdit) && !locked && <Menu.Item leftSection={<IconEdit size={16} />} component={Link} to={`/work-orders/${w.id}/edit`}>{t('common.edit')}</Menu.Item>}
+                {can(P.woEdit) && !locked && <Menu.Item data-help="wo.page.edit" leftSection={<IconEdit size={16} />} component={Link} to={`/work-orders/${w.id}/edit`}>{t('common.edit')}</Menu.Item>}
                 {can(P.woEdit) && <Menu.Item leftSection={<IconCoin size={16} />} onClick={costCentre.open}>{t('costCentres.change')}</Menu.Item>}
                 {canCorrect && <Menu.Item leftSection={<IconListCheck size={16} />} onClick={correct.open}>{t('codeCheck.correctAction')}</Menu.Item>}
                 {/* A PM round's asset list can't be set from the form, so rounds aren't duplicated. */}
                 {can(P.woCreate) && w.assets.length === 0 && <Menu.Item leftSection={<IconCopy size={16} />} component={Link} to={`/work-orders/new?copyFrom=${w.id}`}>{t('wo.duplicate')}</Menu.Item>}
-                {secondary.map((s) => <Menu.Item key={s} color={s === 'Cancelled' ? 'red' : undefined} leftSection={s === 'Cancelled' ? <IconX size={16} /> : <IconRefresh size={16} />} onClick={() => move(s)}>{label(s)}</Menu.Item>)}
+                {secondary.map((s) => <Menu.Item key={s} {...WO_STATUS_HELP[s]} color={s === 'Cancelled' ? 'red' : undefined} leftSection={s === 'Cancelled' ? <IconX size={16} /> : <IconRefresh size={16} />} onClick={() => move(s)}>{label(s)}</Menu.Item>)}
                 {can(P.woDelete) && <><Menu.Divider /><Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => confirmDelete(w.number, async () => {
                   try { await del(`/work-orders/${w.id}`); await qc.invalidateQueries({ queryKey: ['work-orders'] }); navigate('/work-orders'); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Menu.Item></>}
               </Menu.Dropdown>
@@ -155,15 +161,15 @@ export function WorkOrderDetailPage() {
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="details">{t('wo.details')}</Tabs.Tab>
-          <Tabs.Tab value="tasks" rightSection={w.tasks.length ? <Badge size="xs" variant="default">{doneTasks}/{w.tasks.length}</Badge> : null}>{t('wo.tasks')}</Tabs.Tab>
-          <Tabs.Tab value="labor" rightSection={w.labor.length ? <Badge size="xs" variant="default">{hoursText(w.totals.laborHours)}</Badge> : null}>{t('wo.labor')}</Tabs.Tab>
-          <Tabs.Tab value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
-          {can(P.inventoryView) && <Tabs.Tab value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
-          {showToolsTab(w) && <Tabs.Tab value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
-          <Tabs.Tab value="costs">{t('wo.costs')}</Tabs.Tab>
-          <Tabs.Tab value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
-          <Tabs.Tab value="activity">{t('wo.activity')}</Tabs.Tab>
-          <Tabs.Tab value="files">{t('wo.files')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.tasks" value="tasks" rightSection={w.tasks.length ? <Badge size="xs" variant="default">{doneTasks}/{w.tasks.length}</Badge> : null}>{t('wo.tasks')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.labor" value="labor" rightSection={w.labor.length ? <Badge size="xs" variant="default">{hoursText(w.totals.laborHours)}</Badge> : null}>{t('wo.labor')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.contractors" value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
+          {can(P.inventoryView) && <Tabs.Tab data-help="wo.tab.parts" value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
+          {showToolsTab(w) && <Tabs.Tab data-help="wo.tab.tools" value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
+          <Tabs.Tab data-help="wo.tab.costs" value="costs">{t('wo.costs')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.safety" value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.activity" value="activity">{t('wo.activity')}</Tabs.Tab>
+          <Tabs.Tab data-help="wo.tab.files" value="files">{t('wo.files')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="details">
           <Grid gutter="lg">
@@ -339,7 +345,7 @@ function LaborPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
       <Group justify="space-between" p="md"><Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.labor')}</Text><Text fz="sm" fw={600}><CodeText>{w.totals.laborHours}</CodeText> h · <CodeText>{fmtMoney(w.totals.laborCost, currency)}</CodeText></Text></Group>
         {canExec && <Group gap="xs">
           {w.assignees.length > 0 || w.teamId ? <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={crew.open}>{t('qual.crewHours.button')}</Button> : null}
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>{t('wo.logLabor')}</Button>
+          <Button data-help="wo.labor.add" size="xs" leftSection={<IconPlus size={14} />} onClick={open}>{t('wo.logLabor')}</Button>
         </Group>}</Group>
       {crewOpen && <CrewHoursDialog w={w} onClose={crew.close} onDone={onChange} />}
       <Table.ScrollContainer minWidth={640}>
@@ -357,14 +363,14 @@ function LaborPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
       </Table.ScrollContainer>
       <Modal opened={opened} onClose={m.close} title={t('wo.logLabor')}>
         <form onSubmit={submit}><Stack>
-          <Select label={t('wo.who')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
+          <Select data-help="wo.labor.who" label={t('wo.who')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
           <DateInput label={t('wo.date')} required valueFormat="DD MMM YYYY" maxDate={dayjs().add(1, 'day').toDate()} {...form.getInputProps('workDate')} />
           <SimpleGrid cols={2}>
-            <NumberInput label={t('wo.hours')} min={0} max={24} step={0.25} decimalScale={2} {...form.getInputProps('hours')} />
-            <NumberInput label={t('wo.overtime')} min={0} max={24} step={0.25} decimalScale={2} {...form.getInputProps('overtimeHours')} />
+            <NumberInput data-help="wo.labor.hours" label={t('wo.hours')} min={0} max={24} step={0.25} decimalScale={2} {...form.getInputProps('hours')} />
+            <NumberInput data-help="wo.labor.overtime" label={t('wo.overtime')} min={0} max={24} step={0.25} decimalScale={2} {...form.getInputProps('overtimeHours')} />
           </SimpleGrid>
           <Textarea label={t('common.notes')} autosize {...form.getInputProps('notes')} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="wo.labor.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>
@@ -392,9 +398,9 @@ function WoPartsPanel({ w, canPlan, canIssue, canOrder, onChange, currency }: { 
         <Group justify="space-between" p="md" wrap="wrap">
           <Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.parts')}</Text><Text fz="sm" fw={600}><CodeText>{fmtPrice(w.totals.partsCost, currency)}</CodeText></Text></Group>
           <Group gap="xs">
-            {canOrder && <Button size="xs" variant="default" component={Link} to={`/purchasing/orders/new?workOrderId=${w.id}`}>{t('wo.orderForJob')}</Button>}
+            {canOrder && <Button data-help="wo.parts.order" size="xs" variant="default" component={Link} to={`/purchasing/orders/new?workOrderId=${w.id}`}>{t('wo.orderForJob')}</Button>}
             {canIssue && <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} disabled={!net.some((n) => n.qty > 0)} onClick={() => open('return', null)}>{t('inv.tx.return')}</Button>}
-            {canIssue && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open('issue', null)}>{t('wo.issuePart')}</Button>}
+            {canIssue && <Button data-help="wo.parts.issue" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open('issue', null)}>{t('wo.issuePart')}</Button>}
           </Group>
         </Group>
         <Table.ScrollContainer minWidth={640}>
@@ -460,7 +466,7 @@ function CostsPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
             <TextInput placeholder={t('wo.reference')} style={{ flex: '1 1 110px' }} {...form.getInputProps('reference')} />
             <NumberInput placeholder={t('wo.qty')} w={90} min={0} {...form.getInputProps('quantity')} />
             <NumberInput placeholder={t('wo.unitCost')} w={130} min={0} thousandSeparator {...form.getInputProps('unitCost')} />
-            <Button type="submit" leftSection={<IconPlus size={14} />} loading={form.submitting}>{t('wo.addCost')}</Button>
+            <Button data-help="wo.costs.add" type="submit" leftSection={<IconPlus size={14} />} loading={form.submitting}>{t('wo.addCost')}</Button>
           </Group>
         </form>
       )}
@@ -481,8 +487,8 @@ function ActivityPanel({ id }: { id: string }) {
   };
   return (
     <Card maw={820}>
-      <Group align="flex-end" gap="xs" mb="lg"><Textarea style={{ flex: 1 }} autosize minRows={2} placeholder={t('wo.comment')} value={body} onChange={(e) => setBody(e.currentTarget.value)} />
-        <Button leftSection={<IconMessage size={14} />} loading={busy} onClick={postComment}>{t('wo.post')}</Button></Group>
+      <Group align="flex-end" gap="xs" mb="lg"><Textarea data-help="wo.comment.text" style={{ flex: 1 }} autosize minRows={2} placeholder={t('wo.comment')} value={body} onChange={(e) => setBody(e.currentTarget.value)} />
+        <Button data-help="wo.comment.post" leftSection={<IconMessage size={14} />} loading={busy} onClick={postComment}>{t('wo.post')}</Button></Group>
       <Timeline bulletSize={26} lineWidth={2}>
         {(data ?? []).map((a) => (
           <Timeline.Item key={a.id} bullet={a.kind === 'comment' ? <IconMessage size={14} /> : <IconInfoCircle size={14} />}
@@ -539,7 +545,7 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
     <Modal opened={opened} onClose={onClose} title={`${t('wo.completeTitle')} · ${w.number}`} size="lg">
       <form onSubmit={submit}><Stack>
         {open > 0 && <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>{t('wo.tasksDone', { done: w.tasks.length - open, total: w.tasks.length })}</Alert>}
-        <Textarea label={t('wo.completionNotes')} required autosize minRows={3} data-autofocus {...form.getInputProps('completionNotes')} />
+        <Textarea data-help="wo.complete.notes" label={t('wo.completionNotes')} required autosize minRows={3} data-autofocus {...form.getInputProps('completionNotes')} />
         {aiOn(ai) && (
           <Group justify="space-between" gap="xs">
             {aiHints ? <Badge variant="light" color="violet" leftSection={<IconSparkles size={12} />}>{t('ai.fromAi')}</Badge> : <span />}
@@ -555,7 +561,7 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
           <DateTimePicker label={t('wo.actualEnd')} valueFormat="DD MMM YYYY HH:mm" maxDate={new Date()} {...form.getInputProps('actualEnd')} />
         </SimpleGrid>
         <SimpleGrid cols={2}>
-          <Textarea label={t('wo.causeNotes')} autosize minRows={2} {...form.getInputProps('causeNotes')} />
+          <Textarea data-help="wo.complete.cause" label={t('wo.causeNotes')} autosize minRows={2} {...form.getInputProps('causeNotes')} />
           <Textarea label={t('wo.preventionNotes')} autosize minRows={2} {...form.getInputProps('preventionNotes')} />
         </SimpleGrid>
         <LastJobsStrip jobs={history?.lastJobs ?? []} asset={w.asset?.assetNumber} newTab />
@@ -571,11 +577,11 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
           </Alert>
         )}
         {w.assetId && !w.downtime && <Group grow align="flex-end">
-          <Switch label={t('wo.assetWasDown')} {...form.getInputProps('assetWasDown', { type: 'checkbox' })} />
-          {form.values.assetWasDown && <NumberInput label={t('wo.downtimeHours')} min={0} decimalScale={2} {...form.getInputProps('downtimeHours')}
+          <Switch data-help="wo.complete.down" label={t('wo.assetWasDown')} {...form.getInputProps('assetWasDown', { type: 'checkbox' })} />
+          {form.values.assetWasDown && <NumberInput data-help="wo.complete.hours" label={t('wo.downtimeHours')} min={0} decimalScale={2} {...form.getInputProps('downtimeHours')}
             rightSectionWidth={110} rightSection={<Button size="compact-xs" variant="subtle" onClick={calcDowntime}>{t('wo.calcDowntime')}</Button>} />}
         </Group>}
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" leftSection={<IconCheck size={16} />} loading={form.submitting}>{t('transition.Completed')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="wo.complete.save" type="submit" leftSection={<IconCheck size={16} />} loading={form.submitting}>{t('transition.Completed')}</Button></Group>
       </Stack></form>
     </Modal>
   );
@@ -601,11 +607,11 @@ function StatusNoteModal({ to, onClose, w, onDone }: { to: WorkOrderStatus; onCl
     <Modal opened onClose={onClose} title={`${to === 'Cancelled' ? t('transition.Cancelled') : t('transition.reopen')} · ${w.number}`}>
       <form onSubmit={submit}><Stack>
         {to === 'Cancelled' && active.length > 0 && (
-          <Select label={t('wo.cancelReason')} required data={active.map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('cancelReasonId')} />
+          <Select data-help="wo.cancel.reason" label={t('wo.cancelReason')} required data={active.map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('cancelReasonId')} />
         )}
         <Textarea label={t('wo.note')} required={needsNote} autosize minRows={2} data-autofocus {...form.getInputProps('note')} />
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" color={to === 'Cancelled' ? 'red' : undefined} loading={form.submitting}>{to === 'Cancelled' ? t('transition.Cancelled') : t('transition.reopen')}</Button></Group>
+          <Button data-help="wo.cancel.save" type="submit" color={to === 'Cancelled' ? 'red' : undefined} loading={form.submitting}>{to === 'Cancelled' ? t('transition.Cancelled') : t('transition.reopen')}</Button></Group>
       </Stack></form>
     </Modal>
   );
@@ -622,9 +628,9 @@ function HoldModal({ opened, onClose, w, onDone }: { opened: boolean; onClose: (
   return (
     <Modal opened={opened} onClose={onClose} title={t('wo.holdTitle')}>
       <form onSubmit={submit}><Stack>
-        <Select label={t('wo.holdReason')} required data={HOLD_REASONS.map((x) => ({ value: x, label: t(`holdReason.${x}`) }))} {...form.getInputProps('holdReason')} />
+        <Select data-help="wo.hold.reason" label={t('wo.holdReason')} required data={HOLD_REASONS.map((x) => ({ value: x, label: t(`holdReason.${x}`) }))} {...form.getInputProps('holdReason')} />
         <Textarea label={t('wo.note')} required={noteNeeded} autosize minRows={2} {...form.getInputProps('note')} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" color="yellow" loading={form.submitting}>{t('transition.OnHold')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="wo.hold.save" type="submit" color="yellow" loading={form.submitting}>{t('transition.OnHold')}</Button></Group>
       </Stack></form>
     </Modal>
   );

@@ -61,15 +61,15 @@ export function PermitPage() {
     <>
       <PageHeader crumbs={[{ label: t('permits.title'), to: '/permits' }, { label: p.number }]}
         title={<><CodeText>{p.number}</CodeText> · {pick(p.type.name, p.type.nameAr)}</>} subtitle={`${p.workOrder.number} · ${p.workOrder.title}`}
-        badge={<StatusChip size="md" tone={permitTone(shown)} label={t(shown === 'Expired' ? 'safety.wo.expired' : `permitStatus.${shown}`)} />}
+        badge={<span data-help="permit.page.status" style={{ display: 'inline-flex' }}><StatusChip size="md" tone={permitTone(shown)} label={t(shown === 'Expired' ? 'safety.wo.expired' : `permitStatus.${shown}`)} /></span>}
         actions={<>
-          {p.canApprove && <Button onClick={() => setMove('approve')}>{t('permits.approve')}</Button>}
-          {p.canIssue && <Button onClick={() => setMove('issue')}>{issueLabel}</Button>}
-          {p.canSuspend && <Button color="orange" variant="light" onClick={() => setMove('suspend')}>{t('permits.suspend')}</Button>}
-          {p.canClose && <Button variant="light" onClick={() => setMove('close')}>{t('permits.close')}</Button>}
-          {p.canCancel && <Button color="red" variant="light" onClick={() => setMove('cancel')}>{t('permits.cancel')}</Button>}
-          {live && can(P.permitsIssue) && <Button variant="default" leftSection={<IconFlask size={16} />} onClick={() => setMove('gas')}>{t('permits.recordGas')}</Button>}
-          <Button variant="default" component={Link} to={`/permits/${p.id}/print`} target="_blank" leftSection={<IconPrinter size={16} />}>{t('permits.print')}</Button>
+          {p.canApprove && <Button data-help="permit.page.approve" onClick={() => setMove('approve')}>{t('permits.approve')}</Button>}
+          {p.canIssue && <Button data-help="permit.page.issue" onClick={() => setMove('issue')}>{issueLabel}</Button>}
+          {p.canSuspend && <Button data-help="permit.page.suspend" color="orange" variant="light" onClick={() => setMove('suspend')}>{t('permits.suspend')}</Button>}
+          {p.canClose && <Button data-help="permit.page.close" variant="light" onClick={() => setMove('close')}>{t('permits.close')}</Button>}
+          {p.canCancel && <Button data-help="permit.page.cancel" color="red" variant="light" onClick={() => setMove('cancel')}>{t('permits.cancel')}</Button>}
+          {live && can(P.permitsIssue) && <Button data-help="permit.page.gas" variant="default" leftSection={<IconFlask size={16} />} onClick={() => setMove('gas')}>{t('permits.recordGas')}</Button>}
+          <Button data-help="permit.page.print" variant="default" component={Link} to={`/permits/${p.id}/print`} target="_blank" leftSection={<IconPrinter size={16} />}>{t('permits.print')}</Button>
         </>} />
       <Stack gap="lg">
         <Card withBorder>
@@ -94,7 +94,7 @@ export function PermitPage() {
         </Card>
 
         {p.answers.length > 0 && (
-          <Card withBorder>
+          <Card data-help="permit.page.conditions" withBorder>
             <Title order={5} mb="xs">{t('permits.questions')}</Title>
             <Table withRowBorders verticalSpacing={4}>
               <Table.Tbody>{p.answers.map((a, i) => (

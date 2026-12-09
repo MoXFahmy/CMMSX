@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Anchor, Badge, Box, Button, Card, Collapse, Flex, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Box, Button, Card, Collapse, Flex, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip, type CheckboxProps } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useDisclosure, useHotkeys, useViewportSize } from '@mantine/hooks';
 import dayjs from 'dayjs';
@@ -33,6 +33,7 @@ import { placeText } from '@/components/place/placeText';
 import { WorkOrderSidePanel } from './WorkOrderSidePanel';
 import { CodeCheckCell } from './CodeCheckPanel';
 import { rowClickOpensPanel, rowDensity, setRowDensity, type RowDensity } from './sidePanel';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** Filters behind "More filters"; they live in the address like the others. */
 const EXTRA_FILTERS = ['locationId', 'assetId', 'assetGroupId', 'assigneeId', 'teamId', 'createdFrom', 'createdTo', 'dueFrom', 'dueTo', 'source', 'completedFrom', 'cancelReasonId', 'onlyWhenStopped', 'groupId',
@@ -96,7 +97,7 @@ export function WorkOrdersPage() {
 
   const allColumns: ListColumn<WorkOrderListItem>[] = [
     { accessor: 'number', title: t('wo.number'), sortable: true, noWrap: true,
-      render: (w) => <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{w.number}</CodeText></Anchor> },
+      render: (w, i) => <Anchor {...helpFirst(i, 'wo.list.first')} component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{w.number}</CodeText></Anchor> },
     { accessor: 'title', title: t('common.name'), sortable: true, width: 320,
       // The asset rides on the second line (the asset column is hidden by default), so the export keeps it with the title.
       export: [{ key: 'title' }, { key: 'assetNumber', title: terms.asset }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
@@ -226,7 +227,7 @@ export function WorkOrdersPage() {
   return (
     <>
       <PageHeader title={t('wo.title')} subtitle={t('wo.subtitle')}
-        actions={can(P.woCreate) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/work-orders/new">{t('wo.new')}</Button>} />
+        actions={can(P.woCreate) && <Button data-help="wo.list.new" leftSection={<IconPlus size={16} />} component={Link} to="/work-orders/new">{t('wo.new')}</Button>} />
       <Tabs value={tab} onChange={(v) => set({ tab: v === 'active' ? null : v })} mb="xs">
         <Tabs.List>
           {WO_TABS.map((x) => (
@@ -237,8 +238,8 @@ export function WorkOrdersPage() {
         </Tabs.List>
       </Tabs>
       <Card p="sm" mb="sm">
-        <Group gap="xs" align="flex-end" wrap="wrap">
-          <TextInput placeholder={t('wo.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
+        <Group data-help="wo.list.filters" gap="xs" align="flex-end" wrap="wrap">
+          <TextInput data-help="wo.list.search" placeholder={t('wo.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
           <SegmentedControl value={view} onChange={(v) => set({ view: v === 'everyone' ? null : v })} data={[
             { value: 'everyone', label: t('wo.all') }, { value: 'mine', label: t('wo.mine') }, { value: 'unassigned', label: t('wo.unassigned') },
             { value: 'overdue', label: `${t('sla.lateFilter')}${summary?.overdue ? ` (${summary.overdue})` : ''}` },
@@ -310,6 +311,7 @@ export function WorkOrdersPage() {
             recordsPerPageOptions={[25, 50, 100]} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
             sortStatus={lp.sort} onSortStatusChange={lp.setSort}
             selectedRecords={canSelect ? selected : undefined} onSelectedRecordsChange={canSelect ? setSelected : undefined}
+            getRecordSelectionCheckboxProps={(_, i) => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'wo.list.select-first') } as CheckboxProps)}
             rowClassName={(r) => (showPanel && r.id === panelId ? 'clickable-row cmx-row-selected' : 'clickable-row')}
             onRowClick={({ record }) => (wide ? setPanelId(record.id) : navigate(`/work-orders/${record.id}`))}
             paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}

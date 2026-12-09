@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "wo-tasks",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.execute"],
+  "title": { "en": "Add tasks and a checklist", "ar": "أضف المهام وقائمة الفحص" },
+  "summary": {
+    "en": "Add the tasks a job needs to its work order. Technicians answer each one as they work, so you see the progress.",
+    "ar": "أضف المهام التي يحتاجها العمل إلى أمر العمل. ويجيب الفنيون عن كل مهمة أثناء العمل، فترى مدى التقدم."
+  },
+  "keywords": {
+    "en": ["tasks", "checklist", "add task", "steps", "check", "OK", "not OK", "all OK", "job steps", "inspection"],
+    "ar": ["المهام", "قائمة الفحص", "إضافة مهمة", "الخطوات", "فحص", "سليم", "غير سليم", "الكل سليم", "خطوات العمل", "تفتيش"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.tasks",
+      "text": { "en": "On the work order, select **[[wo.tasks]]**.",
+                "ar": "في أمر العمل، اختر **[[wo.tasks]]**." } },
+    { "shot": "tab", "anchor": "wo.tasks.add",
+      "text": { "en": "Type the task in **[[wo.addTask]]**, and in **[[bilingual.stepAr]]** if you have it.",
+                "ar": "اكتب المهمة في **[[wo.addTask]]**، وفي **[[bilingual.stepAr]]** إن توفرت." } },
+    { "shot": "typed", "anchor": "wo.tasks.create",
+      "text": { "en": "Press **[[common.create]]**, or press Enter on the keyboard.",
+                "ar": "اضغط **[[common.create]]**، أو اضغط مفتاح Enter في لوحة المفاتيح." } },
+    { "shot": "added", "anchor": "wo.tasks.first",
+      "text": { "en": "Each task is answered **[[checklist.ok]]**, **[[checklist.notOk]]** or **[[checklist.na]]** as the work goes on.",
+                "ar": "يُجاب عن كل مهمة بـ **[[checklist.ok]]** أو **[[checklist.notOk]]** أو **[[checklist.na]]** أثناء العمل." } },
+    { "shot": "added", "anchor": "wo.tasks.all-ok", "note": "info",
+      "text": { "en": "Technicians answer on the phone too. **[[checklist.allOk]]** answers every open check at once.",
+                "ar": "يجيب الفنيون من الهاتف أيضًا. ويجيب زر **[[checklist.allOk]]** عن كل الفحوص المفتوحة دفعة واحدة." } }
+  ],
+  "related": ["wo-complete", "wo-create", "tech-checklist"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-tasks-wo" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "tasks"], ["wait", "wo.tasks.add"]] },
+      { "id": "typed", "do": [["fill", "wo.tasks.add", { "en": "Grease the motor bearings", "ar": "شحّم محامل المحرك" }]] },
+      { "id": "added", "do": [["click", "wo.tasks.create"], ["wait", "wo.tasks.all-ok"]] }
+    ]
+  }
+}

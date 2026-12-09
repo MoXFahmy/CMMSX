@@ -138,7 +138,7 @@ export function AppLayout() {
             <SiteSwitch />
             <AlertBell />
             <HelpButton />
-            <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6} visibleFrom="xs">
+            <UnstyledButton data-help="shell.color-scheme" onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6} visibleFrom="xs">
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
             <Menu position="bottom-end" width={220}>
@@ -159,7 +159,7 @@ export function AppLayout() {
           </Group>
         </Group>
       </AppShell.Header>
-      <AppShell.Navbar className="cmx-rail" data-mini={mini || undefined} p="xs">
+      <AppShell.Navbar data-help="shell.nav" className="cmx-rail" data-mini={mini || undefined} p="xs">
         <ScrollArea className="cmx-rail-scroll">
           {sections.map((s, i) => {
             // A role may hide items from the menu: tidying only, the pages still check permissions.
@@ -228,9 +228,9 @@ function ChangePasswordModal({ opened, onClose }: { opened: boolean; onClose: ()
     <Modal opened={opened} onClose={onClose} title={t('common.changePassword')}>
       <form onSubmit={submit}>
         <Stack>
-          <PasswordInput label={t('auth.currentPassword')} required {...form.getInputProps('currentPassword')} />
-          <PasswordInput label={t('auth.newPassword')} required {...form.getInputProps('newPassword')} />
-          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('common.save')}</Button></Group>
+          <PasswordInput data-help="account.password.current" label={t('auth.currentPassword')} required {...form.getInputProps('currentPassword')} />
+          <PasswordInput data-help="account.password.new" label={t('auth.newPassword')} required {...form.getInputProps('newPassword')} />
+          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="account.password.save" type="submit">{t('common.save')}</Button></Group>
         </Stack>
       </form>
     </Modal>

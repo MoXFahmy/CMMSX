@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "acct-language",
+  "kind": "task",
+  "device": "desktop",
+  "module": "account",
+  "roles": ["technician", "engineer", "storekeeper", "admin", "requester"],
+  "since": "0.46.0",
+  "routes": ["/"],
+  "permissions": [],
+  "title": { "en": "Switch language and light or dark mode", "ar": "بدّل اللغة والوضع الفاتح أو الداكن" },
+  "summary": {
+    "en": "Read CMX in English or Arabic, and switch the screens between light and dark.",
+    "ar": "اقرأ CMX بالعربية أو بالإنجليزية، وبدّل الشاشات بين الوضع الفاتح والوضع الداكن."
+  },
+  "keywords": {
+    "en": ["language", "arabic", "english", "switch language", "right to left", "dark mode", "light mode", "theme", "night mode", "colours"],
+    "ar": ["اللغة", "العربية", "الإنجليزية", "تغيير اللغة", "من اليمين إلى اليسار", "الوضع الداكن", "الوضع الفاتح", "المظهر", "الوضع الليلي", "الألوان"]
+  },
+  "steps": [
+    { "shot": "menu", "anchor": "shell.account",
+      "text": { "en": "Press your name at the top of the screen.",
+                "ar": "اضغط اسمك أعلى الشاشة." } },
+    { "shot": "menu", "anchor": "account.menu.language", "note": "info",
+      "text": { "en": "Select your language under your e-mail address. CMX keeps the choice for your account, here and on the phone.",
+                "ar": "اختر لغتك أسفل عنوان بريدك الإلكتروني، ويحفظ CMX اختيارك في حسابك هنا وعلى الهاتف." } },
+    { "shot": "menu",
+      "text": { "en": "Expect the screens to read from right to left in Arabic, with the menu on the right.",
+                "ar": "لاحظ أن الشاشات تُقرأ في العربية من اليمين إلى اليسار، وأن القائمة تنتقل إلى الجهة اليمنى." } },
+    { "shot": "header", "anchor": "shell.color-scheme",
+      "text": { "en": "Press the moon at the top for dark mode, and the sun to go back to light. This browser keeps your choice.",
+                "ar": "اضغط رمز القمر أعلى الشاشة للوضع الداكن، ورمز الشمس للعودة إلى الوضع الفاتح، ويحفظ هذا المتصفح اختيارك." } },
+    { "shot": null, "noShot": "The phone has its own guide for the language switch.",
+      "text": { "en": "Change the language on the phone in **[[tech.sync]]**.",
+                "ar": "غيّر اللغة على الهاتف من صفحة **[[tech.sync]]**." } }
+  ],
+  "related": ["tech-language", "acct-security", "home-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/",
+    "shots": [
+      { "id": "menu", "do": [["open", "shell.account"]], "crop": "page" },
+      { "id": "header", "do": [["goto", "/"], ["wait", "shell.color-scheme"]], "crop": "page" }
+    ]
+  }
+}

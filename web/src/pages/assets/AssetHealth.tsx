@@ -86,7 +86,7 @@ function NotCalculated({ assetId, canEdit, scored }: { assetId: string; canEdit:
       <Stack gap="xs" align="flex-start">
         <Title order={4}>{t('healthTab.notCalculated')}</Title>
         <Text fz="sm" c="dimmed">{scored ? t('healthTab.notCalculatedHint') : t('healthTab.notScoredHint')}</Text>
-        {scored && canEdit && <Button onClick={calculate} loading={busy}>{t('healthTab.calculateNow')}</Button>}
+        {scored && canEdit && <Button data-help="asset.health.calculate" onClick={calculate} loading={busy}>{t('healthTab.calculateNow')}</Button>}
       </Stack>
     </Card>
   );
@@ -96,7 +96,7 @@ function ScoreCard({ d }: { d: AssetHealthDetail }) {
   const { t } = useTranslation();
   const tone = bandTone(d.band);
   return (
-    <Card>
+    <Card data-help="asset.health.score">
       <Group align="flex-start" gap="xl" wrap="wrap">
         <Stack gap={4}>
           <Text fz="xs" c="dimmed">{t('healthTab.score')}</Text>
@@ -282,7 +282,7 @@ function InputsCard({ assetId, replacementCost, ageAdjustYears }: { assetId: str
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   };
   return (
-    <Card>
+    <Card data-help="asset.health.inputs">
       <Title order={5} mb="md">{t('healthTab.inputsTitle')}</Title>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         <NumberInput label={t('healthTab.replacementCost')} description={t('healthTab.replacementHelp')} value={cost} onChange={setCost} error={errors.cost} min={0} decimalScale={2} thousandSeparator="," />

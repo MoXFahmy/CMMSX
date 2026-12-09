@@ -60,11 +60,11 @@ export function ComparePage() {
       {header}
       <Card p="sm">
         <Group justify="space-between" mb="sm">
-          <Switch label={t('compare.onlyDifferences')} checked={onlyDiffs} onChange={(e) => setOnlyDiffs(e.currentTarget.checked)} />
+          <Switch data-help="asset.compare.only-differences" label={t('compare.onlyDifferences')} checked={onlyDiffs} onChange={(e) => setOnlyDiffs(e.currentTarget.checked)} />
           {onlyDiffs && shown.length === 0 && <Text fz="sm" c="dimmed">{t('compare.nothingDiffers')}</Text>}
         </Group>
         <ScrollArea>
-          <Table withTableBorder withColumnBorders verticalSpacing="xs" miw={Math.max(480, 180 + assets.length * 190)}>
+          <Table data-help="asset.compare.table" withTableBorder withColumnBorders verticalSpacing="xs" miw={Math.max(480, 180 + assets.length * 190)}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w={180} />

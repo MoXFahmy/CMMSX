@@ -57,7 +57,7 @@ export function AssetSpecs({ asset, fields }: Props) {
         <Title order={5}>{t('assets.specifications')}</Title>
         {button !== 'hidden' && (
           <Stack gap={2} align="flex-end">
-            <Button size="xs" variant="light" leftSection={<IconScan size={14} />} disabled={button === 'usedUp'}
+            <Button data-help="asset.specs.read" size="xs" variant="light" leftSection={<IconScan size={14} />} disabled={button === 'usedUp'}
               onClick={() => setDialog({ readingId: null })}>{t('nameplate.read')}</Button>
             {button === 'usedUp' && ai && <Text fz="xs" c="dimmed" ta="end">{t('nameplate.usedUp', { date: fmtDate(ai.readings.renewsOn) })}</Text>}
           </Stack>
@@ -80,7 +80,7 @@ export function AssetSpecs({ asset, fields }: Props) {
 
       <Stack gap="md">
         {fields.length > 0 ? (
-          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="md">
+          <SimpleGrid data-help="asset.specs.fields" cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="md">
             {fields.map((f) => {
               const raw = asset.customFields?.[f.key];
               const outside = isRating(f) && isOutside(raw, f.min, f.max);

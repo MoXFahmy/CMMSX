@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "inv-undo",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/inventory/stock-changes/:id", "/inventory/stock-levels"],
+  "permissions": ["inventory.manage"],
+  "title": { "en": "Read a stock change and correct a mistake", "ar": "اقرأ تغييرًا في مستويات المخزون وصحّح الخطأ" },
+  "summary": {
+    "en": "Read the levels a proposed change sets, withdraw your own before it is decided, and undo one already applied.",
+    "ar": "اقرأ المستويات التي يضبطها التغيير المقترح، واسحب تغييرك قبل البت فيه، وألغِ تغييرًا مُطبَّقًا."
+  },
+  "keywords": {
+    "en": ["stock level change", "change levels", "proposed change", "withdraw", "approve levels", "reject change", "rejection reason", "applied", "undo", "correct mistake", "levels when proposed"],
+    "ar": ["تغيير مستويات المخزون", "تغيير المستويات", "تغيير مقترح", "سحب", "اعتماد المستويات", "رفض التغيير", "سبب الرفض", "مُطبَّق", "إلغاء", "تصحيح خطأ", "المستويات عند الاقتراح"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.changes.first",
+      "text": { "en": "On **[[inv.tabs.stock-levels]]**, select **[[stock.sub.changes]]**, then select a change's number.",
+                "ar": "في تبويب **[[inv.tabs.stock-levels]]**، اختر تبويب **[[stock.sub.changes]]**، ثم اختر رقم التغيير." } },
+    { "shot": "change", "anchor": "inv.change.details",
+      "text": { "en": "Compare **[[stock.changes.before]]** with **[[stock.changes.after]]**, the levels the change sets.",
+                "ar": "قارن عمود **[[stock.changes.before]]** بعمود **[[stock.changes.after]]**، وهي المستويات التي يضبطها التغيير." } },
+    { "shot": "change", "anchor": "inv.change.withdraw",
+      "text": { "en": "Press **[[stock.changes.withdraw]]** to take back your own change before anyone decides it.",
+                "ar": "اضغط زر **[[stock.changes.withdraw]]** لسحب تغييرك قبل أن يبت فيه أحد." } },
+    { "shot": null, "noShot": "Approve and Reject show only to another person who may approve, so they are not pictured.", "note": "info",
+      "text": { "en": "Another person allowed to approve presses **[[stock.changes.approve]]** or **[[stock.changes.reject]]**. A rejection needs a reason.",
+                "ar": "يضغط شخص آخر له صلاحية الاعتماد زر **[[stock.changes.approve]]** أو زر **[[stock.changes.reject]]**. ويحتاج الرفض إلى سبب." } },
+    { "shot": "change", "note": "tip",
+      "text": { "en": "To undo an applied change, set the levels again on the part's page, or propose a new change.",
+                "ar": "لإلغاء تغيير مُطبَّق، اضبط المستويات من جديد في صفحة القطعة، أو اقترح تغييرًا جديدًا." } },
+    { "shot": "change", "note": "info",
+      "text": { "en": "Correct a wrong stock quantity with a stock adjustment. This page changes only the levels.",
+                "ar": "صحّح الكمية الخاطئة بتسوية في المخزون، فهذه الصفحة لا تغيّر إلا المستويات." } }
+  ],
+  "related": ["inv-levels", "inv-part", "inv-count"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "rec": "inv-undo-rec", "change": "inv-undo-change" },
+    "start": "/inventory/stock-levels?sub=changes",
+    "shots": [
+      { "id": "list", "do": [["goto", "/inventory/stock-levels?sub=changes"], ["wait", "inv.changes.first"]] },
+      { "id": "change", "do": [["goto", "/inventory/stock-changes/{change}"], ["wait", "inv.change.withdraw"]] }
+    ]
+  }
+}

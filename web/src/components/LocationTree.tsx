@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronRight, IconSearch } from '@tabler/icons-react';
 import type { HierarchyLocation } from '@/api/types';
 import { LocationTypeIcon, SiteIcon } from '@/components/Badges';
+import { helpFirst } from '@/help/shell/anchor';
 
 export type TreeNode = {
   kind: 'site' | 'location'; id: string; siteId: string; name: string; otherName?: string | null; code: string; loc?: HierarchyLocation; children: TreeNode[]; assetCount: number; isActive: boolean;
@@ -39,8 +40,8 @@ export function filterTree(nodes: TreeNode[], q: string): TreeNode[] {
   });
 }
 
-function TreeRow({ node, depth, expanded, toggle, selected, onSelect, forceOpen }: {
-  node: TreeNode; depth: number; expanded: Set<string>; toggle: (id: string) => void; selected: string | null; onSelect: (n: TreeNode) => void; forceOpen: boolean;
+function TreeRow({ node, depth, expanded, toggle, selected, onSelect, forceOpen, first }: {
+  node: TreeNode; depth: number; first?: boolean; expanded: Set<string>; toggle: (id: string) => void; selected: string | null; onSelect: (n: TreeNode) => void; forceOpen: boolean;
 }) {
   const { dir } = useDirection();
   const { t } = useTranslation();
@@ -48,7 +49,7 @@ function TreeRow({ node, depth, expanded, toggle, selected, onSelect, forceOpen 
   const total = subtreeCount(node);
   return (
     <>
-      <Group gap={4} wrap="nowrap" className="tree-node" data-selected={selected === node.id} ps={depth * 16 + 4} pe={6} py={4}
+      <Group {...helpFirst(first ? 0 : 1, 'loc.tree.first')} gap={4} wrap="nowrap" className="tree-node" data-selected={selected === node.id} ps={depth * 16 + 4} pe={6} py={4}
         onClick={() => onSelect(node)} style={{ cursor: 'pointer', opacity: node.isActive ? 1 : 0.55 }}>
         <ActionIcon variant="subtle" color="gray" size="sm" onClick={(e) => { e.stopPropagation(); toggle(node.id); }}
           style={{ visibility: node.children.length ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : dir === 'rtl' ? 'scaleX(-1)' : undefined, transition: 'transform 120ms' }}
@@ -82,7 +83,7 @@ export function LocationTree({ tree, selected, onSelect, mah }: { tree: TreeNode
       </Group>
       <ScrollArea.Autosize mah={mah ?? 'calc(100vh - 250px)'}>
         {visible.length === 0 ? <Text c="dimmed" fz="sm" p="sm">{t('common.noRecords')}</Text> :
-          visible.map((n) => <TreeRow key={n.id} node={n} depth={0} expanded={expanded} toggle={toggle} selected={selected} onSelect={pick} forceOpen={!!search.trim()} />)}
+          visible.map((n, i) => <TreeRow key={n.id} first={i === 0} node={n} depth={0} expanded={expanded} toggle={toggle} selected={selected} onSelect={pick} forceOpen={!!search.trim()} />)}
       </ScrollArea.Autosize>
     </>
   );

@@ -78,7 +78,7 @@ export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phon
     const onKey = (e: KeyboardEvent) => {
       const target = (e.target instanceof Element ? e.target : null) as unknown as KeyTarget;
       onHelpKey({
-        key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, target, preventDefault: () => e.preventDefault(),
+        key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, target, preventDefault: () => e.preventDefault(),
       }, open);
     };
     window.addEventListener('keydown', onKey);

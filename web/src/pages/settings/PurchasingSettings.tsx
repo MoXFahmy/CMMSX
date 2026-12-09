@@ -56,7 +56,7 @@ export function PurchasingSettings() {
       <Card p={0}>
         <Group justify="space-between" p="md" wrap="wrap">
           <div><Title order={5}>{t('approvals.levels')}</Title><Text fz="sm" c="dimmed" maw={720}>{t('approvals.levelsHint')}</Text></div>
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('approvals.newLevel')}</Button>
+          <Button data-help="settings.purchasing.new-level" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('approvals.newLevel')}</Button>
         </Group>
         <Table.ScrollContainer minWidth={820}>
           <Table verticalSpacing="sm">
@@ -88,7 +88,7 @@ export function PurchasingSettings() {
           </Table>
         </Table.ScrollContainer>
         <Group p="md" gap="xs" align="flex-end" wrap="wrap" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-          <NumberInput label={t('approvals.tryAmount')} w={160} min={0} thousandSeparator value={example.amount} onChange={(v) => setExample((x) => ({ ...x, amount: v === '' ? '' : Number(v) }))} />
+          <NumberInput data-help="settings.purchasing.try" label={t('approvals.tryAmount')} w={160} min={0} thousandSeparator value={example.amount} onChange={(v) => setExample((x) => ({ ...x, amount: v === '' ? '' : Number(v) }))} />
           <Select label={terms.site} w={180} clearable placeholder={t('approvals.anySite')} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
             value={example.siteId} onChange={(v) => setExample((x) => ({ ...x, siteId: v }))} />
           <Select label={t('approvals.orderType')} w={160} clearable placeholder={t('approvals.allTypes')} data={(types ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))}
@@ -105,14 +105,14 @@ export function PurchasingSettings() {
               value={form.values.siteId ?? ''} onChange={(v) => form.setFieldValue('siteId', v || null)} description={t('approvals.setHint')} />
             <Select label={t('approvals.orderType')} data={[{ value: '', label: t('approvals.allTypes') }, ...(types ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))]}
               value={form.values.orderTypeId ?? ''} onChange={(v) => form.setFieldValue('orderTypeId', v || null)} error={form.errors.orderTypeId} />
-            <TextInput label={t('approvals.name')} placeholder={t('approvals.namePlaceholder')} required {...form.getInputProps('name')} />
-            <NumberInput label={t('approvals.minAmount')} description={t('approvals.minAmountHint', { currency })} min={0} thousandSeparator decimalScale={2} {...form.getInputProps('minAmount')} />
+            <TextInput data-help="settings.purchasing.name" label={t('approvals.name')} placeholder={t('approvals.namePlaceholder')} required {...form.getInputProps('name')} />
+            <NumberInput data-help="settings.purchasing.amount" label={t('approvals.minAmount')} description={t('approvals.minAmountHint', { currency })} min={0} thousandSeparator decimalScale={2} {...form.getInputProps('minAmount')} />
             <div><Text fz="sm" fw={500} mb={4}>{t('approvals.rule')}</Text>
               <SegmentedControl data={[{ value: 'Any', label: t('approvals.ruleAny') }, { value: 'All', label: t('approvals.ruleAll') }]} {...form.getInputProps('rule')} /></div>
-            <MultiSelect label={t('approvals.approvers')} description={t('approvals.approversHint')} searchable maxValues={5}
+            <MultiSelect data-help="settings.purchasing.approver" label={t('approvals.approvers')} description={t('approvals.approversHint')} searchable maxValues={5}
               data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('approverIds')} />
             {Object.keys(form.errors).length > 0 && !form.errors.name && <Alert color="red" p="xs">{Object.values(form.errors).join(' ')}</Alert>}
-            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button data-help="settings.purchasing.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Stack>
         </form>
       </Modal>

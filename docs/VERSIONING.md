@@ -85,6 +85,8 @@ Actions tab; the tag follows a successful deploy.
 7. **Release.** `release.sh X.Y.Z` refuses a missing What's new or screenshots of another version. A patch release with no screen change uses `--no-shots` and the CHANGELOG line.
 8. **The owner's check.** Put "CMX X.Y.Z help to check.md" in the Drive release folder with the new and changed guides, for the owner to check the Arabic.
 
+`release.sh` refuses a release while `web/src/help/allowlist.json` holds an entry whose reason starts with 'Help 1 ' or 'Help 2 ' (`allowlist_clean`). A new screen gets a guide in the same release, or an entry with a permanent reason.
+
 ## The Android signing key
 
 Android only installs an update over an existing app when both are signed with the **same key**. The key is in

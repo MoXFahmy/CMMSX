@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "wo-costs",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Read a work order's costs", "ar": "اقرأ تكاليف أمر العمل" },
+  "summary": {
+    "en": "A work order adds up its labour, parts, contractors and other costs. You can compare each with what was planned.",
+    "ar": "يجمع أمر العمل تكاليف العمالة والقطع والمقاولين والتكاليف الأخرى. ويمكنك مقارنة كل منها بما كان مخططًا."
+  },
+  "keywords": {
+    "en": ["costs", "work order cost", "total cost", "labour cost", "parts cost", "contractor cost", "other costs", "planned and actual", "budget", "add cost"],
+    "ar": ["التكاليف", "تكلفة أمر العمل", "إجمالي التكلفة", "تكلفة العمالة", "تكلفة القطع", "تكلفة المقاولين", "تكاليف أخرى", "المخطط والفعلي", "الميزانية", "إضافة تكلفة"]
+  },
+  "steps": [
+    { "shot": "costs", "anchor": "wo.tab.costs",
+      "text": { "en": "On the work order, select **[[wo.costs]]**.",
+                "ar": "في أمر العمل، اختر **[[wo.costs]]**." } },
+    { "shot": "costs", "anchor": "wo.costs.totals",
+      "text": { "en": "**[[plan.vsActual]]** lists labour, parts, contractors and other costs, then the **[[plan.total]]**. The **[[plan.difference]]** shows in red when a cost goes over its plan.",
+                "ar": "يعرض جدول **[[plan.vsActual]]** تكاليف العمالة والقطع والمقاولين والتكاليف الأخرى، ثم **[[plan.total]]**. ويظهر **[[plan.difference]]** باللون الأحمر عندما تتجاوز التكلفة ما خُطط لها." } },
+    { "shot": "costs", "anchor": "wo.costs.add",
+      "text": { "en": "People who record work can add a cost here, such as a rental. Fill in the **[[common.description]]**, **[[wo.qty]]** and **[[wo.unitCost]]**, then press **[[wo.addCost]]**.",
+                "ar": "يمكن لمن يسجّل العمل إضافة تكلفة هنا، مثل استئجار معدة. املأ **[[common.description]]** و**[[wo.qty]]** و**[[wo.unitCost]]**، ثم اضغط **[[wo.addCost]]**." } },
+    { "shot": null, "noShot": "The asset's costs tab is shown in the asset history guide.",
+      "text": { "en": "On the asset, **[[costs.tab]]** adds up the costs of all its jobs, year by year.",
+                "ar": "وفي صفحة الأصل، يجمع تبويب **[[costs.tab]]** تكاليف كل أوامر العمل عليه، سنة بسنة." } }
+  ],
+  "related": ["asset-history", "wo-labor", "wo-parts", "wo-contractors"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-costs-wo" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "costs", "do": [["goto", "/work-orders/{wo}"], ["tab", "costs"], ["scroll", "wo.costs.add"]] }
+    ]
+  }
+}

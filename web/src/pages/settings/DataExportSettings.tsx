@@ -67,13 +67,13 @@ export function DataExportSettings() {
       <Stack p="md" gap="xs">
         <Group justify="space-between" align="flex-start" wrap="wrap">
           <Title order={5}>{t('yourData.title')}</Title>
-          {!limited && <Button size="xs" loading={prepare.isPending} disabled={open} onClick={() => prepare.mutate()}>{t('yourData.prepare')}</Button>}
+          {!limited && <Button data-help="settings.your-data.prepare" size="xs" loading={prepare.isPending} disabled={open} onClick={() => prepare.mutate()}>{t('yourData.prepare')}</Button>}
         </Group>
         <Text fz="sm" c="dimmed">{t('yourData.intro')}</Text>
         {limited && <Alert color="yellow" variant="light">{t('yourData.limited')}</Alert>}
         {!limited && monthly.data && (
           <Stack gap={4}>
-            <Switch label={t('yourData.monthly')} description={t('yourData.monthlyHint')} disabled={saveMonthly.isPending}
+            <Switch data-help="settings.your-data.monthly" label={t('yourData.monthly')} description={t('yourData.monthlyHint')} disabled={saveMonthly.isPending}
               checked={monthly.data.on} onChange={(e) => saveMonthly.mutate(e.currentTarget.checked)} />
             {row && <Text c="dimmed" fz="xs">{t('yourData.monthlyLastChanged', { name: row.userName ?? '—', when: fromNow(row.timestamp) })}</Text>}
           </Stack>

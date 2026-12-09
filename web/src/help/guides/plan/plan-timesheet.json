@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "plan-timesheet",
+  "kind": "task",
+  "device": "desktop",
+  "module": "timesheet",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/planning/timesheet"],
+  "permissions": ["workorders.edit", "workorders.execute"],
+  "title": { "en": "Check and correct the timesheet", "ar": "راجع سجل الساعات وصحّحه" },
+  "summary": {
+    "en": "See the hours logged on each work order for one person's day, and correct a line. Compare each person's week with their hours available.",
+    "ar": "اعرض الساعات المسجلة على كل أمر عمل في يوم شخص واحد، وصحّح أي سطر. وقارن أسبوع كل شخص بساعاته المتاحة."
+  },
+  "keywords": {
+    "en": ["timesheet", "hours", "labour", "labor", "log hours", "correct hours", "overtime", "day", "week", "hours available", "time booking"],
+    "ar": ["سجل الساعات", "الساعات", "العمالة", "تسجيل الساعات", "تصحيح الساعات", "الإضافي", "اليوم", "الأسبوع", "الساعات المتاحة", "تسجيل الوقت"]
+  },
+  "steps": [
+    { "shot": "day", "anchor": "plan.timesheet.tabs",
+      "text": { "en": "Select **[[timesheet.day]]** for one person's day, or **[[timesheet.week]]** for everyone's week.",
+                "ar": "اختر تبويب **[[timesheet.day]]** ليوم شخص واحد، أو تبويب **[[timesheet.week]]** لأسبوع الجميع." } },
+    { "shot": "day", "anchor": "plan.timesheet.me",
+      "text": { "en": "Your own day shows first. To see someone else's, select them in the box marked **[[timesheet.me]]**.",
+                "ar": "يظهر يومك أولًا. ولرؤية يوم شخص آخر، اختره في الحقل المعنون **[[timesheet.me]]**." } },
+    { "shot": "day", "anchor": "plan.timesheet.first",
+      "text": { "en": "To correct a line, press **[[common.edit]]**, the pencil beside it.",
+                "ar": "لتصحيح سطر، اضغط زر **[[common.edit]]**، وهو القلم بجانبه." } },
+    { "shot": "day", "anchor": "plan.timesheet.add",
+      "text": { "en": "For a job not listed, select it in **[[timesheet.otherWorkOrder]]**, then press **[[timesheet.addHours]]**.",
+                "ar": "لعمل غير مدرج، اختر أمر العمل في حقل **[[timesheet.otherWorkOrder]]**، ثم اضغط زر **[[timesheet.addHours]]**." } },
+    { "shot": "edit", "anchor": "plan.timesheet.hours",
+      "text": { "en": "Fill in or change **[[timesheet.hours]]** and **[[timesheet.overtime]]**.",
+                "ar": "املأ حقلَي **[[timesheet.hours]]** و**[[timesheet.overtime]]** أو غيّر ما فيهما." } },
+    { "shot": "edit", "anchor": "plan.timesheet.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "week", "anchor": "plan.timesheet.tabs",
+      "text": { "en": "The **[[timesheet.week]]** tab shows the hours logged against the hours available. Red means more than available, orange means less.",
+                "ar": "يعرض تبويب **[[timesheet.week]]** الساعات المسجلة مقابل الساعات المتاحة. الأحمر يعني ساعات أكثر من المتاح، والبرتقالي أقل منه." } }
+  ],
+  "related": ["plan-board", "plan-availability", "wo-labor"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "plan-timesheet-wo" },
+    "start": "/planning/timesheet",
+    "shots": [
+      { "id": "day", "do": [["goto", "/planning/timesheet"], ["wait", "plan.timesheet.first"]] },
+      { "id": "edit", "do": [["open", "plan.timesheet.first"], ["wait", "plan.timesheet.hours"]], "crop": "modal" },
+      { "id": "week", "do": [["goto", "/planning/timesheet"], ["tab", "week"], ["wait", "plan.timesheet.tabs"]] }
+    ]
+  }
+}

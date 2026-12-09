@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "adm-lists",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/lists", "/settings/brands", "/settings/asset-groups"],
+  "permissions": ["settings.manage", "assets.edit"],
+  "title": { "en": "Lists, brands, asset groups and numbering", "ar": "القوائم والعلامات التجارية ومجموعات الأصول والترقيم" },
+  "summary": {
+    "en": "Rename the values in drop-down lists, keep your brands, group assets, and number new assets automatically.",
+    "ar": "أعد تسمية قيم القوائم المنسدلة، وأعدّ العلامات التجارية، وجمّع الأصول، ورقّم الأصول الجديدة تلقائيًا."
+  },
+  "keywords": {
+    "en": ["lists", "drop-down", "priority names", "work types", "brand", "manufacturer", "asset group", "group members", "asset number", "numbering", "prefix"],
+    "ar": ["القوائم", "قائمة منسدلة", "أسماء الأولويات", "أنواع العمل", "علامة تجارية", "الشركة المصنعة", "مجموعة أصول", "أعضاء المجموعة", "رقم الأصل", "الترقيم", "البادئة"]
+  },
+  "steps": [
+    { "shot": "lists", "anchor": "settings.lists.first",
+      "text": { "en": "In **[[nav.settings]]** › **[[lists.title]]**, rename a value in **[[lists.nameEn]]** or **[[lists.nameAr]]**, or change its **[[lists.colour]]**. Then press **[[common.save]]** at the top.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[lists.title]]**، أعد تسمية أي قيمة في عمود **[[lists.nameEn]]** أو **[[lists.nameAr]]**، أو غيّر لونها من عمود **[[lists.colour]]**. ثم اضغط زر **[[common.save]]** في الأعلى." } },
+    { "shot": "brands", "anchor": "settings.brands.new",
+      "text": { "en": "Select **[[brands.title]]**, then press **[[brands.new]]**.",
+                "ar": "اختر تبويب **[[brands.title]]**، ثم اضغط زر **[[brands.new]]**." } },
+    { "shot": "brand", "anchor": "settings.brands.save",
+      "text": { "en": "Fill in the brand's **[[common.name]]**, then press **[[common.save]]**.",
+                "ar": "املأ حقل **[[common.name]]** باسم العلامة، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "groups", "anchor": "settings.asset-groups.new",
+      "text": { "en": "Select **[[assetGroups.title]]**, then press **[[assetGroups.new]]**.",
+                "ar": "اختر تبويب **[[assetGroups.title]]**، ثم اضغط زر **[[assetGroups.new]]**." } },
+    { "shot": "group", "anchor": "settings.asset-groups.save",
+      "text": { "en": "Fill in the **[[common.code]]** and **[[common.name]]**, then press **[[common.save]]**. Leave **[[locations.site]]** empty to take assets of every site.",
+                "ar": "املأ حقلَي **[[common.code]]** و**[[common.name]]**، ثم اضغط زر **[[common.save]]**. واترك حقل **[[locations.site]]** فارغًا لأخذ أصول كل المواقع." } },
+    { "shot": "members", "anchor": "settings.asset-groups.members",
+      "text": { "en": "To add or remove a group's assets, press **[[assetGroups.members]]**, the people icon on its row.",
+                "ar": "لإضافة أصول مجموعة أو إزالتها، اضغط زر **[[assetGroups.members]]**، وهو رمز الأشخاص في صفها." } },
+    { "shot": "numbering", "anchor": "settings.org.numbering",
+      "text": { "en": "To number new assets for you, turn on **[[settings.autoNumber]]** in **[[settings.organization]]**. Set the **[[settings.prefix]]** and **[[settings.padding]]**.",
+                "ar": "لترقيم الأصول الجديدة تلقائيًا، فعّل خيار **[[settings.autoNumber]]** في تبويب **[[settings.organization]]**. وحدد حقلَي **[[settings.prefix]]** و**[[settings.padding]]**." } }
+  ],
+  "related": ["pm-groups", "adm-organization", "asset-add"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/lists",
+    "shots": [
+      { "id": "lists", "do": [["goto", "/settings/lists"], ["wait", "settings.lists.first"]] },
+      { "id": "brands", "do": [["goto", "/settings/brands"], ["wait", "settings.brands.new"]] },
+      { "id": "brand", "crop": "modal", "do": [
+        ["open", "settings.brands.new"],
+        ["wait", "settings.brands.name"],
+        ["fill", "settings.brands.name", { "en": "Sample Brand A", "ar": "علامة تجريبية أ" }]
+      ] },
+      { "id": "groups", "do": [
+        ["click", "settings.brands.save"],
+        ["gone", "settings.brands.save"],
+        ["goto", "/settings/asset-groups"],
+        ["wait", "settings.asset-groups.new"]
+      ] },
+      { "id": "group", "crop": "modal", "do": [
+        ["open", "settings.asset-groups.new"],
+        ["wait", "settings.asset-groups.code"],
+        ["fill", "settings.asset-groups.code", "FIRE-PUMPS"],
+        ["fill", "settings.asset-groups.name", { "en": "Fire pumps", "ar": "مضخات الحريق" }]
+      ] },
+      { "id": "members", "do": [
+        ["click", "settings.asset-groups.save"],
+        ["gone", "settings.asset-groups.save"],
+        ["wait", "settings.asset-groups.members"]
+      ] },
+      { "id": "numbering", "do": [["goto", "/settings/organization"], ["scroll", "settings.org.numbering"]] }
+    ]
+  }
+}

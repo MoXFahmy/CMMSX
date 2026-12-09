@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "rep-budgets",
+  "kind": "task",
+  "device": "desktop",
+  "module": "budgets",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/reports/budgets", "/settings/cost-centres"],
+  "permissions": ["reports.view", "settings.manage"],
+  "title": { "en": "Set budgets and cost centres and follow spending", "ar": "حدّد الموازنات ومراكز التكلفة وتابع الإنفاق" },
+  "summary": {
+    "en": "Cost centres are where maintenance cost is charged. Add them, set a budget for each month, then compare it with the actual spend.",
+    "ar": "مراكز التكلفة هي حيث تُحمَّل تكلفة الصيانة. أضفها، وحدد موازنة لكل شهر، ثم قارنها بالإنفاق الفعلي."
+  },
+  "keywords": {
+    "en": ["budget", "budgets", "cost centre", "cost center", "new cost centre", "parent", "monthly budget", "budget against actual", "actual cost", "spend", "year", "maintenance cost"],
+    "ar": ["موازنة", "الموازنات", "مركز تكلفة", "مراكز التكلفة", "مركز تكلفة جديد", "المركز الأعلى", "موازنة شهرية", "الموازنة مقابل الفعلي", "التكلفة الفعلية", "الإنفاق", "السنة", "تكلفة الصيانة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.cost-centres.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[costCentres.title]]**, press **[[costCentres.new]]**. Work orders take the cost centre of their asset or location.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[costCentres.title]]**، اضغط زر **[[costCentres.new]]**. وتأخذ أوامر العمل مركز تكلفة أصلها أو موقعها." } },
+    { "shot": "form", "anchor": "settings.cost-centres.parent",
+      "text": { "en": "Fill in **[[common.code]]** and **[[common.name]]**. To place it under another, select its **[[costCentres.parent]]**; leave that empty for the top level.",
+                "ar": "املأ حقلي **[[common.code]]** و**[[common.name]]**. ولوضعه تحت مركز آخر، اختر من قائمة **[[costCentres.parent]]**؛ واتركها فارغة للمستوى الأعلى." } },
+    { "shot": "form", "anchor": "settings.cost-centres.save",
+      "text": { "en": "Press **[[common.save]]**. In the budget report, a cost centre's budget includes the ones under it.",
+                "ar": "اضغط زر **[[common.save]]**. وفي تقرير الموازنة، تشمل موازنة كل مركز المراكز التي تحته." } },
+    { "shot": "budgets", "anchor": "rep.budgets.year",
+      "text": { "en": "Then, on **[[budgets.title]]**, type the year you are planning in the box at the top.",
+                "ar": "ثم في صفحة **[[budgets.title]]**، اكتب السنة التي تخطط لها في الخانة أعلى الصفحة." } },
+    { "shot": "budgets", "anchor": "rep.budgets.grid",
+      "text": { "en": "Type an amount for each cost centre and month. Or type a year's total to spread it evenly over the months.",
+                "ar": "اكتب مبلغًا لكل مركز تكلفة وشهر. أو اكتب إجمالي السنة ليتوزع بالتساوي على الأشهر." } },
+    { "shot": "budgets", "anchor": "rep.budgets.save",
+      "text": { "en": "Press **[[common.save]]**. It stays grey until you change an amount.",
+                "ar": "اضغط زر **[[common.save]]**. ويبقى معطّلًا حتى تغيّر مبلغًا." } },
+    { "shot": "budgets", "anchor": "rep.budgets.actual",
+      "text": { "en": "Press **[[budgets.againstActual]]** to compare each budget with committed and actual cost, by cost centre or by month.",
+                "ar": "اضغط زر **[[budgets.againstActual]]** لمقارنة كل موازنة بالتكلفة الملتزم بها والفعلية، حسب مركز التكلفة أو حسب الشهر." } }
+  ],
+  "related": ["wo-costs", "rep-run", "con-add"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "parent": "rep-budgets-parent" },
+    "start": "/settings/cost-centres",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/cost-centres"], ["wait", "settings.cost-centres.new"]] },
+      { "id": "form", "crop": "modal", "do": [
+        ["open", "settings.cost-centres.new"],
+        ["wait", "settings.cost-centres.save"],
+        ["fill", "settings.cost-centres.code", "CC-UT"],
+        ["fill", "settings.cost-centres.name", { "en": "Utilities", "ar": "المرافق" }],
+        ["select", "settings.cost-centres.parent", { "en": "Plant operations (PLANT)", "ar": "عمليات المصنع (PLANT)" }]
+      ] },
+      { "id": "budgets", "do": [
+        ["click", "settings.cost-centres.save"],
+        ["gone", "settings.cost-centres.save"],
+        ["goto", "/reports/budgets"],
+        ["wait", "rep.budgets.grid"]
+      ] }
+    ]
+  }
+}

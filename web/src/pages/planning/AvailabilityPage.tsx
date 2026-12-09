@@ -74,7 +74,7 @@ export function AvailabilityPage() {
   return (
     <>
       <PageHeader title={t('availability.title')} subtitle={t('availability.subtitle')}
-        actions={editable ? <Button leftSection={<IconPlus size={16} />} onClick={() => open(null)}>{t('availability.add')}</Button> : undefined} />
+        actions={editable ? <Button data-help="plan.availability.add" leftSection={<IconPlus size={16} />} onClick={() => open(null)}>{t('availability.add')}</Button> : undefined} />
       <Card mb="sm" p="sm">
         <Group gap="sm" wrap="wrap">
           <Select size="xs" w={200} placeholder={t('availability.person')} clearable searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))}
@@ -109,15 +109,15 @@ export function AvailabilityPage() {
       </Card>
       <Modal opened={opened} onClose={() => setOpened(false)} title={editing ? t('availability.edit') : t('availability.add')} size="lg">
         <form onSubmit={submit}><Stack>
-          <Select label={t('availability.type')} required data={typeOptions} {...form.getInputProps('typeId')} />
-          <SegmentedControl value={form.values.who} onChange={(v) => form.setFieldValue('who', v as Values['who'])}
+          <Select data-help="plan.availability.type" label={t('availability.type')} required data={typeOptions} {...form.getInputProps('typeId')} />
+          <SegmentedControl data-help="plan.availability.person" value={form.values.who} onChange={(v) => form.setFieldValue('who', v as Values['who'])}
             data={[{ value: 'person', label: t('availability.person') }, { value: 'team', label: t('teams.team') }]} />
           {form.values.who === 'person'
-            ? <Select label={t('availability.person')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
+            ? <Select data-help="plan.availability.employee" label={t('availability.person')} required searchable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} {...form.getInputProps('employeeId')} />
             : <Select label={t('teams.team')} required data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />}
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <DateInput label={t('availability.from')} required valueFormat="DD MMM YYYY" {...form.getInputProps('from')} />
-            <DateInput label={t('availability.to')} description={t('availability.toHint')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('to')} />
+            <DateInput data-help="plan.availability.from" label={t('availability.from')} required valueFormat="DD MMM YYYY" {...form.getInputProps('from')} />
+            <DateInput data-help="plan.availability.to" label={t('availability.to')} description={t('availability.toHint')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('to')} />
           </SimpleGrid>
           <Stack gap={4}>
             <Text fz="sm" fw={500}>{t('availability.days')}</Text>
@@ -128,7 +128,7 @@ export function AvailabilityPage() {
           </Stack>
           <NumberInput label={t('availability.hoursPerDay')} description={t('availability.hoursHint')} min={0} max={24} decimalScale={2} {...form.getInputProps('hours')} />
           <Textarea label={t('common.notes')} autosize {...form.getInputProps('notes')} />
-          <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button data-help="plan.availability.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </>

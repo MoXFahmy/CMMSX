@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "req-submit",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-requests",
+  "roles": ["requester", "engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-requests"],
+  "permissions": ["requests.create"],
+  "title": { "en": "Report a problem (submit a work request)", "ar": "أبلغ عن مشكلة (أرسل طلب عمل)" },
+  "summary": {
+    "en": "Tell maintenance what is wrong, on which asset, and whether it has stopped. They take it from there.",
+    "ar": "أخبر فريق الصيانة بالخلل، وبالأصل المعني، وهل توقف عن العمل. ثم يتولى الفريق الأمر."
+  },
+  "keywords": {
+    "en": ["report a problem", "work request", "request work", "submit request", "fault", "breakdown", "asset is down", "keep informed", "request type", "maintenance request"],
+    "ar": ["الإبلاغ عن مشكلة", "طلب عمل", "طلب العمل", "إرسال طلب", "عطل", "توقف", "الأصل متوقف", "إبقاء على اطلاع", "نوع الطلب", "طلب صيانة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "req.list.new",
+      "text": { "en": "Press **[[wr.new]]**.",
+                "ar": "اضغط **[[wr.new]]**." } },
+    { "shot": "form", "anchor": "req.form.type",
+      "text": { "en": "Select the **[[requestTypes.label]]** that fits. The box shows only when your organization lists request types.",
+                "ar": "اختر **[[requestTypes.label]]** المناسب. ولا يظهر هذا الحقل إلا إذا كانت لدى مؤسستك أنواع طلبات." } },
+    { "shot": "form", "anchor": "req.form.what",
+      "text": { "en": "Under **[[wr.whatsWrong]]**, say what you see, where, and since when.",
+                "ar": "في **[[wr.whatsWrong]]**، صف ما تراه وأين ومنذ متى." } },
+    { "shot": "filled", "anchor": "req.form.asset",
+      "text": { "en": "Select the **[[wo.asset]]** if you know it. Its **[[locations.site]]** then fills in for you.",
+                "ar": "اختر **[[wo.asset]]** إن كنت تعرفه، فيُملأ **[[locations.site]]** تلقائيًا." } },
+    { "shot": "filled", "anchor": "req.form.down", "note": "info",
+      "text": { "en": "Tick **[[downtime.assetIsDown]]** only when the asset has stopped. It starts a stop on the asset's downtime log.",
+                "ar": "حدد **[[downtime.assetIsDown]]** فقط إذا توقف الأصل فعلًا. فهذا يبدأ توقفًا في سجل توقفات الأصل." } },
+    { "shot": "informed", "anchor": "req.form.keep-informed",
+      "text": { "en": "Add people under **[[requestLoop.keepInformed]]** to tell them about the request and its comments.",
+                "ar": "أضف أشخاصًا في **[[requestLoop.keepInformed]]** ليصلهم خبر الطلب وتعليقاته." } },
+    { "shot": "informed", "anchor": "req.form.submit",
+      "text": { "en": "Press **[[wr.new]]**. Your request then heads the list, with its number.",
+                "ar": "اضغط **[[wr.new]]**، فيظهر طلبك أعلى القائمة برقمه." } }
+  ],
+  "related": ["req-overview", "req-follow", "asset-downtime"],
+  "capture": {
+    "user": "requester",
+    "fixtures": { "type": "req-submit-type", "asset": "req-submit-asset", "site": "req-submit-site" },
+    "start": "/work-requests",
+    "shots": [
+      { "id": "list", "do": [["wait", "req.list.new"]] },
+      { "id": "form", "do": [["open", "req.list.new"], ["wait", "req.form.what"]], "crop": "modal" },
+      { "id": "filled", "do": [
+        ["select", "req.form.type", { "en": "Leak or spill", "ar": "تسريب أو انسكاب" }],
+        ["fill", "req.form.what", { "en": "Pump P-101 is leaking at the seal", "ar": "المضخة P-101 تسرّب من الحشوة" }],
+        ["fill", "req.form.asset", "{asset}"],
+        ["select", "req.form.asset", { "en": "{asset} · Process water pump P-101 {site}", "ar": "{asset} · مضخة مياه العمليات P-101 {site}" }],
+        ["check", "req.form.down"],
+        ["scroll", "req.form.down"]
+      ], "crop": "modal" },
+      { "id": "informed", "do": [["scroll", "req.form.submit"]], "crop": "modal" }
+    ]
+  }
+}

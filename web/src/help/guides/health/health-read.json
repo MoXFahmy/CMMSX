@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "health-read",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "asset-health",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/health", "/assets/:id"],
+  "permissions": ["assets.view"],
+  "title": { "en": "Read asset health scores and their reasons", "ar": "اقرأ درجات صحة الأصول وأسبابها" },
+  "summary": {
+    "en": "See which assets are most at risk and what lowers each score. Then read the score card on an asset's page.",
+    "ar": "اعرف الأصول الأكثر عرضة للخطر وما يخفض درجة كل منها، ثم اقرأ بطاقة الدرجة في صفحة الأصل."
+  },
+  "keywords": {
+    "en": ["asset health", "health score", "risk", "ranked list", "biggest contributor", "health band", "replacement cost", "age adjustment", "export", "condition"],
+    "ar": ["صحة الأصول", "درجة الصحة", "المخاطرة", "القائمة المرتبة", "أكبر مساهم", "فئة الصحة", "تكلفة الاستبدال", "تعديل العمر", "تصدير", "الحالة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "health.list.first",
+      "text": { "en": "In **[[assetHealth.tab.list]]**, the riskiest assets come first. Each has a health score from 0 to 100, in bands from **[[healthTab.band.good]]** to **[[healthTab.band.failing]]**.",
+                "ar": "في **[[assetHealth.tab.list]]**، تظهر الأصول الأعلى خطرًا أولًا. ولكل أصل درجة صحة من 0 إلى 100، ضمن فئات من **[[healthTab.band.good]]** إلى **[[healthTab.band.failing]]**." } },
+    { "shot": "list", "anchor": "health.list.filters",
+      "text": { "en": "Narrow the list by **[[locations.site]]**, **[[assets.category]]**, **[[criticality.label]]** or **[[assetHealth.riskBandFilter]]**, or search for an asset.",
+                "ar": "ضيّق القائمة حسب **[[locations.site]]** أو **[[assets.category]]** أو **[[criticality.label]]** أو **[[assetHealth.riskBandFilter]]**، أو ابحث عن أصل." } },
+    { "shot": "list", "anchor": "health.list.export",
+      "text": { "en": "Press **[[assetHealth.exportXlsx]]** to download the list as a spreadsheet.",
+                "ar": "اضغط **[[assetHealth.exportXlsx]]** لتنزيل القائمة في جدول بيانات." } },
+    { "shot": "reasons", "anchor": "health.list.reasons",
+      "text": { "en": "Read **[[assetHealth.col.top]]** to see what lowers each asset's score the most.",
+                "ar": "اقرأ عمود **[[assetHealth.col.top]]** لتعرف أكثر ما يخفض درجة كل أصل." } },
+    { "shot": "asset", "anchor": "asset.health.score",
+      "text": { "en": "Select an asset's number, then its **[[healthTab.tab]]** tab. The card shows the score, its band and the risk.",
+                "ar": "اختر رقم أصل، ثم تبويب **[[healthTab.tab]]**. تعرض البطاقة الدرجة وفئتها والمخاطرة." } },
+    { "shot": "inputs", "anchor": "asset.health.inputs", "note": "info",
+      "text": { "en": "Under **[[healthTab.inputsTitle]]**, set a **[[healthTab.replacementCost]]** or an **[[healthTab.ageAdjust]]** for this asset. Only people who can edit assets see this card.",
+                "ar": "في **[[healthTab.inputsTitle]]**، اضبط **[[healthTab.replacementCost]]** أو **[[healthTab.ageAdjust]]** لهذا الأصل. ولا تظهر هذه البطاقة إلا لمن لديه صلاحية تعديل الأصول." } }
+  ],
+  "related": ["asset-overview", "asset-measurements", "asset-history", "fmea-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/assets/health",
+    "shots": [
+      { "id": "list", "do": [["tab", "list"], ["wait", "health.list.first"]] },
+      { "id": "reasons", "do": [["scroll", "health.list.reasons"]] },
+      { "id": "asset", "do": [["open", "health.list.first"], ["tab", "health"], ["wait", "asset.health.score"]] },
+      { "id": "inputs", "do": [["scroll", "asset.health.inputs"]] }
+    ]
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "pm-meter",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm/schedules/new", "/pm/schedules/:id", "/pm/meters"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Schedule a PM by meter reading", "ar": "جدوِل صيانة وقائية حسب قراءة العداد" },
+  "summary": {
+    "en": "Make a PM that comes due by a meter, such as every 500 running hours, instead of by date.",
+    "ar": "أنشئ صيانة وقائية تستحق حسب عداد، مثل كل 500 ساعة تشغيل، بدلًا من التاريخ."
+  },
+  "keywords": {
+    "en": ["meter", "meter based", "running hours", "hour meter", "reading", "usage based", "PM by meter", "every 500 hours", "next due reading", "kilometres", "counter"],
+    "ar": ["عداد", "حسب العداد", "ساعات التشغيل", "عداد الساعات", "قراءة", "حسب الاستخدام", "صيانة حسب العداد", "كل 500 ساعة", "القراءة التالية", "الكيلومترات", "قراءة العداد"]
+  },
+  "steps": [
+    { "shot": "meters", "anchor": "pm.meters.first",
+      "text": { "en": "On **[[pm.meters]]**, each meter shows its **[[pm.current]]**. Readings come from the phone app or from **[[pm.logReading]]** here.",
+                "ar": "في تبويب **[[pm.meters]]**، يظهر لكل عداد آخر قراءة له في عمود **[[pm.current]]**. وتأتي القراءات من تطبيق الهاتف أو من زر **[[pm.logReading]]** هنا." } },
+    { "shot": "form", "anchor": "pm.form.code",
+      "text": { "en": "In **[[pm.newSchedule]]**, fill in **[[pm.code]]** and **[[common.name]]**, then select the **[[pm.task]]**.",
+                "ar": "في صفحة **[[pm.newSchedule]]**، املأ حقلي **[[pm.code]]** و**[[common.name]]**، ثم اختر القالب من قائمة **[[pm.task]]**." } },
+    { "shot": "asset", "anchor": "pm.form.asset",
+      "text": { "en": "In **[[wo.asset]]**, type the asset number, then select the asset that has the meter.",
+                "ar": "في حقل **[[wo.asset]]**، اكتب رقم الأصل، ثم اختر الأصل الذي عليه العداد." } },
+    { "shot": "type", "anchor": "pm.form.type-meter",
+      "text": { "en": "Under **[[pm.type]]**, select **[[pm.types.Meter]]**.",
+                "ar": "في قسم **[[pm.type]]**، اختر خيار **[[pm.types.Meter]]**." } },
+    { "shot": "meter", "anchor": "pm.form.meter",
+      "text": { "en": "Select the asset's **[[pm.meter]]**, then fill in **[[pm.meterInterval]]**, here 500 hours.",
+                "ar": "اختر عداد الأصل من قائمة **[[pm.meter]]**، ثم املأ حقل **[[pm.meterInterval]]**، وهنا 500 ساعة." } },
+    { "shot": "meter", "anchor": "pm.form.next-reading",
+      "text": { "en": "In **[[pm.nextDueReading]]**, enter the reading for the first work order. Left empty, it is the current reading plus the interval.",
+                "ar": "في حقل **[[pm.nextDueReading]]**، أدخل القراءة التي يستحق عندها أول أمر عمل. وإن تركته فارغًا، فهي القراءة الحالية مضافًا إليها الفاصل." } },
+    { "shot": "ready", "anchor": "pm.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top of the form to save the schedule.",
+                "ar": "اضغط زر **[[common.create]]** أعلى النموذج لحفظ الجدول." } }
+  ],
+  "related": ["tech-meter", "pm-points", "pm-time", "pm-template"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "pm-meter-asset", "meter": "pm-meter-meter", "template": "pm-meter-template" },
+    "start": "/pm/meters",
+    "shots": [
+      { "id": "meters", "do": [["goto", "/pm/meters"], ["wait", "pm.meters.first"]] },
+      { "id": "form", "do": [
+        ["goto", "/pm/schedules/new"], ["wait", "pm.form.code"],
+        ["fill", "pm.form.code", "PM-WP-500H"],
+        ["fill", "pm.form.name", { "en": "Pump service every 500 hours", "ar": "صيانة المضخة كل 500 ساعة" }],
+        ["select", "pm.form.template", { "en": "HELP-RW-500 · Raw water pump 500-hour service", "ar": "HELP-RW-500 · صيانة مضخة المياه الخام كل 500 ساعة" }]
+      ] },
+      { "id": "asset", "do": [
+        ["fill", "pm.form.asset", "{asset}"],
+        ["select", "pm.form.asset", { "en": "{asset} · Raw water pump P-205 Cairo Production Plant", "ar": "{asset} · مضخة المياه الخام P-205 Cairo Production Plant" }],
+        ["scroll", "pm.form.asset"]
+      ] },
+      { "id": "type", "do": [["click", "pm.form.type-meter"], ["scroll", "pm.form.type-meter"]] },
+      { "id": "meter", "do": [
+        ["select", "pm.form.meter", { "en": "MTR-P-205 · Running hours (h)", "ar": "MTR-P-205 · ساعات التشغيل (ساعة)" }],
+        ["fill", "pm.form.meter-interval", "500"],
+        ["fill", "pm.form.next-reading", "1965"],
+        ["scroll", "pm.form.meter"]
+      ] },
+      { "id": "ready", "do": [["scroll", "pm.form.save"]] }
+    ]
+  }
+}

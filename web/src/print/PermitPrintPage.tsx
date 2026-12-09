@@ -65,7 +65,7 @@ export function PermitPrintBody({ p, safety, orgName, logoUrl, language, timeZon
     ...(h.cancelledAt ? [t('permits.history.cancelled', { name: h.cancelledByName, reason: h.cancelReason ?? '' }) + ` · ${fmtDateTime(h.cancelledAt)}`] : []),
   ];
   return (
-    <div className="print-doc" dir={directionOf(lang)} lang={lang}>
+    <div data-help="permit.print.page" className="print-doc" dir={directionOf(lang)} lang={lang}>
       <style>{'@page { size: A4 portrait; margin: 10mm; }'}</style>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <div>

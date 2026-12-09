@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "inv-receive",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/inventory/parts/:id", "/inventory/transactions"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Receive stock", "ar": "استلم المخزون" },
+  "summary": {
+    "en": "Add parts that arrived to a store's stock, at their cost, and find the receipt in the list of movements.",
+    "ar": "أضف القطع التي وصلت إلى رصيد المخزن بتكلفتها، وابحث عن الاستلام في قائمة الحركات."
+  },
+  "keywords": {
+    "en": ["receive", "receive stock", "goods in", "delivery", "stock in", "add stock", "unit cost", "transactions", "movement", "arrived"],
+    "ar": ["استلام", "استلام مخزون", "وارد", "توريد", "إضافة رصيد", "تكلفة الوحدة", "الحركات", "حركة مخزون", "وصول القطع", "إدخال مخزون"]
+  },
+  "steps": [
+    { "shot": "part", "anchor": "inv.part-page.receive",
+      "text": { "en": "On the part's page, press **[[inv.receiveShort]]** on the store's line under **[[inv.stockLevels]]**.",
+                "ar": "في صفحة القطعة، اضغط زر **[[inv.receiveShort]]** في سطر المخزن ضمن تبويب **[[inv.stockLevels]]**." } },
+    { "shot": "modal", "anchor": "inv.tx.store",
+      "text": { "en": "Check the **[[inv.store]]**. It is filled in from the line you pressed, with the part.",
+                "ar": "تحقّق من حقل **[[inv.store]]**، فقد امتلأ مع القطعة من السطر الذي ضغطت فيه." } },
+    { "shot": "modal", "anchor": "inv.tx.qty",
+      "text": { "en": "Fill in the **[[inv.quantity]]**. The **[[inv.unitCost]]** starts at the last price paid, so change it if this delivery cost differs.",
+                "ar": "املأ حقل **[[inv.quantity]]**. ويبدأ حقل **[[inv.unitCost]]** بآخر سعر شراء، فغيّره إن اختلفت تكلفة هذه الدفعة." } },
+    { "shot": "modal", "anchor": "inv.tx.save",
+      "text": { "en": "Press **[[inv.tx.receive]]**. The store's stock rises at once.",
+                "ar": "اضغط زر **[[inv.tx.receive]]**، فيزيد رصيد المخزن فورًا." } },
+    { "shot": "done", "anchor": "inv.transactions.first",
+      "text": { "en": "The receipt is first on **[[inv.tabs.transactions]]**, with its quantity and cost.",
+                "ar": "يظهر الاستلام أولًا في تبويب **[[inv.tabs.transactions]]**، بكميته وتكلفته." } },
+    { "shot": null, "noShot": "Purchase orders have their own receiving screen, which this guide does not open.", "note": "info",
+      "text": { "en": "Receive parts from a purchase order on the order itself, so the order shows what arrived.",
+                "ar": "استلم القطع التي وصلت بأمر شراء من أمر الشراء نفسه، ليُظهر الأمر ما وصل منها." } }
+  ],
+  "related": ["inv-issue", "inv-part", "tech-receive", "inv-overview"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "inv-receive-part" },
+    "start": "/inventory/parts/{part}",
+    "shots": [
+      { "id": "part", "do": [["goto", "/inventory/parts/{part}"], ["wait", "inv.part-page.receive"]] },
+      { "id": "modal", "do": [
+        ["open", "inv.part-page.receive"],
+        ["wait", "inv.tx.qty"],
+        ["fill", "inv.tx.qty", "10"]
+      ], "crop": "modal" },
+      { "id": "done", "do": [
+        ["click", "inv.tx.save"],
+        ["gone", "inv.tx.save"],
+        ["goto", "/inventory/transactions"],
+        ["wait", "inv.transactions.first"]
+      ] }
+    ]
+  }
+}

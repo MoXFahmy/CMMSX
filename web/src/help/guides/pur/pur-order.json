@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "pur-order",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/purchasing/orders/new", "/purchasing/orders", "/purchasing/orders/:id/edit"],
+  "permissions": ["purchasing.create"],
+  "title": { "en": "Create a purchase order", "ar": "أنشئ أمر شراء" },
+  "summary": {
+    "en": "Order parts or services from a supplier. Fill in the order, save it as a draft, then submit it for approval.",
+    "ar": "اطلب قطعًا أو خدمات من مورد. املأ الأمر، واحفظه كمسودة، ثم أرسله للاعتماد."
+  },
+  "keywords": {
+    "en": ["purchase order", "new order", "PO", "order parts", "buy from supplier", "supplier", "expected date", "order line", "unit price", "save draft", "submit for approval"],
+    "ar": ["أمر شراء", "أمر جديد", "أمر الشراء", "طلب قطع", "الشراء من مورد", "المورد", "التاريخ المتوقع", "سطر الأمر", "سعر الوحدة", "حفظ كمسودة", "إرسال للاعتماد"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "pur.new-order", "note": "tip",
+      "text": { "en": "On **[[po.tabs.orders]]**, press **[[po.new]]**. For an approved request, press **[[pr.order]]** on the request instead.",
+                "ar": "في تبويب **[[po.tabs.orders]]**، اضغط زر **[[po.new]]**. ولطلب شراء معتمد، اضغط زر **[[pr.order]]** في الطلب نفسه بدلًا من ذلك." } },
+    { "shot": "form", "anchor": "pur.order.supplier",
+      "text": { "en": "Select the **[[po.supplier]]**, then the **[[locations.site]]**.",
+                "ar": "اختر المورد من قائمة **[[po.supplier]]**، ثم الموقع من قائمة **[[locations.site]]**." } },
+    { "shot": "form", "anchor": "pur.order.expected",
+      "text": { "en": "Fill in the **[[po.expected]]** date, when the goods should arrive.",
+                "ar": "املأ حقل **[[po.expected]]** بالتاريخ الذي يُنتظر أن تصل فيه البضاعة." } },
+    { "shot": "form", "anchor": "pur.order.add-line",
+      "text": { "en": "Press **[[po.addLine]]** for each further part or service. Empty lines are left out when you save.",
+                "ar": "اضغط زر **[[po.addLine]]** لكل قطعة أو خدمة أخرى. وتُحذف السطور الفارغة عند الحفظ." } },
+    { "shot": "form", "anchor": "pur.order.line-part",
+      "text": { "en": "On the first line, select the **[[inv.part]]**, then fill in **[[inv.quantity]]** and **[[po.unitPrice]]**. For a service, fill in **[[common.description]]** instead.",
+                "ar": "في السطر الأول، اختر القطعة في عمود **[[inv.part]]**، ثم املأ عمودي **[[inv.quantity]]** و**[[po.unitPrice]]**. وللخدمة، املأ عمود **[[common.description]]** بدلًا من ذلك." } },
+    { "shot": "form", "anchor": "pur.order.save",
+      "text": { "en": "Press **[[po.saveDraft]]**.",
+                "ar": "اضغط زر **[[po.saveDraft]]**." } },
+    { "shot": "saved", "anchor": "pur.order.submit",
+      "text": { "en": "Check the order, then press **[[po.submit]]**. It goes to the people who approve orders.",
+                "ar": "راجع الأمر، ثم اضغط زر **[[po.submit]]**. فيصل إلى من يعتمدون الأوامر." } }
+  ],
+  "related": ["pur-send", "pur-approve", "pur-receive", "pur-request", "pur-proposal"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "supplier": "pur-order-supplier", "part": "pur-order-part" },
+    "start": "/purchasing/orders",
+    "shots": [
+      { "id": "list", "do": [["goto", "/purchasing/orders"], ["wait", "pur.new-order"]] },
+      { "id": "form", "do": [
+        ["open", "pur.new-order"],
+        ["wait", "pur.order.supplier"],
+        ["select", "pur.order.supplier", { "en": "Giza Transmission Parts (GTP)", "ar": "الجيزة لقطع نقل الحركة (GTP)" }],
+        ["select", "pur.order.site", "Cairo Production Plant"],
+        ["fill", "pur.order.expected", "2026-05-19"],
+        ["press", "Escape"],
+        ["click", "pur.order.add-line"],
+        ["select", "pur.order.line-part", { "en": "CPL-TYRE-F70 · Tyre coupling F70", "ar": "CPL-TYRE-F70 · وصلة إطار مرنة F70" }],
+        ["fill", "pur.order.line-qty", "6"],
+        ["fill", "pur.order.line-price", "85"]
+      ] },
+      { "id": "saved", "do": [["click", "pur.order.save"], ["wait", "pur.order.submit"]] }
+    ]
+  }
+}

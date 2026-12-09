@@ -67,7 +67,7 @@ export function ContractorsPanel({ w, canPlan, canExec, onChange, currency }: { 
     <Card p={0}>
       <Group justify="space-between" p="md">
         <Title order={5}>{t('contractors.title')} · {hoursText(w.totals.contractorHours)} · {fmtMoney(lines.reduce((a, l) => a + l.cost, 0), currency)}</Title>
-        {canPlan && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('contractors.add')}</Button>}
+        {canPlan && <Button data-help="wo.contractors.add" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('contractors.add')}</Button>}
       </Group>
       <Table.ScrollContainer minWidth={760}>
         <Table verticalSpacing="sm" highlightOnHover>
@@ -104,7 +104,7 @@ export function ContractorsPanel({ w, canPlan, canExec, onChange, currency }: { 
         <form onSubmit={submit}><Stack>
           {planOnly && <Text fz="sm" c="dimmed">{t('contractors.techHint')}</Text>}
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Select label={t('contracts.company')} required searchable disabled={planOnly} data={companyOptions} {...form.getInputProps('supplierId')}
+            <Select data-help="wo.contractors.company" label={t('contracts.company')} required searchable disabled={planOnly} data={companyOptions} {...form.getInputProps('supplierId')}
               onChange={(v) => { form.setFieldValue('supplierId', v); form.setFieldValue('contactId', null); prefill(v, form.values.categoryId); }} />
             <Select label={t('companies.category')} clearable disabled={planOnly} data={categoryOptions} {...form.getInputProps('categoryId')}
               onChange={(v) => { form.setFieldValue('categoryId', v); prefill(form.values.supplierId, v); }} />
@@ -112,16 +112,16 @@ export function ContractorsPanel({ w, canPlan, canExec, onChange, currency }: { 
             {!form.values.contactId && <TextInput label={t('contractors.personName')} {...form.getInputProps('personName')} />}
           </SimpleGrid>
           <SimpleGrid cols={{ base: 2, sm: 3 }}>
-            <NumberInput label={t('contractors.plannedHours')} min={0} decimalScale={2} disabled={planOnly} {...form.getInputProps('plannedHours')} />
-            <NumberInput label={t('contractors.rate')} min={0} decimalScale={2} disabled={planOnly} {...form.getInputProps('rate')} />
+            <NumberInput data-help="wo.contractors.hours" label={t('contractors.plannedHours')} min={0} decimalScale={2} disabled={planOnly} {...form.getInputProps('plannedHours')} />
+            <NumberInput data-help="wo.contractors.rate" label={t('contractors.rate')} min={0} decimalScale={2} disabled={planOnly} {...form.getInputProps('rate')} />
             <DateInput label={t('contractors.visitOn')} description={t('contractors.visitOnHint')} clearable valueFormat="DD MMM YYYY" disabled={planOnly} {...form.getInputProps('plannedOn')} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 2, sm: 3 }}>
-            <NumberInput label={t('contractors.hoursDone')} min={0} decimalScale={2} disabled={!canExec && !canPlan} {...form.getInputProps('hoursDone')} />
+            <NumberInput data-help="wo.contractors.done" label={t('contractors.hoursDone')} min={0} decimalScale={2} disabled={!canExec && !canPlan} {...form.getInputProps('hoursDone')} />
             <DateInput label={t('contractors.doneOn')} description={t('contractors.doneOnHint')} clearable valueFormat="DD MMM YYYY" maxDate={dayjs().add(1, 'day').toDate()} {...form.getInputProps('doneOn')} />
           </SimpleGrid>
           <Textarea label={t('common.notes')} autosize disabled={planOnly} {...form.getInputProps('notes')} />
-          <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button data-help="wo.contractors.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

@@ -88,7 +88,7 @@ describe('bundle guard: help', () => {
   const help = () => [mantine, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk()];
 
   it('keeps the budgets Help 2 raises', () => {
-    expect(HELP_BUDGETS).toEqual({ codeKb: 25, languageKb: 40 });
+    expect(HELP_BUDGETS).toEqual({ codeKb: 25, languageKb: 110 });
   });
 
   it('passes help in lazy chunks, with only the shell and virtual:cmx-help/meta in the entry', () => {
@@ -117,12 +117,13 @@ describe('bundle guard: help', () => {
     expect(problems).toEqual(['The English and Arabic help text are in one chunk (assets/en-E1.js).']);
   });
 
-  it('refuses a language module over 40 KB gzip', () => {
-    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 40 * KB }), arChunk()])).toEqual([]);
-    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 41 * KB }), arChunk()]))
-      .toEqual(['The English help text is 41 KB gzip; the budget is 40 KB.']);
-    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk({ gzip: 41 * KB })]))
-      .toEqual(['The Arabic help text is 41 KB gzip; the budget is 40 KB.']);
+  it('refuses a language module over 110 KB gzip', () => {
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 100 * KB }), arChunk({ gzip: 100 * KB })])).toEqual([]);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 110 * KB }), arChunk()])).toEqual([]);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 111 * KB }), arChunk()]))
+      .toEqual(['The English help text is 111 KB gzip; the budget is 110 KB.']);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk({ gzip: 111 * KB })]))
+      .toEqual(['The Arabic help text is 111 KB gzip; the budget is 110 KB.']);
   });
 
   it('refuses help code over 25 KB gzip, summed over the lazy chunks but for the first load and the two languages', () => {
@@ -133,8 +134,8 @@ describe('bundle guard: help', () => {
   });
 
   it('measures the raw size when a chunk has no gzip figure', () => {
-    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: undefined, size: 41 * KB }), arChunk()]))
-      .toEqual(['The English help text is 41 KB gzip; the budget is 40 KB.']);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: undefined, size: 111 * KB }), arChunk()]))
+      .toEqual(['The English help text is 111 KB gzip; the budget is 110 KB.']);
   });
 
   it('says when the English help text chunk is missing, but only once the bundle holds help code', () => {

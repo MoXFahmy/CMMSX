@@ -44,7 +44,7 @@ export function PlanPanel({ owner, id, siteId, assetLabel, canEdit }: { owner: O
     <Card>
       <Group justify="space-between" mb="xs" wrap="wrap">
         <div><Title order={5}>{t('safety.plan.title')}</Title><Text fz="sm" c="dimmed">{t(owner === 'asset' ? 'safety.plan.assetHint' : 'safety.plan.templateHint')}</Text></div>
-        {canEdit && aiOn(ai) && <Button size="xs" variant="light" color="violet" leftSection={<IconSparkles size={14} />} onClick={() => setSuggest(true)}>{t('safety.suggest.button')}</Button>}
+        {canEdit && aiOn(ai) && <Button size="xs" variant="light" color="violet" leftSection={<IconSparkles size={14} />} data-help="asset.safety.suggest" onClick={() => setSuggest(true)}>{t('safety.suggest.button')}</Button>}
       </Group>
       <Stack gap="md">
         <PlanSection title={t('safety.plan.hazards')} empty={t('safety.plan.noHazards')} items={planOf(items, 'hazard')} canEdit={canEdit} onRemove={remove}
@@ -52,7 +52,7 @@ export function PlanPanel({ owner, id, siteId, assetLabel, canEdit }: { owner: O
         <PlanSection title={t('safety.plan.permitTypes')} empty={t('safety.plan.noPermitTypes')} items={planOf(items, 'permitType')} canEdit={canEdit} onRemove={remove}
           adder={canEdit && <TypeAdder held={items} onAdd={add} />} />
         {owner === 'asset' && siteId && (
-          <PlanSection title={t('safety.plan.points')} empty={t('safety.plan.noPoints')} items={planOf(items, 'isolationPoint')} canEdit={canEdit} onRemove={remove}
+          <PlanSection helpProps={{ 'data-help': 'asset.safety.points' }} title={t('safety.plan.points')} empty={t('safety.plan.noPoints')} items={planOf(items, 'isolationPoint')} canEdit={canEdit} onRemove={remove}
             adder={canEdit && <PointAdder held={items} siteId={siteId} assetId={id} onAdd={add} onNew={() => setCreating(true)} />} />
         )}
       </Stack>
@@ -64,12 +64,12 @@ export function PlanPanel({ owner, id, siteId, assetLabel, canEdit }: { owner: O
 }
 
 /** One kind of item in the plan: each with its words, who added it and, for a point, "On another site" and "Used by live permits". */
-function PlanSection({ title, empty, items, canEdit, onRemove, adder }: {
-  title: string; empty: string; items: PlanItem[]; canEdit: boolean; onRemove: (i: PlanItem) => void; adder: React.ReactNode;
+function PlanSection({ title, empty, items, canEdit, onRemove, adder, helpProps }: {
+  title: string; empty: string; items: PlanItem[]; canEdit: boolean; onRemove: (i: PlanItem) => void; adder: React.ReactNode; helpProps?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();
   return (
-    <Stack gap={6}>
+    <Stack gap={6} {...helpProps}>
       <Text fw={600} fz="sm">{title}</Text>
       {items.length === 0 && <Text fz="sm" c="dimmed">{empty}</Text>}
       {items.map((i) => {
@@ -135,5 +135,5 @@ export function PointAdder({ held, siteId, assetId, onAdd, onNew }: { held: Held
   const points = (data ?? []).filter((p) => !have.has(p.id)).sort((a, b) => Number(!!assetId && b.assetId === assetId) - Number(!!assetId && a.assetId === assetId));
   return <Adder label={t('safety.plan.addPoint')} options={points.map((p) => ({ value: p.id, label: `${p.code} · ${pick(p.where, p.whereAr)}` }))}
     onPick={(id) => onAdd({ isolationPointId: id, fromAi: false })}
-    extra={onNew && <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={onNew}>{t('safety.plan.newPoint')}</Button>} />;
+    extra={onNew && <Button data-help="asset.safety.new-point" size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={onNew}>{t('safety.plan.newPoint')}</Button>} />;
 }

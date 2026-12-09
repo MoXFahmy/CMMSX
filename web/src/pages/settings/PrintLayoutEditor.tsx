@@ -121,12 +121,12 @@ export function PrintLayoutEditor({ initial, onClose }: { initial: PrintLayout; 
   };
 
   return (
-    <Modal opened onClose={onClose} size="90rem" title={l.id ? t('print.editLayout') : t('print.newLayout')}>
+    <Modal data-help="settings.print.editor" opened onClose={onClose} size="90rem" title={l.id ? t('print.editLayout') : t('print.newLayout')}>
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 6 }}>
           <Stack gap="sm">
             <TextInput label={t('common.name')} required maxLength={60} value={l.name} onChange={(e) => set({ name: e.currentTarget.value })} />
-            <Checkbox label={t('print.isDefault')} description={t('print.isDefaultHint')} checked={l.isDefault} onChange={(e) => set({ isDefault: e.currentTarget.checked })} />
+            <Checkbox data-help="settings.print.default" label={t('print.isDefault')} description={t('print.isDefaultHint')} checked={l.isDefault} onChange={(e) => set({ isDefault: e.currentTarget.checked })} />
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
               <Select label={t('print.site')} placeholder={t('print.anySite')} disabled={l.isDefault} clearable searchable data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
                 value={l.siteId ?? null} onChange={(v) => set({ siteId: v })} />
@@ -146,13 +146,13 @@ export function PrintLayoutEditor({ initial, onClose }: { initial: PrintLayout; 
               <>
                 <Group gap="lg">
                   <SegmentedControl data={PAPER_SIZES.map((s) => ({ value: s, label: s }))} value={l.paperSize ?? 'A4'} onChange={(v) => set({ paperSize: v as PrintLayout['paperSize'] })} />
-                  <Switch label={t('print.showLogo')} checked={l.showLogo} onChange={(e) => set({ showLogo: e.currentTarget.checked })} />
+                  <Switch data-help="settings.print.logo" label={t('print.showLogo')} checked={l.showLogo} onChange={(e) => set({ showLogo: e.currentTarget.checked })} />
                 </Group>
                 {text('headerText', t('print.headerText'), 1, 500)}
                 {text('footerText', t('print.footerText'), 1, 500)}
                 {text('terms', t('print.terms'), 2, 4000)}
                 <Title order={6} mt="xs">{t('print.blocksTitle')}</Title>
-                <Stack gap={6}>
+                <Stack data-help="settings.print.blocks" gap={6}>
                   {blocksInOrder(l, true).map((b, i, all) => {
                     const catalogue = PAPER_BLOCKS[paper].find((x) => x.key === b.key);
                     const carriesFixed = fixed.some((f) => f.startsWith(`${b.key}.`));
@@ -185,11 +185,11 @@ export function PrintLayoutEditor({ initial, onClose }: { initial: PrintLayout; 
             )}
             <Group justify="flex-end" mt="sm">
               <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-              <Button onClick={() => void save()} loading={saving} disabled={!l.name.trim()}>{t('common.save')}</Button>
+              <Button data-help="settings.print.save" onClick={() => void save()} loading={saving} disabled={!l.name.trim()}>{t('common.save')}</Button>
             </Group>
           </Stack>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, lg: 6 }}>
+        <Grid.Col data-help="settings.print.preview" span={{ base: 12, lg: 6 }}>
           <Text fz="sm" fw={600} mb={6}>{t('print.preview')}</Text>
           <Preview layout={l} />
         </Grid.Col>

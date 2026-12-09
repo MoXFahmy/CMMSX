@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "asset-components",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["assets.create"],
+  "title": { "en": "Add components under an asset", "ar": "أضف مكونات تحت أصل" },
+  "summary": {
+    "en": "Add a component, such as a motor, under the asset it belongs to. Then the asset's costs can include its components' costs.",
+    "ar": "أضف مكوّنًا، مثل محرك، تحت الأصل الذي يتبعه. وبعدها يمكن أن تشمل تكاليف الأصل تكاليف مكوناته."
+  },
+  "keywords": {
+    "en": ["component", "add component", "sub-asset", "child asset", "parent asset", "asset tree", "hierarchy", "motor", "gearbox"],
+    "ar": ["مكوّن", "إضافة مكوّن", "أصل فرعي", "أصل تابع", "الأصل الرئيسي", "شجرة الأصول", "التسلسل", "محرك", "علبة التروس"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "asset.tab.components",
+      "text": { "en": "Open the asset and select **[[assets.components]]**.",
+                "ar": "افتح الأصل واختر **[[assets.components]]**." } },
+    { "shot": "tab", "anchor": "asset.components.add",
+      "text": { "en": "Press **[[assets.addComponent]]**.",
+                "ar": "اضغط **[[assets.addComponent]]**." } },
+    { "shot": "form", "anchor": "asset.form.number",
+      "text": { "en": "Type the component's **[[assets.number]]** and name, such as Motor M-31.",
+                "ar": "اكتب **[[assets.number]]** للمكوّن واسمه، مثل محرك M-31." } },
+    { "shot": "parent", "anchor": "asset.form.parent", "note": "info",
+      "text": { "en": "**[[assets.parent]]** already holds the asset you started from. Its **[[locations.site]]** and **[[wo.location]]** are copied too.",
+                "ar": "يحمل **[[assets.parent]]** بالفعل الأصل الذي بدأت منه، ويُنسخ منه **[[locations.site]]** و**[[wo.location]]** أيضًا." } },
+    { "shot": "form", "anchor": "asset.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top.",
+                "ar": "اضغط **[[common.create]]** أعلى الصفحة." } },
+    { "shot": "tree", "anchor": "asset.tab.components", "note": "info",
+      "text": { "en": "Back on the asset, **[[assets.components]]** lists the new component. Its costs can show with the asset's under **[[costs.tab]]**.",
+                "ar": "بالعودة إلى الأصل، يعرض **[[assets.components]]** المكوّن الجديد. ويمكن أن تظهر تكاليفه مع تكاليف الأصل في **[[costs.tab]]**." } }
+  ],
+  "related": ["asset-add", "asset-overview", "asset-history", "asset-edit-move"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "parent": "asset-components-parent" },
+    "start": "/assets/{parent}",
+    "shots": [
+      { "id": "tab", "do": [["tab", "components"]] },
+      { "id": "form", "do": [["click", "asset.components.add"], ["fill", "asset.form.number", "M-31"], ["fill", "asset.form.name", { "en": "Motor M-31", "ar": "محرك M-31" }]] },
+      { "id": "parent", "do": [["scroll", "asset.form.parent"]] },
+      { "id": "tree", "do": [["click", "asset.form.save"], ["wait", "asset.page.actions"], ["goto", "/assets/{parent}"], ["tab", "components"]] }
+    ]
+  }
+}

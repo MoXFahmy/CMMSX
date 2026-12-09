@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "pur-receive",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/purchasing/orders/:id"],
+  "permissions": ["purchasing.receive"],
+  "title": { "en": "Receive a purchase order", "ar": "استلم أمر شراء" },
+  "summary": {
+    "en": "Record the goods that arrived on a purchase order, in full or in part, so they go into stock.",
+    "ar": "سجّل البضاعة التي وصلت على أمر شراء، كاملة أو جزءًا منها، لتدخل المخزون."
+  },
+  "keywords": {
+    "en": ["receive goods", "goods receipt", "delivery", "delivery note", "partial delivery", "receive order", "post receipt", "into stock", "goods arrived", "purchase order"],
+    "ar": ["استلام البضاعة", "إذن استلام", "توريد", "إذن التسليم", "استلام جزئي", "استلام الأمر", "ترحيل الاستلام", "إدخال المخزون", "وصول البضاعة", "أمر شراء"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "pur.order.receive",
+      "text": { "en": "When the goods arrive, press **[[po.receive]]** on the purchase order. It shows on approved orders.",
+                "ar": "عند وصول البضاعة، اضغط زر **[[po.receive]]** في أمر الشراء. ويظهر الزر في الأوامر المعتمدة." } },
+    { "shot": "form", "anchor": "pur.receive.date",
+      "text": { "en": "Check **[[po.receivedOn]]**. It starts at today and takes no later date.",
+                "ar": "تحقق من حقل **[[po.receivedOn]]**. يبدأ بتاريخ اليوم، ولا يقبل تاريخًا لاحقًا." } },
+    { "shot": "form", "anchor": "pur.receive.note",
+      "text": { "en": "Fill in **[[po.deliveryNote]]** with the number on the supplier's delivery note.",
+                "ar": "املأ حقل **[[po.deliveryNote]]** برقم إذن التسليم الوارد من المورد." } },
+    { "shot": "form", "anchor": "pur.receive.qty",
+      "text": { "en": "In **[[po.receiveNow]]**, fill in what arrived on each line. Part of the **[[po.outstanding]]** quantity is fine, such as 4 of 6.",
+                "ar": "في عمود **[[po.receiveNow]]**، املأ الكمية التي وصلت لكل سطر. ويصح استلام جزء من الكمية في عمود **[[po.outstanding]]**، مثل 4 من 6." } },
+    { "shot": "form", "anchor": "pur.receive.post",
+      "text": { "en": "Press **[[po.postReceipt]]**. The parts go into the store under **[[po.deliverTo]]**.",
+                "ar": "اضغط زر **[[po.postReceipt]]**. فتدخل القطع المخزن المحدد في عمود **[[po.deliverTo]]**." } },
+    { "shot": "posted", "anchor": "pur.order.receive", "note": "info",
+      "text": { "en": "The rest stays open on the order. When it arrives, press **[[po.receive]]** again.",
+                "ar": "يبقى الباقي مفتوحًا على الأمر. وعند وصوله، اضغط زر **[[po.receive]]** مرة أخرى." } }
+  ],
+  "related": ["inv-receive", "pur-order", "tech-receive", "pur-send"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "order": "pur-receive-approved" },
+    "start": "/purchasing/orders/{order}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/purchasing/orders/{order}"], ["wait", "pur.order.receive"]] },
+      { "id": "form", "do": [
+        ["click", "pur.order.receive"],
+        ["wait", "pur.receive.post"],
+        ["fill", "pur.receive.note", "DN-4471"],
+        ["fill", "pur.receive.qty", "4"]
+      ], "crop": "modal" },
+      { "id": "posted", "do": [["click", "pur.receive.post"], ["gone", "pur.receive.post"], ["wait", "pur.order.receive"]] }
+    ]
+  }
+}

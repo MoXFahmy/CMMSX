@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "pur-approve",
+  "kind": "task",
+  "device": "desktop",
+  "module": "approvals",
+  "roles": ["engineer", "admin"],
+  "since": "0.46.0",
+  "routes": ["/approvals", "/purchasing/requests/:id", "/purchasing/orders/:id"],
+  "permissions": ["purchasing.approveRequests", "purchasing.approve"],
+  "title": { "en": "Approve requests and orders", "ar": "اعتمد الطلبات والأوامر" },
+  "summary": {
+    "en": "Approve or return the purchase requests and orders that wait for your decision.",
+    "ar": "اعتمد طلبات الشراء وأوامره التي تنتظر قرارك، أو أعِدها."
+  },
+  "keywords": {
+    "en": ["approve", "approval", "my approvals", "approve request", "approve order", "return", "send back", "approval limit", "approval levels", "purchase order", "purchase request"],
+    "ar": ["اعتماد", "الاعتماد", "اعتماداتي", "اعتماد طلب", "اعتماد أمر", "إعادة", "إرجاع الطلب", "حد الاعتماد", "مستويات الاعتماد", "أمر شراء", "طلب شراء"]
+  },
+  "steps": [
+    { "shot": "mine", "anchor": "appr.list.first",
+      "text": { "en": "On **[[myApprovals.title]]**, each row waits for your decision. Select its number to see it in full.",
+                "ar": "في صفحة **[[myApprovals.title]]**، ينتظر كل سطر قرارك. اختر رقمه لتراه كاملًا." } },
+    { "shot": "mine", "anchor": "appr.list.approve",
+      "text": { "en": "Press **[[po.approve]]** to approve a row from here, or **[[pr.reject]]** to send it back with a reason.",
+                "ar": "اضغط زر **[[po.approve]]** لاعتماد السطر من هنا، أو زر **[[pr.reject]]** لإعادته مع ذكر السبب." } },
+    { "shot": "request", "anchor": "pur.request.approve",
+      "text": { "en": "On a request's page, press **[[pr.approve]]**. The buyer can then order its lines.",
+                "ar": "في صفحة الطلب، اضغط زر **[[pr.approve]]**. ويمكن للمشتري بعدها طلب بنوده." } },
+    { "shot": "order", "anchor": "pur.order.approve",
+      "text": { "en": "On an order's page, press **[[po.approve]]**. The goods can then be received against it.",
+                "ar": "في صفحة الأمر، اضغط زر **[[po.approve]]**. ويمكن بعدها استلام البضاعة مقابله." } },
+    { "shot": null, "noShot": "The sample organization has no approval levels, so the Approval panel is not pictured.", "note": "info",
+      "text": { "en": "With approval levels set up, the order's **[[approvals.panelTitle]]** section shows each step and who it waits for.",
+                "ar": "إذا ضُبطت مستويات الاعتماد، يعرض قسم **[[approvals.panelTitle]]** في صفحة الأمر كل خطوة ومن تنتظره." } },
+    { "shot": "order", "note": "info",
+      "text": { "en": "Nobody approves a request they raised. An order above your **[[settings.approvalLimit]]** waits for someone with a higher limit.",
+                "ar": "لا يعتمد أحد طلبًا قدّمه بنفسه. والأمر الذي تتجاوز قيمته الحدَّ المسجّل لك في حقل **[[settings.approvalLimit]]** ينتظر من له حد أعلى." } }
+  ],
+  "related": ["pur-request", "pur-overview", "pur-proposal", "inv-undo", "pur-levels"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "request": "pur-approve-request", "order": "pur-approve-order" },
+    "start": "/approvals",
+    "shots": [
+      { "id": "mine", "do": [["goto", "/approvals"], ["wait", "appr.list.approve"]] },
+      { "id": "request", "do": [["goto", "/purchasing/requests/{request}"], ["wait", "pur.request.approve"]] },
+      { "id": "order", "do": [["goto", "/purchasing/orders/{order}"], ["wait", "pur.order.approve"]] }
+    ]
+  }
+}

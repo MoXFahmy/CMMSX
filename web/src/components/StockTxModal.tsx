@@ -112,10 +112,10 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
     <Modal opened={opened} onClose={onClose} title={t(`inv.tx.${kind}`)} size="lg">
       <form onSubmit={submit}>
         <Stack>
-          <PartPicker label={t('inv.part')} required value={v.partId} initial={defaults?.part} storeId={kind === 'transfer' ? null : v.storeId} assetId={defaults?.assetId}
+          <PartPicker helpProps={{ 'data-help': 'inv.tx.part' }} label={t('inv.part')} required value={v.partId} initial={defaults?.part} storeId={kind === 'transfer' ? null : v.storeId} assetId={defaults?.assetId}
             onChange={(id, p) => { form.setFieldValue('partId', id); setPart(p); form.setFieldValue('unitCost', ''); }} error={form.errors.partId} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Select label={kind === 'transfer' ? t('inv.fromStore') : t('inv.store')} required data={storeOpts} {...form.getInputProps('storeId')} searchable />
+            <Select data-help="inv.tx.store" label={kind === 'transfer' ? t('inv.fromStore') : t('inv.store')} required data={storeOpts} {...form.getInputProps('storeId')} searchable />
             {kind === 'transfer'
               ? <Select label={t('inv.toStore')} required data={toOpts} {...form.getInputProps('toStoreId')} searchable />
               : <DateInput label={t('inv.date')} required maxDate={new Date()} valueFormat="DD MMM YYYY" {...form.getInputProps('date')} />}
@@ -128,7 +128,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
           )}
           {kind === 'adjust' && <SegmentedControl value={direction} onChange={(x) => setDirection(x as 'add' | 'remove')} data={[{ value: 'remove', label: t('inv.adjustRemove') }, { value: 'add', label: t('inv.adjustAdd') }]} />}
           <SimpleGrid cols={{ base: 1, sm: kind === 'receive' ? 2 : 1 }}>
-            <NumberInput label={`${t('inv.quantity')}${detail ? ` (${detail.unitOfMeasure})` : ''}`} required min={0} decimalScale={3} {...form.getInputProps('quantity')}
+            <NumberInput data-help="inv.tx.qty" label={`${t('inv.quantity')}${detail ? ` (${detail.unitOfMeasure})` : ''}`} required min={0} decimalScale={3} {...form.getInputProps('quantity')}
               description={onHand !== undefined && kind !== 'receive' ? t('inv.onHandInStore', { qty: fmtQty(onHand) }) : undefined} />
             {kind === 'receive' && <NumberInput label={t('inv.unitCost')} required min={0} decimalScale={4} thousandSeparator prefix={currency === 'USD' ? '$' : undefined}
               description={detail ? t('inv.avgCostHint', { cost: fmtPrice(detail.averageCost, currency) }) : undefined} {...form.getInputProps('unitCost')} />}
@@ -137,7 +137,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
             <>
               <SegmentedControl value={target} onChange={(x) => setTarget(x as 'wo' | 'location')} data={[{ value: 'wo', label: t('inv.toWorkOrder') }, { value: 'location', label: t('inv.toLocation') }]} />
               {target === 'wo'
-                ? <WorkOrderPicker label={t('inv.workOrder')} required value={v.workOrderId} initial={defaults?.workOrder} onChange={(x) => form.setFieldValue('workOrderId', x)} error={form.errors.workOrderId} />
+                ? <WorkOrderPicker helpProps={{ 'data-help': 'inv.tx.work-order' }} label={t('inv.workOrder')} required value={v.workOrderId} initial={defaults?.workOrder} onChange={(x) => form.setFieldValue('workOrderId', x)} error={form.errors.workOrderId} />
                 : <Select label={t('inv.location')} required data={locOpts} searchable {...form.getInputProps('locationId')} />}
               {target === 'location' && <CostCentrePicker value={v.costCentreId} onChange={(x) => form.setFieldValue('costCentreId', x)}
                 siteId={(h?.locations ?? []).find((l) => l.id === v.locationId)?.siteId} description={t('costCentres.directHint')} error={form.errors.costCentreId} />}
@@ -173,7 +173,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
           )}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={form.submitting} color={conflict ? 'orange' : undefined}>{conflict ? t(kind === 'transfer' ? (mode === 'ship' ? 'inv.ship.shipAnyway' : 'plan.transferAnyway') : 'plan.issueAnyway') : t(kind === 'transfer' && mode === 'ship' ? 'inv.ship.ship' : `inv.tx.${kind}`)}</Button>
+            <Button data-help="inv.tx.save" type="submit" loading={form.submitting} color={conflict ? 'orange' : undefined}>{conflict ? t(kind === 'transfer' ? (mode === 'ship' ? 'inv.ship.shipAnyway' : 'plan.transferAnyway') : 'plan.issueAnyway') : t(kind === 'transfer' && mode === 'ship' ? 'inv.ship.ship' : `inv.tx.${kind}`)}</Button>
           </Group>
         </Stack>
       </form>

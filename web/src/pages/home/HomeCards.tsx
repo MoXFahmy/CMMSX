@@ -114,7 +114,7 @@ function QuickRequestCard() {
     <Frame title={t('home.cards.quick-request')}>
       <Stack align="flex-start" gap="sm">
         <Text c="dimmed" fz="sm">{t('home.quickRequestText')}</Text>
-        <Button leftSection={<IconAlertTriangle size={16} />} onClick={m.open}>{t('home.reportProblem')}</Button>
+        <Button data-help="home.report-problem" leftSection={<IconAlertTriangle size={16} />} onClick={m.open}>{t('home.reportProblem')}</Button>
       </Stack>
       <RequestFormModal opened={opened} onClose={m.close} />
     </Frame>
@@ -198,7 +198,7 @@ export function RoleHome({ cards }: { cards: HomeCard[] }) {
   const needsDashboard = cards.some((c) => CARD_INFO[c.type].group === 'dashboard');
   const { data } = useDashboard(needsDashboard);
   return (
-    <Stack gap="lg">
+    <Stack data-help="home.cards" gap="lg">
       {/* Keys use the row's place: several roles can each bring a shortcuts card. */}
       {gridRows(cards).map((row, i) => row.length === 1 && CARD_INFO[row[0].type].width === 'full'
         ? <CardView key={`${i}-${row[0].type}`} card={row[0]} dashboard={data} />

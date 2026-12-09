@@ -88,7 +88,8 @@ describe('bundle rules', () => {
  * build files (src/build/, which run in Node), tests and `import type` are exempt (F21). The bundle guard checks the built result.
  */
 const isTest = (path: string) => /\.test\.[^/]+$/.test(path);
-const exempt = (path: string) => path.startsWith('/src/help/') || path.startsWith('/src/build/') || isTest(path);
+// src/test/ holds test-only helpers (such as realAnchors.ts) that only tests import, so they are never bundled.
+const exempt = (path: string) => path.startsWith('/src/help/') || path.startsWith('/src/build/') || path.startsWith('/src/test/') || isTest(path);
 /** Where an import lands: a /src path for `@/` and relative specifiers, else the specifier itself. */
 const target = (path: string, spec: string) =>
   spec.startsWith('@/') ? `/src/${spec.slice(2)}` : spec.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), spec)) : spec;
@@ -127,6 +128,7 @@ describe('help bundle rules', () => {
       "import x from './helpful';",
     ].join('\n'))).toEqual([]);
     expect(['/src/build/helpContent.ts', '/src/help/HelpPages.tsx', '/src/pages/x/Page.test.tsx'].map(exempt)).toEqual([true, true, true]);
+    expect(exempt('/src/test/realAnchors.ts')).toBe(true);
     expect(exempt('/src/App.tsx')).toBe(false);
   });
 

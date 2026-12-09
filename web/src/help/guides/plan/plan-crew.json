@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "plan-crew",
+  "kind": "task",
+  "device": "desktop",
+  "module": "planning",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/planning"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Give a job to a whole crew", "ar": "أسند عملًا إلى طاقم كامل" },
+  "summary": {
+    "en": "Group the planning board by team. Then drag a job onto a team's header to add its members at once.",
+    "ar": "جمّع لوحة التخطيط حسب الفريق. ثم اسحب عملًا إلى صف الفريق لإضافة أعضائه دفعة واحدة."
+  },
+  "keywords": {
+    "en": ["crew", "team", "group by team", "plan a crew", "assign team", "team header", "drag to team", "qualification", "left off", "planning board"],
+    "ar": ["طاقم", "فريق", "تجميع حسب الفريق", "تخطيط الطاقم", "إسناد إلى فريق", "رأس الفريق", "السحب إلى الفريق", "المؤهل", "لم يُضف", "لوحة التخطيط"]
+  },
+  "steps": [
+    { "shot": "grouped", "anchor": "plan.board.group-team",
+      "text": { "en": "On the planning board, turn on **[[planning.groupByTeam]]**.",
+                "ar": "في لوحة التخطيط، فعّل مفتاح **[[planning.groupByTeam]]**." } },
+    { "shot": "team", "anchor": "plan.board.first-team",
+      "text": { "en": "Each team has a header row, with its members below it.",
+                "ar": "لكل فريق صف عنوان، وتحته أعضاؤه." } },
+    { "shot": "trays", "anchor": "plan.board.first-job",
+      "text": { "en": "Drag a job card onto the team's header, on the day you want.",
+                "ar": "اسحب بطاقة العمل إلى صف عنوان الفريق، في اليوم الذي تريده." } },
+    { "shot": null, "noShot": "The result shows only after a drag, which the capture does not make.", "note": "info",
+      "text": { "en": "The team joins the job, with those of its members who work at the job's site.",
+                "ar": "ينضم الفريق إلى العمل، مع أعضائه الذين يعملون في موقع العمل." } },
+    { "shot": null, "noShot": "The message shows only after a drag, which the capture does not make.",
+      "text": { "en": "Anyone who lacks a qualification the job's permits need is left off. The message names them.",
+                "ar": "من يفتقر إلى مؤهل تحتاجه تصاريح هذا العمل لا يُضاف. وتذكر الرسالة أسماءهم." } },
+    { "shot": null, "noShot": "The mark shows only when someone on a job lacks a qualification, so it is not pictured.",
+      "text": { "en": "A red mark on a card means someone on it lacks a qualification a permit needs. Hover over it to read why.",
+                "ar": "تعني العلامة الحمراء على البطاقة أن أحد المسندين إليها يفتقر إلى مؤهل يحتاجه تصريح. مرّر المؤشر فوقها لمعرفة السبب." } }
+  ],
+  "related": ["plan-board", "plan-map", "plan-availability"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "job": "plan-crew-job" },
+    "start": "/planning?group=team",
+    "shots": [
+      { "id": "grouped", "do": [["goto", "/planning?group=team"], ["wait", "plan.board.first-team"]] },
+      { "id": "trays", "do": [["scroll", "plan.board.first-job"]] },
+      { "id": "team", "do": [["scroll", "plan.board.first-team"]] }
+    ]
+  }
+}

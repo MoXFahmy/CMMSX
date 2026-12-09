@@ -9,8 +9,9 @@ import type { Attachment } from '@/api/types';
 import { manualsState, useAiStatus } from '@/components/aiStatus';
 import { confirmDelete } from '@/components/confirm';
 import { fmtBytes, fmtDate, fromNow, notifyError, notifySuccess } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { isWorking } from './fmea';
-import { ProposalReview, ProposalRow, useProposals, useRefreshProposals } from './ProposalsTab';
+import { ProposalReview, ProposalRow, useProposals, useRefreshProposals, withReadyIndex } from './ProposalsTab';
 
 const PDF = 'application/pdf';
 
@@ -28,6 +29,9 @@ export function ManualsTab({ categoryId }: { categoryId: string }) {
   const [busy, setBusy] = useState(false);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const manuals = (data ?? []).filter((a) => a.contentType === PDF);
+  // The Review button is drawn only on Ready readings, so the anchor goes to the first manual that has one.
+  const { data: allReadings } = useProposals({ categoryId });
+  const firstReady = manuals.findIndex((m) => (allReadings ?? []).some((p) => p.attachmentId === m.id && p.status === 'Ready'));
   const upload = async (file: File | null) => {
     if (!file) return;
     setBusy(true);
@@ -45,21 +49,21 @@ export function ManualsTab({ categoryId }: { categoryId: string }) {
         <Text fz="sm" c="dimmed" style={{ flex: '1 1 320px' }}>{t('fmea.manuals.hint')}</Text>
         {canManage && (
           <FileButton accept={PDF} onChange={(f) => void upload(f)}>
-            {(props) => <Button {...props} loading={busy} leftSection={<IconUpload size={16} />}>{t('fmea.manuals.upload')}</Button>}
+            {(props) => <Button {...props} data-help="fmea.manuals.upload" loading={busy} leftSection={<IconUpload size={16} />}>{t('fmea.manuals.upload')}</Button>}
           </FileButton>
         )}
       </Group>
       {isLoading && <Loader size="sm" />}
       {isError && <Text c="red">{t('fmea.loadFailed')}</Text>}
       {data && manuals.length === 0 && <Text c="dimmed">{t('fmea.manuals.none')}</Text>}
-      {manuals.map((a) => <ManualCard key={a.id} file={a} canManage={canManage} onReview={setReviewing} onDeleted={() => qc.invalidateQueries({ queryKey: key })} />)}
+      {manuals.map((a, ai) => <ManualCard key={a.id} index={ai} readyFirst={ai === firstReady} file={a} canManage={canManage} onReview={setReviewing} onDeleted={() => qc.invalidateQueries({ queryKey: key })} />)}
       {reviewing && <ProposalReview id={reviewing} onClose={() => setReviewing(null)} />}
     </Stack>
   );
 }
 
 /** One manual: its file line, "Read with AI" (hidden when AI or manual readings are off, disabled with the reason when this month's are used up) and its readings. */
-function ManualCard({ file, canManage, onReview, onDeleted }: { file: Attachment; canManage: boolean; onReview: (id: string) => void; onDeleted: () => unknown }) {
+function ManualCard({ file, canManage, onReview, onDeleted, index, readyFirst }: { index: number; readyFirst: boolean; file: Attachment; canManage: boolean; onReview: (id: string) => void; onDeleted: () => unknown }) {
   const { t } = useTranslation();
   const { data: status } = useAiStatus();
   const { data: readings } = useProposals({ attachmentId: file.id });
@@ -74,7 +78,7 @@ function ManualCard({ file, canManage, onReview, onDeleted }: { file: Attachment
   const remove = () => confirmDelete(file.fileName, async () => { try { await del(`/attachments/${file.id}`); await onDeleted(); await refresh(); } catch (e) { notifyError(e); } });
   const usedUp = state === 'usedUp' ? t('fmea.manuals.usedUp', { limit: status?.manuals.limit, date: fmtDate(status?.manuals.renewsOn) }) : null;
   return (
-    <Card withBorder padding="sm">
+    <Card {...helpFirst(index, 'fmea.manuals.first')} withBorder padding="sm">
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
@@ -105,7 +109,7 @@ function ManualCard({ file, canManage, onReview, onDeleted }: { file: Attachment
         {readings && readings.length > 0 && (
           <Stack gap={6}>
             <Text fz="xs" fw={600} c="dimmed">{t('fmea.manuals.readings')}</Text>
-            {readings.map((r) => <ProposalRow key={r.id} row={r} canManage={canManage} showFile={false} onReview={onReview} />)}
+            {withReadyIndex(readings, readyFirst ? 0 : 1)?.map(([r, ri]) => <ProposalRow key={r.id} index={ri} row={r} canManage={canManage} showFile={false} onReview={onReview} />)}
           </Stack>
         )}
       </Stack>

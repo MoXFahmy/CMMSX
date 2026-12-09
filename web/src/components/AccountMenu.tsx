@@ -20,7 +20,7 @@ export function AccountMenuItems({ email, inVisit, techView, helpDot, colorSchem
   return (
     <>
       {!inVisit && <Menu.Label>{email}</Menu.Label>}
-      <Box px="sm" py={6}><LanguageSwitch /></Box>
+      <Box data-help="account.menu.language" px="sm" py={6}><LanguageSwitch /></Box>
       {onToggleColorScheme && (
         <Menu.Item hiddenFrom="xs" leftSection={colorScheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />} onClick={onToggleColorScheme}>
           {t('common.toggleColorScheme')}
@@ -28,10 +28,10 @@ export function AccountMenuItems({ email, inVisit, techView, helpDot, colorSchem
       )}
       {!inVisit && (
         <>
-          <Menu.Item leftSection={<IconKey size={16} />} onClick={onPassword}>{t('common.changePassword')}</Menu.Item>
-          <Menu.Item leftSection={<IconMail size={16} />} onClick={onEmail}>{t('email.myTitle')}</Menu.Item>
-          <Menu.Item leftSection={<IconDevices size={16} />} onClick={onDevices}>{t('devices.title')}</Menu.Item>
-          <Menu.Item leftSection={<IconShieldLock size={16} />} component={Link} to="/account/two-step">{t('twoStep.title')}</Menu.Item>
+          <Menu.Item data-help="account.menu.password" leftSection={<IconKey size={16} />} onClick={onPassword}>{t('common.changePassword')}</Menu.Item>
+          <Menu.Item data-help="account.menu.email" leftSection={<IconMail size={16} />} onClick={onEmail}>{t('email.myTitle')}</Menu.Item>
+          <Menu.Item data-help="account.menu.devices" leftSection={<IconDevices size={16} />} onClick={onDevices}>{t('devices.title')}</Menu.Item>
+          <Menu.Item data-help="account.menu.two-step" leftSection={<IconShieldLock size={16} />} component={Link} to="/account/two-step">{t('twoStep.title')}</Menu.Item>
         </>
       )}
       <Menu.Item component={Link} to="/help" data-help="shell.help-menu" leftSection={<IconHelp size={16} />}

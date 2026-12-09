@@ -55,11 +55,11 @@ export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
       <form onSubmit={submit}><Stack gap="sm">
         <Text fz="sm" c="dimmed">{t(unit ? 'qual.tools.checkoutHintUnit' : 'qual.tools.checkoutHint')}</Text>
         {!unit && <Select label={t('qual.tools.checkoutUnit')} required searchable data={unitOptions(units, siteStoreCodes)} nothingFoundMessage={t('common.noRecords')} {...form.getInputProps('unitId')} />}
-        <Select label={t('qual.tools.checkoutPerson')} clearable searchable data={(people ?? []).map((e) => ({ value: e.id, label: e.fullName }))} {...form.getInputProps('employeeId')} />
+        <Select data-help="inv.tools.to" label={t('qual.tools.checkoutPerson')} clearable searchable data={(people ?? []).map((e) => ({ value: e.id, label: e.fullName }))} {...form.getInputProps('employeeId')} />
         {!job && <WorkOrderPicker siteId={toolSiteId} label={t('qual.tools.checkoutJob')} value={form.values.workOrderId} onChange={(v) => form.setFieldValue('workOrderId', v)} />}
-        <DateTimePicker label={t('qual.tools.dueBack')} description={t('qual.tools.dueBackHint')} clearable {...form.getInputProps('dueBackAt')} />
+        <DateTimePicker data-help="inv.tools.due" label={t('qual.tools.dueBack')} description={t('qual.tools.dueBackHint')} clearable {...form.getInputProps('dueBackAt')} />
         <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('qual.tools.checkout')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="inv.tools.save" type="submit">{t('qual.tools.checkout')}</Button></Group>
       </Stack></form>
     </Modal>
   );

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "inv-levels",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper", "engineer"],
+  "since": "0.46.0",
+  "routes": ["/inventory/stock-levels", "/inventory/parts/:id"],
+  "permissions": ["inventory.manage"],
+  "title": { "en": "Set min, max and reorder points", "ar": "اضبط الحد الأدنى والأقصى ونقطة إعادة الطلب" },
+  "summary": {
+    "en": "Set a part's min, re-order and max levels for each store, and check the levels worked out from past use.",
+    "ar": "اضبط الحد الأدنى ومستوى إعادة الطلب والحد الأقصى للقطعة في كل مخزن، وراجع المستويات المحسوبة من الاستهلاك السابق."
+  },
+  "keywords": {
+    "en": ["stock levels", "min", "max", "re-order point", "reorder level", "minimum stock", "maximum stock", "recommended levels", "stock optimisation", "propose levels", "explain"],
+    "ar": ["مستويات المخزون", "الحد الأدنى", "الحد الأقصى", "نقطة إعادة الطلب", "مستوى إعادة الطلب", "المخزون الأدنى", "المخزون الأقصى", "المستويات الموصى بها", "تحسين المخزون", "اقتراح المستويات", "اشرح"]
+  },
+  "steps": [
+    { "shot": "part", "anchor": "inv.part-page.tab-levels",
+      "text": { "en": "On the part's page, select **[[inv.stockLevels]]**. Each store shows its **[[inv.min]]**, **[[inv.reorderAt]]** and **[[inv.max]]**.",
+                "ar": "في صفحة القطعة، اختر تبويب **[[inv.stockLevels]]**. ويعرض كل مخزن أعمدة **[[inv.min]]** و**[[inv.reorderAt]]** و**[[inv.max]]**." } },
+    { "shot": "menu", "anchor": "inv.part-page.actions",
+      "text": { "en": "Press **⋯**, then select **[[common.edit]]**.",
+                "ar": "اضغط زر **⋯**، ثم اختر خيار **[[common.edit]]**." } },
+    { "shot": "edit", "anchor": "inv.part.min",
+      "text": { "en": "For each store, fill in **[[inv.min]]**, **[[inv.reorderAt]]** and **[[inv.max]]**, then press **[[common.saveChanges]]**. At or below **[[inv.reorderAt]]**, the part joins the re-order proposal.",
+                "ar": "املأ لكل مخزن حقول **[[inv.min]]** و**[[inv.reorderAt]]** و**[[inv.max]]**، ثم اضغط زر **[[common.saveChanges]]**. وعندما يبلغ الرصيد قيمة حقل **[[inv.reorderAt]]** أو ينخفض عنها، تدخل القطعة في مقترح إعادة الطلب." } },
+    { "shot": "all", "anchor": "inv.levels.table",
+      "text": { "en": "On **[[inv.tabs.stock-levels]]**, compare **[[stock.col.now]]** with **[[stock.col.recommended]]**, the levels worked out from past use.",
+                "ar": "في تبويب **[[inv.tabs.stock-levels]]**، قارن عمود **[[stock.col.now]]** بعمود **[[stock.col.recommended]]**، أي المستويات المحسوبة من الاستهلاك السابق." } },
+    { "shot": "why", "anchor": "inv.levels.explain",
+      "text": { "en": "Select a row to see how its levels were worked out. Press **[[stock.explain]]** to have it put in plain words.",
+                "ar": "اختر سطرًا لترى كيف حُسبت مستوياته. واضغط زر **[[stock.explain]]** لتحصل على شرح بكلمات بسيطة." } },
+    { "shot": "all", "anchor": "inv.levels.propose",
+      "text": { "en": "Tick the rows to change, then press the propose button. By default, another person allowed to approve decides each change.",
+                "ar": "ضع علامة على السطور التي تريد تغييرها، ثم اضغط زر الاقتراح. ويقرر كل تغيير افتراضيًا شخص آخر له صلاحية الاعتماد." } },
+    { "shot": "all", "anchor": "inv.levels.recalculate", "note": "info",
+      "text": { "en": "**[[stock.recalculate]]** works out the recommended levels again for every part in the organization.",
+                "ar": "يعيد زر **[[stock.recalculate]]** حساب المستويات الموصى بها لكل القطع في المؤسسة." } }
+  ],
+  "related": ["inv-undo", "inv-part", "pur-proposal", "inv-shortages"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "inv-levels-part" },
+    "start": "/inventory/parts/{part}",
+    "shots": [
+      { "id": "part", "do": [["goto", "/inventory/parts/{part}"], ["tab", "stock"], ["wait", "inv.part-page.levels"]] },
+      { "id": "menu", "do": [["open", "inv.part-page.actions"], ["wait", "inv.part-page.edit"]], "crop": "page" },
+      { "id": "edit", "do": [
+        ["open", "inv.part-page.edit"],
+        ["wait", "inv.part.min"],
+        ["fill", "inv.part.min", "2"],
+        ["fill", "inv.part.reorder", "4"],
+        ["fill", "inv.part.max", "10"]
+      ] },
+      { "id": "all", "do": [
+        ["click", "inv.part.save"],
+        ["wait", "inv.part-page.levels"],
+        ["goto", "/inventory/stock-levels"],
+        ["wait", "inv.levels.first"]
+      ] },
+      { "id": "why", "do": [["open", "inv.levels.first"], ["wait", "inv.levels.explain"]], "crop": "page" }
+    ]
+  }
+}

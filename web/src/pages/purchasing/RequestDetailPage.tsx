@@ -45,10 +45,10 @@ export function RequestDetailPage() {
       <PageHeader crumbs={[{ label: t('pr.title'), to: '/purchasing/requests' }, { label: r.number }]} title={<CodeText>{r.number}</CodeText>} badge={<RequestStatusBadge status={r.status} />}
         subtitle={<>{r.siteName} · {r.requestedByName}{r.neededBy && ` · ${t('pr.neededBy')} ${fmtDate(r.neededBy)}`}</>}
         actions={<>
-          {a.submit && <Button leftSection={<IconSend size={16} />} onClick={() => act('submit', t('pr.submitted'))}>{t('pr.submit')}</Button>}
-          {a.approve && <Button leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
+          {a.submit && <Button data-help="pur.request.submit" leftSection={<IconSend size={16} />} onClick={() => act('submit', t('pr.submitted'))}>{t('pr.submit')}</Button>}
+          {a.approve && <Button data-help="pur.request.approve" leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
           {a.reject && <Button leftSection={<IconArrowBackUp size={16} />} variant="default" onClick={() => setReason({ kind: 'reject', text: '' })}>{t('pr.reject')}</Button>}
-          {a.order && <Button leftSection={<IconShoppingCartPlus size={16} />} onClick={() => setOrdering(true)}>{t('pr.order')}</Button>}
+          {a.order && <Button data-help="pur.request.order" leftSection={<IconShoppingCartPlus size={16} />} onClick={() => setOrdering(true)}>{t('pr.order')}</Button>}
           {(a.edit || a.cancel || a.delete || a.close) && (
             <Menu position="bottom-end">
               <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
@@ -106,7 +106,7 @@ export function RequestDetailPage() {
               {r.comments.length === 0 && <Text fz="sm" c="dimmed">{t('pr.noComments')}</Text>}
               {r.comments.map((c) => <Stack key={c.id} gap={0}><Text fz="xs" c="dimmed">{c.userName} · {fmtDateTime(c.createdAt)}</Text><Text fz="sm" style={{ whiteSpace: 'pre-wrap' }}>{c.body}</Text></Stack>)}
               {a.comment && <Group align="flex-end" gap="xs" mt="xs">
-                <Textarea style={{ flex: 1 }} autosize minRows={1} placeholder={t('pr.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+                <Textarea data-help="pur.request.comment" style={{ flex: 1 }} autosize minRows={1} placeholder={t('pr.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
                 <Button disabled={!comment.trim()} onClick={async () => { if (await act('comments', t('common.saved'), { body: comment })) setComment(''); }}>{t('pr.post')}</Button>
               </Group>}
             </Stack>

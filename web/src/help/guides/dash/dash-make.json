@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "dash-make",
+  "kind": "task",
+  "device": "desktop",
+  "module": "dashboards",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/dashboards"],
+  "permissions": ["dashboards.manage"],
+  "title": { "en": "Make a dashboard", "ar": "أنشئ لوحة متابعة" },
+  "summary": {
+    "en": "Create a dashboard of your own, share it with roles, then add the widgets it shows.",
+    "ar": "أنشئ لوحة متابعة خاصة بك، وشاركها مع أدوار تختارها، ثم أضف العناصر التي تعرضها."
+  },
+  "keywords": {
+    "en": ["dashboard", "new dashboard", "create dashboard", "board", "share", "share with roles", "widgets", "kpi", "wallboard", "screen"],
+    "ar": ["لوحة متابعة", "لوحة جديدة", "إنشاء لوحة", "مشاركة", "مشاركة مع أدوار", "عناصر", "مؤشرات الأداء", "شاشة عرض", "لوحة معلومات"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "shell.nav",
+      "text": { "en": "Select **[[nav.dashboards]]** in the menu, under **[[nav.insights]]**.",
+                "ar": "اختر **[[nav.dashboards]]** من القائمة ضمن **[[nav.insights]]**." } },
+    { "shot": "list", "anchor": "dash.list.new",
+      "text": { "en": "Press **[[dashboards.new]]**.",
+                "ar": "اضغط **[[dashboards.new]]**." } },
+    { "shot": "form", "anchor": "dash.form.name",
+      "text": { "en": "Type a name that tells people what the dashboard is for.",
+                "ar": "اكتب اسمًا يوضّح للآخرين الغرض من اللوحة." } },
+    { "shot": "form", "anchor": "dash.form.save",
+      "text": { "en": "Press **[[common.create]]**. The new dashboard opens, ready to edit.",
+                "ar": "اضغط **[[common.create]]**، فتُفتح اللوحة الجديدة جاهزة للتعديل." } },
+    { "shot": "editor", "anchor": "dash.form.share", "note": "info",
+      "text": { "en": "Select roles in **[[dashboards.shareWith]]** to share it. People in those roles see it with their own sites and permissions, but only you and administrators can change it.",
+                "ar": "اختر أدوارًا في **[[dashboards.shareWith]]** لمشاركتها. يراها أصحاب هذه الأدوار، كلٌّ بحسب مواقعه وصلاحياته، ولا يعدّلها إلا أنت ومسؤولو النظام." } },
+    { "shot": "editor", "anchor": "dash.edit.add",
+      "text": { "en": "Press **[[dashboards.addWidget]]** to choose what the dashboard shows.",
+                "ar": "اضغط **[[dashboards.addWidget]]** لتختار ما تعرضه اللوحة." } },
+    { "shot": "editor", "anchor": "dash.edit.done",
+      "text": { "en": "Press **[[common.save]]** to keep its widgets and sharing.",
+                "ar": "اضغط **[[common.save]]** لحفظ عناصرها وإعدادات المشاركة." } }
+  ],
+  "related": ["dash-cards", "home-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/dashboards",
+    "shots": [
+      { "id": "list", "do": [["wait", "dash.list.new"]], "crop": "page" },
+      { "id": "form", "do": [["open", "dash.list.new"], ["fill", "dash.form.name", "DB-07"]], "crop": "modal" },
+      { "id": "editor", "do": [["click", "dash.form.save"], ["wait", "dash.edit.add"]] }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ import { IconLayoutDashboard, IconPlus, IconTrash } from '@tabler/icons-react';
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { PageHeader } from '@/components/PageHeader';
+import { helpFirst } from '@/help/shell/anchor';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { createDashboard, deleteDashboard, listDashboards, MAX_NAME, type DashboardSummary } from './dashboards';
 
@@ -31,6 +32,7 @@ export function DashboardsPage() {
   });
   const mine = (data ?? []).filter((d) => d.mine);
   const shared = (data ?? []).filter((d) => !d.mine);
+  const ordered = [...mine, ...shared]; // the two sections, top to bottom: only the very first card carries the help anchor
 
   const section = (title: string, list: DashboardSummary[], empty: string) => (
     <Stack gap="sm">
@@ -38,7 +40,7 @@ export function DashboardsPage() {
       {list.length === 0 ? <Text c="dimmed" fz="sm">{empty}</Text> : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           {list.map((d) => (
-            <Card key={d.id} component={Link} to={`/dashboards/${d.id}`} className="hover-card" padding="lg">
+            <Card key={d.id} {...helpFirst(ordered.indexOf(d), 'dash.list.first')} component={Link} to={`/dashboards/${d.id}`} className="hover-card" padding="lg">
               <Group justify="space-between" wrap="nowrap" align="flex-start">
                 <Stack gap={2} style={{ minWidth: 0 }}>
                   <Text fw={600} lineClamp={2}>{d.name}</Text>
@@ -65,7 +67,7 @@ export function DashboardsPage() {
   return (
     <>
       <PageHeader title={t('dashboards.title')} subtitle={t('dashboards.subtitle')}
-        actions={can(P.dashboardsManage) && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('dashboards.new')}</Button>} />
+        actions={can(P.dashboardsManage) && <Button data-help="dash.list.new" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('dashboards.new')}</Button>} />
       {isLoading ? <Center h={200}><Loader /></Center> : (
         <Stack gap="xl">
           {section(t('dashboards.mine'), mine, t('dashboards.noneMine'))}
@@ -75,10 +77,10 @@ export function DashboardsPage() {
       <Modal opened={creating} onClose={() => setCreating(false)} title={t('dashboards.new')}>
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
           <Stack>
-            <TextInput label={t('dashboards.name')} required maxLength={MAX_NAME} data-autofocus value={name} onChange={(e) => setName(e.currentTarget.value)} leftSection={<IconLayoutDashboard size={16} />} />
+            <TextInput data-help="dash.form.name" label={t('dashboards.name')} required maxLength={MAX_NAME} data-autofocus value={name} onChange={(e) => setName(e.currentTarget.value)} leftSection={<IconLayoutDashboard size={16} />} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setCreating(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" loading={create.isPending} disabled={!name.trim()}>{t('common.create')}</Button>
+              <Button data-help="dash.form.save" type="submit" loading={create.isPending} disabled={!name.trim()}>{t('common.create')}</Button>
             </Group>
           </Stack>
         </form>

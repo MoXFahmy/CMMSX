@@ -149,13 +149,14 @@ test('keepDecision: equal sha or < 0.2 % changed keeps the old picture', () => {
   assert.equal(lib.keepDecision(undefined, old, null), 'add');
 });
 
-test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 20 MB in all', () => {
+test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 60 MB in all (E19)', () => {
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 16, totalMB: 10, allowChurn: false }), { warn: true, stop: false, over: false });
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: false }), { warn: true, stop: true, over: false });
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: true }), { warn: true, stop: false, over: false });
-  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 1, totalMB: 21, allowChurn: false }), { warn: false, stop: false, over: true });
-  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 20, allowChurn: false }), { warn: false, stop: false, over: false });
-  assert.equal(lib.TOTAL_BUDGET_MB, 20);
+  assert.equal(lib.budgetCheck({ rewrittenMB: 0, totalMB: 59, allowChurn: false }).over, false);
+  assert.equal(lib.budgetCheck({ rewrittenMB: 0, totalMB: 61, allowChurn: false }).over, true);
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 60, allowChurn: false }), { warn: false, stop: false, over: false });
+  assert.equal(lib.TOTAL_BUDGET_MB, 60);
 });
 
 test('requestRule (D14): the app, the recorded map hosts, everything else aborted', () => {
@@ -438,6 +439,20 @@ test('the capture page setup: the CSS and the storage guard (risk 1)', () => {
   assert.deepEqual([...s.m.keys()], ['cmx.help.seen']);
 });
 
+test('the capture page setup: window.print does nothing, and page code cannot put it back (E27)', () => {
+  let printed = 0;
+  const win = { print() { printed += 1; } };
+  vm.runInNewContext(lib.captureInitSource(), { window: win });
+  win.print();
+  assert.equal(printed, 0, 'the page\'s own print never runs');
+  assert.throws(() => { win.print = () => { printed += 1; }; }, TypeError, 'print cannot be reassigned');
+  assert.throws(() => Object.defineProperty(win, 'print', { value: () => { printed += 1; } }), TypeError, 'print cannot be redefined');
+  win.print();
+  assert.equal(printed, 0);
+  vm.runInNewContext(lib.captureInitSource(), { window: win }); // a second run in the same frame is harmless
+  vm.runInNewContext(lib.captureInitSource(), {}); // no window: nothing to do
+});
+
 test('a new browser starts in the guide language, and a language chosen later stays (M2)', () => {
   const store = () => {
     const m = new Map();
@@ -461,14 +476,14 @@ test('the camera tracker counts the streams a page opens and stops', async () =>
   const ctx = { navigator };
   vm.runInNewContext(lib.cameraTrackerSource(), ctx);
   const state = vm.runInNewContext('__cmxCamera', ctx);
-  assert.deepEqual({ ...state }, { opened: 0, live: 0 });
+  assert.deepEqual({ ...state }, { opened: 0, live: 0, at: null });
   const s = await navigator.mediaDevices.getUserMedia({ video: true });
-  assert.deepEqual({ ...state }, { opened: 1, live: 1 });
+  assert.deepEqual({ ...state }, { opened: 1, live: 1, at: null });
   s.getTracks()[0].stop();
   assert.equal(state.live, 1, 'one track still runs');
   s.getTracks()[1].stop();
   s.getTracks()[1].stop(); // a second stop counts once
-  assert.deepEqual({ ...state }, { opened: 1, live: 0 });
+  assert.deepEqual({ ...state }, { opened: 1, live: 0, at: null });
   assert.equal(streams[0].tracks[1].stops, 2, 'the real stop still runs');
   vm.runInNewContext(lib.cameraTrackerSource(), { navigator: {} }); // no camera API: nothing to do
 });
@@ -477,11 +492,320 @@ test('users and the Store keeper role', () => {
   assert.deepEqual(Object.keys(lib.USERS), ['admin', 'engineer', 'technician', 'storekeeper', 'requester']);
   assert.equal(lib.USERS.technician.name, 'Ahmed Hassan');
   assert.equal(lib.USERS.technician.person.code, 'T001');
-  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@ar-2.demo-suit.test');
+  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@demo-suit-4.example');
   const tech = ['dashboard.view', 'requests.create', 'workorders.view', 'workorders.create', 'workorders.execute', 'inventory.view', 'inventory.transact'];
-  assert.deepEqual(lib.storeKeeperPermissions(tech), ['dashboard.view', 'inventory.transact', 'inventory.view', 'purchasing.receive', 'workorders.view']);
+  assert.deepEqual(lib.storeKeeperPermissions(tech), [
+    'assets.view', 'dashboard.view', 'inventory.manage', 'inventory.transact', 'inventory.view', 'locations.view', 'purchasing.create', 'purchasing.receive',
+    'purchasing.request', 'purchasing.view', 'reports.view', 'suppliers.manage', 'workorders.view',
+  ]);
   assert.deepEqual(lib.ORGS, ['en-1', 'en-2', 'ar-1', 'ar-2']);
   assert.equal(lib.orgLang('ar-2'), 'ar');
+});
+
+test('the Store keeper role holds what the desktop store guides need, and never doing work or managing users (E13)', () => {
+  // The default Technician role (TenantProvisioning.cs), and one an organization widened with editing and user management.
+  const technician = ['dashboard.view', 'locations.view', 'assets.view', 'people.view', 'requests.view', 'requests.create', 'workorders.view', 'workorders.create',
+    'workorders.execute', 'pm.view', 'meters.record', 'inventory.view', 'inventory.transact', 'purchasing.request', 'contracts.view', 'assets.nameplate'];
+  for (const tech of [technician, [...technician, 'workorders.edit', 'users.manage']]) {
+    const keeper = lib.storeKeeperPermissions(tech);
+    for (const p of ['inventory.view', 'inventory.manage', 'inventory.transact', 'purchasing.view', 'purchasing.create', 'purchasing.request', 'purchasing.receive',
+      'suppliers.manage', 'reports.view', 'dashboard.view', 'locations.view', 'assets.view', 'workorders.view']) assert.ok(keeper.includes(p), `holds ${p}`);
+    for (const p of ['workorders.edit', 'workorders.execute', 'workorders.create', 'requests.create', 'users.manage']) assert.ok(!keeper.includes(p), `never ${p}`);
+    assert.deepEqual(keeper, [...new Set(keeper)].sort(), 'sorted, once each');
+  }
+});
+
+test('emailFor (carry-over 1, P21): a neutral address per organization, no worker key, unique across the four organizations', () => {
+  const all = lib.ORGS.flatMap((org) => Object.keys(lib.USERS).map((user) => lib.emailFor(user, org)));
+  assert.equal(all.length, 20);
+  assert.equal(new Set(all).size, 20, 'unique across the organizations: the server keeps one account per address (Program.cs RequireUniqueEmail)');
+  for (const address of all) {
+    assert.match(address, /^[a-z]+\.[a-z]+@demo-suit-[1-4]\.example$/);
+    for (const org of lib.ORGS) assert.ok(!address.includes(org), `${address} names the worker key ${org}`);
+  }
+  assert.deepEqual(lib.ORGS.map((org) => lib.emailFor('admin', org)), [
+    'nadia.farouk@demo-suit-1.example', 'nadia.farouk@demo-suit-2.example', 'nadia.farouk@demo-suit-3.example', 'nadia.farouk@demo-suit-4.example',
+  ]);
+  assert.throws(() => lib.emailFor('admin', 'en-9'), { message: 'en-9 is not a capture organization.' });
+});
+
+test('domainFor (Task 17): each organization\'s mail domain, the one emailFor uses, filled into a fill as {domain}', () => {
+  assert.deepEqual(lib.ORGS.map((org) => lib.domainFor(org)), ['demo-suit-1.example', 'demo-suit-2.example', 'demo-suit-3.example', 'demo-suit-4.example']);
+  for (const org of lib.ORGS) assert.ok(lib.emailFor('engineer', org).endsWith(`@${lib.domainFor(org)}`), `${org}: emailFor uses domainFor`);
+  assert.throws(() => lib.domainFor('en-9'), { message: 'en-9 is not a capture organization.' });
+  // A fill's {domain} is the guide's own organization's (adm-users invites new.planner@{domain}, new in each of the four).
+  assert.equal(lib.fillPath('new.planner@{domain}', { domain: lib.domainFor('ar-2') }), 'new.planner@demo-suit-4.example');
+  const capture = source('./capture.mjs');
+  assert.match(capture, /email: g\.account\.email, password: g\.account\.pw, domain: lib\.domainFor\(g\.org\) \}/);
+  assert.match(capture, /const g = \{ guide, lang: setup\.lang, org: setup\.org,/);
+});
+
+test('source check (M3): checkGuides refuses a guide with more than one scan action', () => {
+  assert.match(source('./capture.mjs'), /if \(scanArgs\(g\)\.length > 1\) throw new RunError\(/);
+});
+
+test('organizationSettings (E42): the settings PUT after the sample data turns cycle counting on and keeps the rest', () => {
+  const current = {
+    name: 'Demo Suit',
+    settings: {
+      timeZone: 'UTC', defaultLanguage: 'en', aiEnabled: false, currency: 'EGP', maps: { on: false, style: 'liberty' },
+      inventory: { cycleCounting: false, abcShareA: 80, dailyLines: {} },
+    },
+  };
+  const body = lib.organizationSettings(current, 'ar');
+  assert.deepEqual(body, {
+    name: 'Demo Suit',
+    settings: {
+      timeZone: 'Africa/Cairo', defaultLanguage: 'ar', aiEnabled: true, currency: 'EGP', maps: { on: true, style: 'liberty' },
+      inventory: { cycleCounting: true, abcShareA: 80, dailyLines: {} },
+    },
+  });
+  assert.equal(current.settings.inventory.cycleCounting, false, 'the settings read are not changed in place');
+  // Settings without maps or inventory yet (a new organization's defaults are filled by the server).
+  assert.deepEqual(lib.organizationSettings({ name: 'Demo Suit', settings: {} }, 'en').settings,
+    { timeZone: 'Africa/Cairo', defaultLanguage: 'en', aiEnabled: true, maps: { on: true }, inventory: { cycleCounting: true } });
+  assert.match(source('capture.mjs'), /admin\.api\.put\('\/api\/settings', lib\.organizationSettings\(/, 'capture.mjs sends this body');
+});
+
+test('until (carry-over 7, dialogsGone): its real outcome, gone in time or still there at the end', async () => {
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  let looks = 0;
+  assert.deepEqual(await lib.until(async () => ++looks >= 4, { tries: 20, every: 100, sleep }), { done: true, ms: 300 });
+  assert.deepEqual(waits, [100, 100, 100]);
+  assert.deepEqual(await lib.until(async () => true, { tries: 20, every: 100, sleep }), { done: true, ms: 0 });
+  looks = 0;
+  assert.deepEqual(await lib.until(async () => { looks++; return false; }, { tries: 20, every: 100, sleep }), { done: false, ms: 2000 });
+  assert.equal(looks, 21, 'a last look at 2000 ms');
+});
+
+test('dialogWaitLine (carry-over 7): says whether the closing dialog went, and nothing when there was none', () => {
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: true, ms: 0 }), null);
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: true, ms: 300 }), 'tech-x shot a action 2: waited 300 ms for a closing dialog to go before scrolling.');
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: false, ms: 2000 }), 'tech-x shot a action 2: a dialog was still open after 2000 ms; scrolling anyway.');
+});
+
+test('OPEN_DIALOGS (carry-over 7): modal dialogs and their overlays, never a popover', () => {
+  // Mantine 8: a Modal's content is role="dialog" aria-modal; a Popover's dropdown (menus, date pickers, comboboxes) is role="dialog" alone.
+  assert.equal(lib.MODAL_DIALOG, '[role="dialog"][aria-modal="true"]');
+  const parts = lib.OPEN_DIALOGS.split(',').map((s) => s.trim());
+  assert.deepEqual(parts, [lib.MODAL_DIALOG, '.mantine-Modal-overlay', '.mantine-Drawer-overlay']);
+  for (const p of parts) if (p.includes('role="dialog"')) assert.ok(p.includes('[aria-modal="true"]'), `${p} would match a popover`);
+});
+
+test('untilSteady (carry-over 7, layoutStill): three equal looks 100 ms apart, or says it gave up', async () => {
+  const sleep = async () => {};
+  const marks = (list) => { let i = 0; return async () => list[Math.min(i++, list.length - 1)]; };
+  assert.deepEqual(await lib.untilSteady(marks(['a', 'a', 'a']), { tries: 50, every: 100, sleep }), { still: true, ms: 200 });
+  assert.deepEqual(await lib.untilSteady(marks(['a', 'b', 'b', 'c', 'c', 'c']), { tries: 50, every: 100, sleep }), { still: true, ms: 500 });
+  let n = 0;
+  assert.deepEqual(await lib.untilSteady(async () => n++, { tries: 50, every: 100, sleep }), { still: false, ms: 5000 });
+});
+
+test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and sticky ones stuck to their own scroll box', () => {
+  const view = { top: 0, bottom: 780, width: 360 };
+  const bar = (over) => ({ position: 'fixed', top: null, bottom: null, y: 0, height: 56, width: 360, box: view, onTop: true, ...over });
+  // The phone: a fixed header, a bar stuck to the bottom of the screen and a tab strip stuck to its top (no scroll box: the box is the screen).
+  assert.deepEqual(lib.stayingBars([bar({}), bar({ position: 'sticky', bottom: 0, y: 716, height: 64 }), bar({ position: 'sticky', top: 0, y: 0, height: 40 })], 780),
+    [{ y: 0, height: 56, side: null, name: null }, { y: 716, height: 64, side: 'bottom', name: null }, { y: 0, height: 40, side: 'top', name: null }]);
+  // Not bars: under a dialog's overlay, a sticky one not stuck (or with top: auto), too narrow, too tall, off the screen, no height.
+  assert.deepEqual(lib.stayingBars([
+    bar({ onTop: false }), bar({ position: 'sticky', top: 0, y: 300 }), bar({ position: 'sticky', y: 0 }), bar({ width: 170 }), bar({ height: 390 }),
+    bar({ y: 790 }), bar({ y: -60 }), bar({ height: 0 }),
+  ], 780), []);
+  // The desktop: a modal 620 px wide scrolls inside its own box (y 60 to 740); its sticky header stays at the box's top edge. It is a bar,
+  // though narrower than half the 1280 px screen and 60 px below the screen's top. Stuck at the box's bottom counts too.
+  const modal = { top: 60, bottom: 740, width: 620 };
+  assert.deepEqual(lib.stayingBars([
+    bar({ position: 'sticky', top: 0, y: 60, height: 60, width: 620, box: modal }),
+    bar({ position: 'sticky', bottom: 0, y: 676, height: 64, width: 620, box: modal }),
+    bar({ position: 'sticky', top: 0, y: 200, height: 60, width: 620, box: modal }),
+  ], 800), [{ y: 60, height: 60, side: 'top', name: null }, { y: 676, height: 64, side: 'bottom', name: null }]);
+  // A fixed bar's box is the screen: a 620 px toast on a 1280 px screen is no bar.
+  assert.deepEqual(lib.stayingBars([bar({ width: 620, box: { top: 0, bottom: 800, width: 1280 } })], 800), []);
+});
+
+test('stayingBars (0.46.0): a sticky header covers only what is in its own scroll box (asset-components)', () => {
+  // The asset page on the desktop: the shell's fixed header (y 0 to 56), and the components table's header, sticky at the top of the
+  // table's own scroll area (y 302 to 342, the area 960 px wide). The Components tab sits above the table at y 184 to 220.
+  const shell = { position: 'fixed', top: 0, bottom: null, y: 0, height: 56, width: 1280, box: { top: 0, bottom: 800, width: 1280 }, onTop: true, inBox: true };
+  const tableHead = (inBox) => ({ position: 'sticky', top: 0, bottom: null, y: 302, height: 40, width: 960, box: { top: 302, bottom: 422, width: 960 }, onTop: true, inBox });
+  const tab = { x: 300, y: 184, width: 120, height: 36 };
+  // Before: the table's header closed the band at 342, so the tab was "under a bar that stays on the screen" (no scroll can help: the
+  // page is at its top and the header always sits below the tab).
+  assert.equal(lib.clearOfBars(tab, lib.freeBand(lib.stayingBars([shell, tableHead(undefined)], 800), 800)), null);
+  // Now: the tab is not in the table's scroll area, so only the shell's header counts and the tab shows in full.
+  const forTab = lib.stayingBars([shell, tableHead(false)], 800);
+  assert.deepEqual(forTab, [{ y: 0, height: 56, side: null, name: null }]);
+  assert.deepEqual(lib.clearOfBars(tab, lib.freeBand(forTab, 800)), tab);
+  // A row inside the table still meets its header: a row scrolled half under it is cut to the part below it.
+  const row = { x: 300, y: 322, width: 960, height: 40 };
+  assert.deepEqual(lib.clearOfBars(row, lib.freeBand(lib.stayingBars([shell, tableHead(true)], 800), 800)), { ...row, y: 342, height: 20 });
+  // A fixed bar has no scroll box of its own: inBox does not apply to it.
+  assert.deepEqual(lib.stayingBars([{ ...shell, inBox: false }], 800), [{ y: 0, height: 56, side: null, name: null }]);
+});
+
+test('stayingBars and freeBand (0.46.0 fix 1): a sticky bar closes the band from the edge it is stuck to (asset-labels, wo-find)', () => {
+  // The assets list with a row ticked: the bulk bar pushes the table down, so its sticky header (stuck to the top of the table's own
+  // scroll area, y 460 to 500) has its middle in the screen's lower half. The first row's tick box is just below it.
+  const screen = { top: 0, bottom: 800, width: 1280 };
+  const shell = { position: 'fixed', top: 0, bottom: null, y: 0, height: 56, width: 1280, box: screen, onTop: true, inBox: true, name: 'header.mantine-AppShell-header' };
+  const head = { position: 'sticky', top: 0, bottom: null, y: 460, height: 40, width: 960, box: { top: 460, bottom: 900, width: 960 }, onTop: true, inBox: true, name: 'thead.mantine-datatable-header' };
+  const tick = { x: 300, y: 512, width: 20, height: 20 };
+  const bars = lib.stayingBars([shell, head], 800);
+  assert.deepEqual(bars, [{ y: 0, height: 56, side: null, name: 'header.mantine-AppShell-header' }, { y: 460, height: 40, side: 'top', name: 'thead.mantine-datatable-header' }]);
+  // Before: by its middle the header was a bottom bar, so the band ended at 460 and the tick box was "under a bar that stays on the screen".
+  const byMiddle = bars.map(({ side, ...b }) => b);
+  assert.equal(lib.clearOfBars(tick, lib.freeBand(byMiddle, 800)), null);
+  // Now: it is stuck to the top of its box, so it closes the band from the top and the tick box below it shows in full.
+  assert.deepEqual(lib.freeBand(bars, 800), { top: 500, bottom: 800 });
+  assert.deepEqual(lib.clearOfBars(tick, lib.freeBand(bars, 800)), tick);
+  // A sticky bar stuck to the bottom of a box in the screen's upper half closes the band from the bottom; a fixed one goes by its middle.
+  const foot = { position: 'sticky', top: null, bottom: 0, y: 260, height: 40, width: 600, box: { top: 60, bottom: 300, width: 600 }, onTop: true, inBox: true };
+  assert.deepEqual(lib.freeBand(lib.stayingBars([foot], 800), 800), { top: 0, bottom: 260 });
+  assert.deepEqual(lib.freeBand(lib.stayingBars([{ ...shell, y: 744 }], 800), 800), { top: 0, bottom: 744 });
+});
+
+test('notClearMessage (0.46.0 fix 1): the start it always had, then the bar by name, or that the anchor is off the screen', () => {
+  const start = 'plan-board step 3: anchor plan.board.first-person is under a bar that stays on the screen; scroll to it first.';
+  const bars = [{ y: 0, height: 56, side: null, name: 'header.mantine-AppShell-header' }, { y: 716, height: 64, side: null, name: 'div.tech-bar' }];
+  const say = (rect, vh = 780, b = bars) => lib.notClearMessage('plan-board step 3', 'plan.board.first-person', { x: 0, width: 100, ...rect }, b, vh);
+  assert.equal(say({ y: 730, height: 30 }), `${start} It is at y 730 to 760, under div.tech-bar (y 716 to 780); the free band is y 56 to 716.`);
+  assert.equal(say({ y: 10, height: 30.4 }), `${start} It is at y 10 to 40, under header.mantine-AppShell-header (y 0 to 56); the free band is y 56 to 716.`);
+  assert.equal(say({ y: 912, height: 30 }, 800), `${start} No bar covers it: it is below the screen (y 912 to 942; the screen ends at 800).`);
+  assert.equal(say({ y: -80, height: 30 }, 800), `${start} No bar covers it: it is above the screen (y -80 to -50).`);
+  // A bar with no name, and a sticky one by the edge it is stuck to.
+  assert.equal(say({ y: 470, height: 20 }, 800, [{ y: 460, height: 40, side: 'top', name: null }]),
+    `${start} It is at y 470 to 490, under a bar (y 460 to 500); the free band is y 500 to 800.`);
+  for (const rect of [{ y: 730, height: 30 }, { y: 912, height: 30 }]) assert.ok(say(rect).startsWith(start));
+});
+
+test('tabChoice and noTabMessage (0.46.0 fix 1): one tab, else one segmented choice, else look again; then say what was there', () => {
+  assert.equal(lib.tabChoice(1, 0), 'tab');
+  assert.equal(lib.tabChoice(1, 1), 'tab');
+  assert.equal(lib.tabChoice(0, 1), 'segment');
+  assert.equal(lib.tabChoice(2, 1), 'segment');
+  assert.equal(lib.tabChoice(0, 0), null, 'not drawn yet: look again');
+  assert.equal(lib.tabChoice(2, 0), null);
+  assert.equal(lib.tabChoice(0, 2), null);
+  assert.equal(lib.noTabMessage('health', 0, 0, 15_000), 'there is no tab health after 15 s');
+  assert.equal(lib.noTabMessage('health', 2, 0, 15_000), 'there are 2 tabs health on the screen after 15 s; there should be one');
+  assert.equal(lib.noTabMessage('Interval', 0, 2, 15_000), 'there are 2 segmented choices Interval after 15 s; there should be one');
+});
+
+test('pointerTarget (Task 17 fix round 1): a select is clicked on itself unless its own field box takes the point', () => {
+  // A tiny DOM: nodes with parents; contains and closest walk up; elementFromPoint answers what the test puts at the anchor's centre.
+  const node = (cls, parent = null) => ({
+    cls, parent,
+    contains(other) { for (let n = other; n; n = n.parent) if (n === this) return true; return false; },
+    closest(sel) { const c = sel.slice(1); for (let n = this; n; n = n.parent) if (n.cls === c) return n; return null; },
+  });
+  const page = (hit) => {
+    const field = node('mantine-Input-input');
+    const input = node('mantine-MultiSelect-inputField', node('pills', field));
+    const at = [];
+    input.ownerDocument = { elementFromPoint: (x, y) => { at.push([x, y]); return hit({ field, input }); } };
+    input.getBoundingClientRect = () => ({ left: 100, top: 40, width: 60, height: 20 });
+    return { input, at };
+  };
+  // A searchable select or a plain Select: the input (or its own child) is on top, so the click stays as it was.
+  let p = page(({ input }) => input);
+  assert.equal(lib.pointerTarget(p.input), 'self');
+  assert.deepEqual(p.at, [[130, 50]]);
+  p = page(({ input }) => node('icon', input));
+  assert.equal(lib.pointerTarget(p.input), 'self');
+  // A MultiSelect that is not searchable (Settings › Users › Roles): its readonly input lets the field box, or a part of it, take the point.
+  assert.equal(lib.pointerTarget(page(({ field }) => field).input), 'field');
+  assert.equal(lib.pointerTarget(page(({ field }) => node('pill', field)).input), 'field');
+  // Something else on top (a dialog still closing) is not the field: the old click, with Playwright's wait, handles it.
+  assert.equal(lib.pointerTarget(page(() => node('mantine-Modal-overlay')).input), 'other');
+  // Off the screen: nothing at the point; the action scrolls it in and asks again.
+  assert.equal(lib.pointerTarget(page(() => null).input), 'off');
+  // An anchor that is itself the field box never counts as covered by itself.
+  const box = node('mantine-Input-input');
+  box.ownerDocument = { elementFromPoint: () => node('mantine-Modal-overlay') };
+  box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 10, height: 10 });
+  assert.equal(lib.pointerTarget(box), 'other');
+  // The select action uses it, and clicks the same point with the mouse only when the field takes it.
+  const capture = source('./capture.mjs');
+  assert.match(capture, /let lands = await loc\.evaluate\(lib\.pointerTarget\);/);
+  assert.match(capture, /if \(lands === 'field'\) \{\n\s+const box = await loc\.boundingBox\(\);\n\s+await g\.page\.mouse\.click\(box\.x \+ box\.width \/ 2, box\.y \+ box\.height \/ 2\);\n\s+\} else await loc\.click\(\);/);
+});
+
+test('the camera tracker keeps its count over a full page load in the tab, and cameraRead (0.46.0 fix 1, tech-scan)', async () => {
+  const storage = () => ({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } });
+  const camera = () => ({ mediaDevices: { async getUserMedia() { const t = { stop() {} }; return { getTracks: () => [t] }; } } });
+  const tab = storage();
+  // The scan page opens the camera.
+  const scanPage = { navigator: camera(), sessionStorage: tab, location: { href: 'http://localhost:8080/tech/scan' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), scanPage);
+  const before = vm.runInNewContext('__cmxCamera', scanPage);
+  await scanPage.navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...before }, { opened: 1, live: 1, at: 'http://localhost:8080/tech/scan' });
+  assert.deepEqual(JSON.parse(tab.getItem(lib.CAMERA_KEY)), { opened: 1, at: 'http://localhost:8080/tech/scan' });
+  assert.equal(lib.cameraRead(before, 'http://localhost:8080/tech/scan'), false, 'running: not read yet');
+  assert.equal(lib.cameraRead(before, 'http://localhost:8080/tech/place/asset/x'), true, 'the page went on (its camera stops as it goes)');
+  // The code sends the phone to the full app: a new document in the same tab keeps the count, and its camera runs no more.
+  const fullApp = { navigator: camera(), sessionStorage: tab, location: { href: 'http://localhost:8080/assets/x' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), fullApp);
+  const after = vm.runInNewContext('__cmxCamera', fullApp);
+  assert.deepEqual({ ...after }, { opened: 1, live: 0, at: 'http://localhost:8080/tech/scan' });
+  assert.equal(lib.cameraRead(after, 'http://localhost:8080/assets/x'), true);
+  // No camera yet, or no tracker: not read. A storage that fails leaves the count in the page only.
+  assert.equal(lib.cameraRead({ opened: 0, live: 0, at: null }, 'http://localhost:8080/tech/scan'), false);
+  assert.equal(lib.cameraRead(undefined, 'http://localhost:8080/tech/scan'), false);
+  const broken = { navigator: camera(), sessionStorage: { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } }, location: { href: 'h' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), broken);
+  await broken.navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...vm.runInNewContext('__cmxCamera', broken) }, { opened: 1, live: 1, at: 'h' });
+});
+
+test('scanLanding and scanTimeoutMessage (0.46.0 fix 1, tech-scan): where the phone went, and what a timeout saw', () => {
+  assert.equal(lib.scanLanding('/tech/place/asset/0b6c'), null);
+  assert.equal(lib.scanLanding('/tech'), null);
+  assert.equal(lib.scanLanding('/assets/0b6c'),
+    "the phone read the code but opened the full app at /assets/0b6c, not its own page: the record was not in the phone's copy (its places) when the code was read");
+  assert.notEqual(lib.scanLanding('/technical'), null);
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '/tech/scan', camera: { opened: 1, live: 1 }, alert: null }),
+    'the page did not read the code in 30 s (the camera opened 1 time(s), 1 still running; at /tech/scan)');
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '/tech/scan', camera: { opened: 0, live: 0 }, alert: 'Camera problem (NotAllowedError)' }),
+    'the page did not read the code in 30 s (the camera opened 0 time(s), 0 still running; at /tech/scan; the page says "Camera problem (NotAllowedError)")');
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '?', camera: null, alert: null }), 'the page did not read the code in 30 s (no camera tracker on the page; at ?)');
+});
+
+test('keepGoingLine and keepGoingReport (0.46.0): one line per failure as it happens, then every failure grouped by organization', () => {
+  const step1 = 'asset-components step 1: anchor asset.tab.components is under a bar that stays on the screen; scroll to it first.';
+  assert.equal(lib.keepGoingLine('en-1', 'asset-components', step1), `en-1: asset-components failed; going on. ${step1}`);
+  // A failure that is not a RunError is its stack: only its first line is said at once.
+  const stack = 'TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.\n    at scan (/opt/capture/src/capture.mjs:712:16)';
+  assert.equal(lib.keepGoingLine('ar-2', 'tech-scan', stack), 'ar-2: tech-scan failed; going on. TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.');
+  const report = lib.keepGoingReport([
+    { org: 'en-1', guide: 'asset-components', message: step1 },
+    { org: 'en-1', guide: 'pm-add', message: 'pm-add shot form, action 2 (click pm.save): anchor pm.save is not on the screen.' },
+    { org: 'ar-2', guide: 'tech-scan', message: stack },
+  ]);
+  assert.equal(report, [
+    '3 guide(s) failed in this keep-going run:',
+    '',
+    'en-1 (2):',
+    '  asset-components:',
+    `    ${step1}`,
+    '  pm-add:',
+    '    pm-add shot form, action 2 (click pm.save): anchor pm.save is not on the screen.',
+    '',
+    'ar-2 (1):',
+    '  tech-scan:',
+    '    TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.',
+    '        at scan (/opt/capture/src/capture.mjs:712:16)',
+  ].join('\n'));
+  // The runner: unset, a guide's error ends the run as before; set, it is noted and the loop goes on. Whatever ends the run (the count of
+  // failed guides, a setup error, an unhandled rejection) goes through fail(), which lists the failures first; plan and write never run.
+  const cap = source('./capture.mjs');
+  assert.match(cap, /^const KEEP_GOING = process\.env\.HELP_SHOTS_KEEP_GOING === '1';$/m);
+  assert.match(cap, /if \(!KEEP_GOING\) throw e;/);
+  assert.match(cap, /^function fail\(text, code\) \{\n {2}if \(FAILURES\.length > 0\) say\(lib\.keepGoingReport\(FAILURES\)\);$/m);
+  assert.match(cap, /if \(FAILURES\.length > 0\) throw new RunError\(`\$\{FAILURES\.length\} guide\(s\) failed \(listed above\); nothing was written\.`\);\n\n {4}const p = plan\(/);
+  assert.match(source('../help-shots.sh'), /^export HELP_SHOTS_KEEP_GOING="\$\{HELP_SHOTS_KEEP_GOING:-\}"$/m);
 });
 
 test('signaturePath: a fixed stroke inside the pad', () => {

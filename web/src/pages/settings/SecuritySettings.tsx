@@ -29,8 +29,8 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
   const asked = new URLSearchParams(useLocation().search).get('tab');
   return (
     <Tabs defaultValue={asked === 'access-reviews' && reviews ? 'access-reviews' : 'overview'} keepMounted={false}>
-      <Tabs.List mb="lg">
-        <Tabs.Tab value="overview">{t('securityOverview.tabOverview')}</Tabs.Tab>
+      <Tabs.List data-help="settings.security.tabs" mb="lg">
+        <Tabs.Tab data-help="settings.security.overview" value="overview">{t('securityOverview.tabOverview')}</Tabs.Tab>
         <Tabs.Tab value="rules">{t('securityOverview.tabRules')}</Tabs.Tab>
         {reviews && <Tabs.Tab value="access-reviews">{t('securityOverview.tabReviews')}</Tabs.Tab>}
       </Tabs.List>
@@ -80,7 +80,7 @@ function SecurityRules({ editable }: { editable: boolean }) {
     <SessionsRule editable={editable} />
     <form onSubmit={submit}>
       <Stack>
-        <Card><Stack>
+        <Card data-help="settings.security.password"><Stack>
           <Title order={5}>{t('security.passwords')}</Title>
           <NumberInput w={260} label={t('security.minLength')} description={hint(t('security.minLengthHint'), 'passwordMinLength')} min={8} max={64} allowDecimal={false}
             disabled={!editable} {...form.getInputProps('passwordMinLength')} />
@@ -101,7 +101,7 @@ function SecurityRules({ editable }: { editable: boolean }) {
             onChange={(v) => form.setFieldValue('activityRetentionMonths', v === '' ? null : Number(v))} />
           <Text c="dimmed" fz="sm">{t('security.retentionNote')}</Text>
         </Stack></Card>
-        {editable && <Group><Button type="submit" disabled={!form.isDirty()}>{t('common.save')}</Button></Group>}
+        {editable && <Group><Button data-help="settings.security.save" type="submit" disabled={!form.isDirty()}>{t('common.save')}</Button></Group>}
       </Stack>
     </form>
     </Stack>

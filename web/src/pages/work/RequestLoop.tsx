@@ -23,7 +23,7 @@ export function RequestComments({ requestId, comments, readOnly }: { requestId: 
     catch (e) { notifyError(e); } finally { setBusy(false); }
   };
   return (
-    <Stack gap="xs">
+    <Stack data-help="req.loop.list" gap="xs">
       <Group gap={6}><IconMessage size={16} /><Title order={6}>{t('requestLoop.comments')}</Title>{readOnly && <Text fz="xs" c="dimmed">{t('requestLoop.fromRequest')}</Text>}</Group>
       {list.length === 0 && <Text fz="sm" c="dimmed">{t('requestLoop.noComments')}</Text>}
       {list.map((c) => (
@@ -34,8 +34,8 @@ export function RequestComments({ requestId, comments, readOnly }: { requestId: 
       ))}
       {!readOnly && (
         <Group align="flex-end" gap="xs" wrap="nowrap">
-          <Textarea placeholder={t('requestLoop.writeComment')} autosize minRows={1} maxLength={4000} value={body} onChange={(e) => setBody(e.currentTarget.value)} style={{ flex: 1 }} />
-          <Button leftSection={<IconSend size={16} />} loading={busy} disabled={!body.trim()} onClick={send}>{t('requestLoop.send')}</Button>
+          <Textarea data-help="req.loop.comment" placeholder={t('requestLoop.writeComment')} autosize minRows={1} maxLength={4000} value={body} onChange={(e) => setBody(e.currentTarget.value)} style={{ flex: 1 }} />
+          <Button data-help="req.loop.send" leftSection={<IconSend size={16} />} loading={busy} disabled={!body.trim()} onClick={send}>{t('requestLoop.send')}</Button>
         </Group>
       )}
     </Stack>

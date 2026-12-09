@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "pm-forecast",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm/forecast"],
+  "permissions": ["pm.view"],
+  "title": { "en": "Forecast the PM workload", "ar": "توقّع حجم أعمال الصيانة الوقائية" },
+  "summary": {
+    "en": "See the PMs coming due week by week, so you can plan people and parts ahead.",
+    "ar": "اطّلع على الصيانة الوقائية المستحقة أسبوعًا بأسبوع، لتخطط للأفراد وقطع الغيار مسبقًا."
+  },
+  "keywords": {
+    "en": ["forecast", "PM forecast", "workload", "upcoming PMs", "coming due", "next weeks", "overdue PMs", "PM cost", "plan ahead", "capacity"],
+    "ar": ["التوقعات", "توقعات الصيانة الوقائية", "حجم العمل", "الصيانة القادمة", "المستحقة قريبًا", "الأسابيع القادمة", "الصيانة المتأخرة", "تكلفة الصيانة الوقائية", "التخطيط المسبق", "الطاقة الاستيعابية"]
+  },
+  "steps": [
+    { "shot": "forecast", "anchor": "pm.forecast.range",
+      "text": { "en": "On **[[pm.forecast]]**, set **[[pm.from]]** and **[[pm.to]]**. It shows the next three months at first.",
+                "ar": "في تبويب **[[pm.forecast]]**، اضبط حقلي **[[pm.from]]** و**[[pm.to]]**. ويعرض في البداية الأشهر الثلاثة القادمة." } },
+    { "shot": "forecast", "anchor": "pm.forecast.chart",
+      "text": { "en": "Each card is one week, with the PMs due in it and their assets. Any late PMs come first, under **[[pm.overdue]]**.",
+                "ar": "كل بطاقة أسبوع واحد، فيها الصيانة الوقائية المستحقة خلاله وأصولها. وتأتي أي صيانة متأخرة أولًا، تحت عنوان **[[pm.overdue]]**." } },
+    { "shot": "forecast", "note": "tip",
+      "text": { "en": "Compare busy weeks with **[[availability.title]]** and the **[[planning.title]]** board before you take on more work.",
+                "ar": "قارن الأسابيع المزدحمة بصفحتي **[[availability.title]]** و**[[planning.title]]** قبل أن تقبل أعمالًا إضافية." } }
+  ],
+  "related": ["plan-board", "plan-availability", "pm-generate", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "start": "/pm/forecast",
+    "shots": [
+      { "id": "forecast", "do": [["goto", "/pm/forecast"], ["wait", "pm.forecast.chart"]] }
+    ]
+  }
+}

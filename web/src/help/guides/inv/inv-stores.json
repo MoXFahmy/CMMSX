@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "inv-stores",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/inventory/stores", "/settings/units", "/settings/inventory"],
+  "permissions": ["inventory.manage", "settings.manage"],
+  "title": { "en": "Set up stores, bins and units of measure", "ar": "اضبط المخازن والرفوف ووحدات القياس" },
+  "summary": {
+    "en": "Add a store with its staging bin, add a unit of measure, and turn on cycle counting.",
+    "ar": "أضف مخزنًا مع رف التجهيز الخاص به، وأضف وحدة قياس، وفعّل الجرد الدوري."
+  },
+  "keywords": {
+    "en": ["new store", "add store", "warehouse", "staging bin", "bin", "unit of measure", "new unit", "units", "cycle counting", "inventory settings"],
+    "ar": ["مخزن جديد", "إضافة مخزن", "المستودع", "رف التجهيز", "الرف", "وحدة القياس", "وحدة جديدة", "الوحدات", "الجرد الدوري", "إعدادات المخزون"]
+  },
+  "steps": [
+    { "shot": "stores", "anchor": "inv.stores.new",
+      "text": { "en": "On **[[inv.tabs.stores]]**, press **[[inv.newStore]]**.",
+                "ar": "في تبويب **[[inv.tabs.stores]]**، اضغط زر **[[inv.newStore]]**." } },
+    { "shot": "store", "anchor": "inv.store.code",
+      "text": { "en": "Fill in **[[common.code]]** and **[[common.name]]**.",
+                "ar": "املأ حقلي **[[common.code]]** و**[[common.name]]**." } },
+    { "shot": "store", "anchor": "inv.store.staging",
+      "text": { "en": "Fill in the **[[inv.stagingBin]]**, where parts for jobs are set aside. Each part's own bin is set on the part.",
+                "ar": "املأ حقل **[[inv.stagingBin]]**، وهو الرف الذي تُجهَّز فيه القطع للأعمال. أما رف كل قطعة فيُضبط في القطعة نفسها." } },
+    { "shot": "store", "anchor": "inv.store.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "units", "anchor": "settings.units.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[units.title]]**, press **[[units.new]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[units.title]]**، اضغط زر **[[units.new]]**." } },
+    { "shot": "unit", "anchor": "settings.units.save",
+      "text": { "en": "Fill in **[[units.symbol]]**, **[[lists.nameEn]]** and **[[lists.nameAr]]**, then press **[[common.save]]**.",
+                "ar": "املأ حقول **[[units.symbol]]** و**[[lists.nameEn]]** و**[[lists.nameAr]]**، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "inventory", "anchor": "settings.inventory.cycle",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.inventoryTab]]**, turn on **[[invSettings.cycleCounting]]**, then press **[[common.save]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.inventoryTab]]**، فعّل خيار **[[invSettings.cycleCounting]]**، ثم اضغط زر **[[common.save]]**." } }
+  ],
+  "related": ["inv-part", "inv-cycle", "inv-overview"],
+  "capture": {
+    "user": "admin",
+    "start": "/inventory/stores",
+    "shots": [
+      { "id": "stores", "do": [["goto", "/inventory/stores"], ["wait", "inv.stores.new"]] },
+      { "id": "store", "do": [
+        ["open", "inv.stores.new"],
+        ["fill", "inv.store.code", "ST-W"],
+        ["fill", "inv.store.name", { "en": "Workshop store", "ar": "مخزن الورشة" }],
+        ["fill", "inv.store.staging", "STG-W1"]
+      ], "crop": "modal" },
+      { "id": "units", "do": [["goto", "/settings/units"], ["wait", "settings.units.new"]] },
+      { "id": "unit", "do": [
+        ["open", "settings.units.new"],
+        ["fill", "settings.units.symbol", "ROLL"],
+        ["fill", "settings.units.name", "Roll"],
+        ["fill", "settings.units.name-ar", "لفة"]
+      ], "crop": "modal" },
+      { "id": "inventory", "do": [["goto", "/settings/inventory"], ["wait", "settings.inventory.cycle"]] }
+    ]
+  }
+}

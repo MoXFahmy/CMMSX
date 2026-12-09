@@ -6,6 +6,7 @@ import { get, post } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { fmtDateTime, notifyError } from '@/components/utils';
 import type { Review } from './accessReview';
+import { helpFirst } from '@/help/shell/anchor';
 
 export const reviewPath = (id: string) => `/settings/security/access-reviews/${id}`;
 
@@ -39,8 +40,8 @@ export function AccessReviewsTab() {
                 <Table.Th>{t('accessReviews.colStarted')}</Table.Th><Table.Th>{t('accessReviews.colBy')}</Table.Th>
                 <Table.Th>{t('accessReviews.colStatus')}</Table.Th><Table.Th>{t('accessReviews.colProgress')}</Table.Th><Table.Th />
               </Table.Tr></Table.Thead>
-              <Table.Tbody>{data.map((r) => (
-                <Table.Tr key={r.id}>
+              <Table.Tbody>{data.map((r, i) => (
+                <Table.Tr key={r.id} {...helpFirst(i, 'settings.reviews.first')}>
                   <Table.Td>{fmtDateTime(r.startedAt)}</Table.Td>
                   <Table.Td>{r.startedByName}</Table.Td>
                   <Table.Td><Badge variant="light" color={r.signedOff ? 'teal' : 'blue'}>{t(r.signedOff ? 'accessReviews.statusSigned' : 'accessReviews.statusOpen')}</Badge>

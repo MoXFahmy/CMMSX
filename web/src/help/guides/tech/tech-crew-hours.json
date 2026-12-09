@@ -30,7 +30,7 @@
                 "ar": "اكتب الساعات في خانة **[[tech.hours]]**. تُسجَّل هذه الساعات لكل شخص محدد في القائمة." } },
     { "shot": "crew", "anchor": "tech.hours.save",
       "text": { "en": "Tap **[[tech.logHours]]** for the people ticked, at the bottom of the form. It works while at least one person is ticked.",
-                "ar": "اضغط **[[tech.logHours]]** للأشخاص المحددين أسفل النموذج. يعمل الزر ما دام شخص واحد على الأقل محددًا." } },
+                "ar": "اضغط **[[qual.crewHours.log]]** للأشخاص المحددين أسفل النموذج. يعمل الزر ما دام شخص واحد على الأقل محددًا." } },
     { "shot": "saved", "anchor": "tech.job.hours", "note": "info",
       "text": { "en": "Find your own hours on the **[[tech.myHours]]** card. Each entry is saved on the phone and syncs later.",
                 "ar": "ابحث عن ساعاتك في بطاقة **[[tech.myHours]]**. يُحفظ كل سجل على الهاتف ويُرسل لاحقًا." } }

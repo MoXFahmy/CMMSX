@@ -15,6 +15,7 @@ import { MAX_LISTED, qualificationOptions, savedWarnings } from '@/pages/people/
 import { chipFor, gapLines, type Gap, type Needed, type WorkOrderQualifications } from '@/lib/qualificationCheck';
 import { listAfterAdd, listAfterRemove } from './qualificationsPanel';
 import { plannedToolLine, toolActual } from './woTotals';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** The parts a job needs, planned before anyone goes to the store; what is not yet issued is reserved for it. */
 export function PlannedPartsCard({ w, canPlan, canIssue, onChange, onIssue, currency }: {
@@ -61,8 +62,8 @@ export function PlannedPartsCard({ w, canPlan, canIssue, onChange, onIssue, curr
         <Title order={5}>{t('plan.plannedParts')} · {fmtMoney(total, currency)}</Title>
         <Group gap="xs">
           {short.length > 0 && can(P.purchasingRequest) && <Tooltip label={t('pr.requestPurchaseHint')}>
-            <Button size="xs" variant="light" color="orange" leftSection={<IconShoppingCartPlus size={14} />} onClick={requestPurchase}>{t('pr.requestPurchase')}</Button></Tooltip>}
-          {canPlan && <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('plan.planPart')}</Button>}
+            <Button data-help="wo.plan.request-purchase" size="xs" variant="light" color="orange" leftSection={<IconShoppingCartPlus size={14} />} onClick={requestPurchase}>{t('pr.requestPurchase')}</Button></Tooltip>}
+          {canPlan && <Button data-help="wo.plan.part" size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('plan.planPart')}</Button>}
         </Group>
       </Group>
       <Table.ScrollContainer minWidth={760}>
@@ -90,7 +91,7 @@ export function PlannedPartsCard({ w, canPlan, canIssue, onChange, onIssue, curr
                 <Table.Td ta="end">
                   <Group gap={2} justify="flex-end" wrap="nowrap">
                     {canIssue && p.reserved > 0 && (
-                      <Tooltip label={t('plan.issueThis')}><ActionIcon variant="subtle" size="sm" aria-label={t('plan.issueThis')} onClick={() => onIssue(p)}><IconPackageExport size={14} /></ActionIcon></Tooltip>
+                      <Tooltip label={t('plan.issueThis')}><ActionIcon {...helpFirst(w.plannedParts.filter((x) => x.reserved > 0).indexOf(p), 'wo.plan.issue')} variant="subtle" size="sm" aria-label={t('plan.issueThis')} onClick={() => onIssue(p)}><IconPackageExport size={14} /></ActionIcon></Tooltip>
                     )}
                     {canPlan && <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('common.edit')} onClick={() => setEditing(p)}><IconEdit size={14} /></ActionIcon>}
                     {canPlan && (
@@ -110,12 +111,12 @@ export function PlannedPartsCard({ w, canPlan, canIssue, onChange, onIssue, curr
         <form onSubmit={submit}>
           <Stack>
             {editing === 'new'
-              ? <PartPicker label={t('inv.part')} required value={form.getValues().partId} assetId={w.assetId} onChange={(id) => form.setFieldValue('partId', id)} error={form.errors.partId} />
+              ? <PartPicker helpProps={{ 'data-help': 'wo.plan.part-pick' }} label={t('inv.part')} required value={form.getValues().partId} assetId={w.assetId} onChange={(id) => form.setFieldValue('partId', id)} error={form.errors.partId} />
               : editing && <Text fw={600}>{editing.partNumber} · {editing.partName}</Text>}
             <Select label={t('inv.store')} data={storeOpts} searchable clearable={editing === 'new'} placeholder={t('plan.defaultStore')} {...form.getInputProps('storeId')} />
-            <NumberInput label={t('inv.quantity')} required min={0} decimalScale={3} {...form.getInputProps('quantity')} />
+            <NumberInput data-help="wo.plan.quantity" label={t('inv.quantity')} required min={0} decimalScale={3} {...form.getInputProps('quantity')} />
             <TextInput label={t('common.notes')} maxLength={500} {...form.getInputProps('notes')} />
-            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button data-help="wo.plan.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Stack>
         </form>
       </Modal>
@@ -152,7 +153,7 @@ export function PlannedHoursCard({ w, canPlan, onChange, currency }: { w: WorkOr
           <Title order={5}>{t('plan.plannedLabour')} · {w.planned.laborHours} h · {fmtMoney(w.planned.laborCost, currency)}</Title>
           <Text fz="xs" c="dimmed">{t('plan.hoursHint')}</Text>
         </div>
-        {canPlan && <Button size="xs" variant="default" disabled={!dirty} loading={saving} onClick={save}>{t('plan.saveHours')}</Button>}
+        {canPlan && <Button data-help="wo.plan.hours" size="xs" variant="default" disabled={!dirty} loading={saving} onClick={save}>{t('plan.saveHours')}</Button>}
       </Group>
       <Table verticalSpacing={6}>
         <Table.Tbody>
@@ -192,7 +193,7 @@ export function PlanVsActualCard({ w, currency }: { w: WorkOrderDetail; currency
     { label: t('plan.total'), planned: w.planned.totalCost, actual: w.totals.totalCost, fmt: money, bold: true },
   ];
   return (
-    <Card p={0}>
+    <Card data-help="wo.costs.totals" p={0}>
       <Title order={5} p="md">{t('plan.vsActual')}</Title>
       <Table.ScrollContainer minWidth={420}>
         <Table verticalSpacing={6}>
@@ -222,7 +223,7 @@ export function AssigneeList({ w }: { w: Pick<WorkOrderDetail, 'assignees' | 'qu
   if (w.assignees.length === 0) return <>{t('wo.noAssignees')}</>;
   const gaps = w.qualifications?.gaps ?? [];
   return (
-    <Stack gap={2}>
+    <Stack data-help="wo.qualifications.chips" gap={2}>
       {w.assignees.map((a) => {
         const chip = chipFor(gaps, a.employeeId);
         return (
@@ -301,7 +302,7 @@ export function RequirementsCard({ w, canEdit, onChange }: { w: WorkOrderDetail;
         </Group>
       ))}
       {canAdd && choices.length > 0 && (
-        <Select placeholder={t('qual.wo.add')} aria-label={t('qual.wo.add')} searchable clearable data={choices} value={null} nothingFoundMessage={t('common.noRecords')}
+        <Select data-help="wo.form.qualifications" placeholder={t('qual.wo.add')} aria-label={t('qual.wo.add')} searchable clearable data={choices} value={null} nothingFoundMessage={t('common.noRecords')}
           onChange={(id) => { if (id) void save(listAfterAdd(own, id)); }} />
       )}
     </Stack></Card>

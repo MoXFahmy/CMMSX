@@ -15,8 +15,8 @@ import { confirmDelete } from '@/components/confirm';
 import { fmtDate, fmtPrice, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 import { daysLeft, deadlineLabel, statusColor } from './contracts';
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><Text fz="xs" c="dimmed">{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></div>;
+function Field({ label, children, helpProps }: { label: string; children: React.ReactNode; helpProps?: { 'data-help'?: string } }) {
+  return <div {...helpProps}><Text fz="xs" c="dimmed">{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></div>;
 }
 
 /** One service contract (0.17.0): terms, alert date, periods, amendments, covered assets, work orders and files. */
@@ -42,8 +42,8 @@ export function ContractDetailPage() {
       <PageHeader title={`${c.number} · ${c.title}`} subtitle={c.company.name}
         actions={<Group gap="xs">
           <Badge size="lg" variant="light" color={statusColor(c.status)}>{t(`contracts.status.${c.status}`)}</Badge>
-          {c.actions.amend && <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setAmend(true)}>{t('contracts.addAmendment')}</Button>}
-          {c.actions.terminate && <Button variant="default" color="red" leftSection={<IconBan size={16} />} onClick={() => setTerminate(true)}>{t('contracts.terminate')}</Button>}
+          {c.actions.amend && <Button data-help="con.page.amend" variant="default" leftSection={<IconPlus size={16} />} onClick={() => setAmend(true)}>{t('contracts.addAmendment')}</Button>}
+          {c.actions.terminate && <Button data-help="con.page.terminate" variant="default" color="red" leftSection={<IconBan size={16} />} onClick={() => setTerminate(true)}>{t('contracts.terminate')}</Button>}
           {c.actions.edit && <Button leftSection={<IconEdit size={16} />} component={Link} to={`/contracts/${c.id}/edit`}>{t('common.edit')}</Button>}
           {c.actions.delete && <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={remove}>{t('common.delete')}</Button>}
         </Group>} />
@@ -65,7 +65,7 @@ export function ContractDetailPage() {
                 <Field label={t('contracts.trade')}>{c.trade?.name}</Field>
                 <Field label={terms.site}>{c.site?.name ?? t('contracts.allSites')}</Field>
                 <Field label={t('po.paymentTerms')}>{c.paymentTerms}</Field>
-                <Field label={t('contracts.start')}>{fmtDate(c.startDate)}</Field>
+                <Field helpProps={{ 'data-help': 'con.page.dates' }} label={t('contracts.start')}>{fmtDate(c.startDate)}</Field>
                 <Field label={t('contracts.end')}>{fmtDate(c.endDate)}</Field>
                 <Field label={t('contracts.value')}>{fmtPrice(c.value, currency)}</Field>
                 <Field label={t('contracts.autoRenew')}>{c.autoRenew ? t('contracts.renewsEvery', { count: c.renewalMonths ?? 0 }) : t('common.no')}</Field>

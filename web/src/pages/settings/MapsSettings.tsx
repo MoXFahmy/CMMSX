@@ -42,7 +42,7 @@ export function MapsSettingsView({ draft, editable, busy, onChange, onSave }: {
     <Card>
       <Stack>
         <Title order={5}>{t('mapsSettings.title')}</Title>
-        <Switch label={t('mapsSettings.show')} description={t('mapsSettings.showHint')} disabled={!editable}
+        <Switch data-help="settings.maps.on" label={t('mapsSettings.show')} description={t('mapsSettings.showHint')} disabled={!editable}
           checked={draft.on} onChange={(e) => onChange({ ...draft, on: e.currentTarget.checked })} />
         <Switch label={t('mapsSettings.checkIn')} description={t('mapsSettings.checkInHint')} disabled={!editable}
           checked={draft.checkIn} onChange={(e) => onChange({ ...draft, checkIn: e.currentTarget.checked })} />

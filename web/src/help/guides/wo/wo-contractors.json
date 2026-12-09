@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "wo-contractors",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.edit"],
+  "title": { "en": "Record a contractor's work and cost", "ar": "سجّل عمل المقاول وتكلفته" },
+  "summary": {
+    "en": "Add an outside company's work to a job with its hours and hourly rate. Its cost joins the job's total.",
+    "ar": "أضف عمل شركة خارجية إلى أمر العمل مع ساعاتها وسعر الساعة. وتُضاف تكلفته إلى إجمالي أمر العمل."
+  },
+  "keywords": {
+    "en": ["contractor", "outside company", "subcontractor", "contractor hours", "hourly rate", "contractor cost", "planned hours", "hours done", "external work", "company"],
+    "ar": ["مقاول", "شركة خارجية", "مقاول من الباطن", "ساعات المقاول", "سعر الساعة", "تكلفة المقاول", "الساعات المخططة", "الساعات المنفذة", "عمل خارجي", "الشركة"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.contractors",
+      "text": { "en": "On the work order, select **[[contractors.title]]**.",
+                "ar": "في أمر العمل، اختر **[[contractors.title]]**." } },
+    { "shot": "tab", "anchor": "wo.contractors.add",
+      "text": { "en": "Press **[[contractors.add]]**.",
+                "ar": "اضغط **[[contractors.add]]**." } },
+    { "shot": "form", "anchor": "wo.contractors.company",
+      "text": { "en": "Select the **[[contracts.company]]**. Only companies set up as contractors are listed.",
+                "ar": "اختر **[[contracts.company]]**. ولا تظهر إلا الشركات المسجلة كمقاولين." } },
+    { "shot": "form", "anchor": "wo.contractors.hours",
+      "text": { "en": "Fill in the **[[contractors.plannedHours]]** and the **[[contractors.rate]]**.",
+                "ar": "املأ **[[contractors.plannedHours]]** و**[[contractors.rate]]**." } },
+    { "shot": "form", "anchor": "wo.contractors.done",
+      "text": { "en": "Once the work is done, fill in the **[[contractors.hoursDone]]**. The **[[contractors.doneOn]]** is today when left empty.",
+                "ar": "بعد إنجاز العمل، املأ **[[contractors.hoursDone]]**. ويكون **[[contractors.doneOn]]** هو اليوم إن تركته فارغًا." } },
+    { "shot": "form", "anchor": "wo.contractors.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "wo.tab.costs", "note": "info",
+      "text": { "en": "The line's cost is the hours done times the rate. It joins the totals under **[[wo.costs]]**.",
+                "ar": "تكلفة السطر هي الساعات المنفذة مضروبة في سعر الساعة. وتُضاف إلى الإجماليات في **[[wo.costs]]**." } }
+  ],
+  "related": ["wo-costs", "wo-labor"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-contractors-wo", "company": "wo-contractors-company" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "contractors"], ["wait", "wo.contractors.add"]] },
+      { "id": "form", "do": [
+        ["open", "wo.contractors.add"],
+        ["select", "wo.contractors.company", { "en": "Nile Valley Mechanical Services", "ar": "وادي النيل للخدمات الميكانيكية" }],
+        ["fill", "wo.contractors.hours", "6"],
+        ["fill", "wo.contractors.rate", "350"],
+        ["fill", "wo.contractors.done", "6"]
+      ], "crop": "modal" },
+      { "id": "saved", "do": [["click", "wo.contractors.save"], ["gone", "wo.contractors.save"]] }
+    ]
+  }
+}

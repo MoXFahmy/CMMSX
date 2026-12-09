@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "pm-template",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm/tasks", "/pm/templates/:id"],
+  "permissions": ["pm.manage"],
+  "title": { "en": "Make a work template", "ar": "أنشئ قالب عمل" },
+  "summary": {
+    "en": "A work template is a reusable job for PMs and work orders: its sub-tasks, parts, tools, trade and hours.",
+    "ar": "قالب العمل مهمة قابلة لإعادة الاستخدام في الصيانة الوقائية وأوامر العمل: مهامها الفرعية وقطعها وأدواتها وتخصصها وساعاتها."
+  },
+  "keywords": {
+    "en": ["work template", "PM template", "job template", "new template", "sub-tasks", "checklist", "parts", "tools", "trade", "estimated hours", "task list"],
+    "ar": ["قالب عمل", "قالب الصيانة الوقائية", "قالب مهمة", "قالب جديد", "المهام الفرعية", "قائمة فحص", "قطع الغيار", "الأدوات", "التخصص", "الساعات التقديرية", "قائمة المهام"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "pm.tasks.new",
+      "text": { "en": "On **[[pm.tasks]]**, press **[[pm12.newTemplate]]**.",
+                "ar": "في تبويب **[[pm.tasks]]**، اضغط زر **[[pm12.newTemplate]]**." } },
+    { "shot": "form", "anchor": "pm.template.code",
+      "text": { "en": "Fill in **[[pm.taskCode]]** and **[[common.name]]**.",
+                "ar": "املأ حقلي **[[pm.taskCode]]** و**[[common.name]]**." } },
+    { "shot": "form", "anchor": "pm.template.title",
+      "text": { "en": "Fill in **[[pm12.woTitle]]**: every work order made from the template gets it. Left empty, PM work orders keep their PM's name.",
+                "ar": "املأ حقل **[[pm12.woTitle]]**، فهو عنوان كل أمر عمل يُنشأ من القالب. وإن تركته فارغًا، يحتفظ أمر عمل الصيانة الوقائية باسم جدولها." } },
+    { "shot": "form", "anchor": "pm.template.trade",
+      "text": { "en": "Select the **[[wo.trade]]**, then fill in **[[pm.estimatedHours]]**.",
+                "ar": "اختر التخصص من قائمة **[[wo.trade]]**، ثم املأ حقل **[[pm.estimatedHours]]**." } },
+    { "shot": "steps", "anchor": "pm.template.add-step",
+      "text": { "en": "Under **[[pm.steps]]**, type each check, then press **[[common.create]]** beside it to add it.",
+                "ar": "في قسم **[[pm.steps]]**، اكتب كل فحص، ثم اضغط زر **[[common.create]]** بجانبه لإضافته." } },
+    { "shot": "parts", "anchor": "pm.template.parts", "note": "tip",
+      "text": { "en": "Add the parts the job uses under **[[pm.parts]]**. The tools it needs go under **[[qual.tpl.tools]]**, below.",
+                "ar": "أضف القطع التي تحتاجها المهمة في قسم **[[pm.parts]]**. وتُضاف الأدوات التي تحتاجها في قسم **[[qual.tpl.tools]]** أسفله." } },
+    { "shot": "ready", "anchor": "pm.template.save",
+      "text": { "en": "Press **[[common.create]]** at the top of the page to save the template.",
+                "ar": "اضغط زر **[[common.create]]** أعلى الصفحة لحفظ القالب." } }
+  ],
+  "related": ["pm-time", "pm-meter", "fmea-template", "wo-tasks", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "trade": "pm-template-trade" },
+    "start": "/pm/tasks",
+    "shots": [
+      { "id": "list", "do": [["goto", "/pm/tasks"], ["wait", "pm.tasks.new"]] },
+      { "id": "form", "do": [
+        ["open", "pm.tasks.new"], ["wait", "pm.template.code"],
+        ["fill", "pm.template.code", "PM-SEAL"],
+        ["fill", "pm.template.name", { "en": "Pump seal check", "ar": "فحص حشوة المضخة" }],
+        ["fill", "pm.template.title", { "en": "Check the pump seal", "ar": "افحص حشوة المضخة" }],
+        ["select", "pm.template.trade", "{trade}"],
+        ["fill", "pm.template.hours", "1.5"]
+      ] },
+      { "id": "steps", "do": [
+        ["fill", "pm.template.new-step", { "en": "Check the seal for leaks", "ar": "افحص الحشوة بحثًا عن تسريب" }],
+        ["click", "pm.template.add-step"],
+        ["scroll", "pm.template.add-step"]
+      ] },
+      { "id": "parts", "do": [["scroll", "pm.template.parts"]] },
+      { "id": "ready", "do": [["scroll", "pm.template.save"]] }
+    ]
+  }
+}

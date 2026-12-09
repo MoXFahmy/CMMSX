@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "wo-parts",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.edit", "inventory.transact"],
+  "title": { "en": "Plan and issue parts", "ar": "خطّط القطع واصرفها" },
+  "summary": {
+    "en": "Plan the parts a job needs, so the store reserves them for it. Then issue them to the job when the work starts.",
+    "ar": "خطّط القطع التي يحتاجها العمل، فيحجزها المخزن له. ثم اصرفها لأمر العمل عند بدء العمل."
+  },
+  "keywords": {
+    "en": ["parts", "plan parts", "issue parts", "spare parts", "reserve", "store", "pick list", "stock", "planned parts", "order parts"],
+    "ar": ["قطع الغيار", "تخطيط القطع", "صرف القطع", "قطع غيار", "حجز", "المخزن", "قائمة التجهيز", "المخزون", "القطع المخططة", "طلب شراء قطع"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.parts",
+      "text": { "en": "On the work order, select **[[wo.parts]]**.",
+                "ar": "في أمر العمل، اختر **[[wo.parts]]**." } },
+    { "shot": "tab", "anchor": "wo.plan.part",
+      "text": { "en": "Press **[[plan.planPart]]**.",
+                "ar": "اضغط **[[plan.planPart]]**." } },
+    { "shot": "form", "anchor": "wo.plan.part-pick",
+      "text": { "en": "Fill in the **[[inv.part]]** and **[[inv.quantity]]**, then press **[[common.save]]**. Leave the **[[inv.store]]** empty to use the site's default store, or the one with the most stock.",
+                "ar": "املأ **[[inv.part]]** و**[[inv.quantity]]**، ثم اضغط **[[common.save]]**. واترك **[[inv.store]]** فارغًا لاستخدام المخزن الافتراضي للموقع، أو المخزن الذي فيه أكبر كمية متاحة." } },
+    { "shot": "planned", "anchor": "wo.page.pick-list", "note": "info",
+      "text": { "en": "The part is now reserved for the job. The store keeper prepares it from **[[wo.pickList]]**.",
+                "ar": "أصبحت القطعة محجوزة لأمر العمل. ويجهّزها أمين المخزن من **[[wo.pickList]]**." } },
+    { "shot": "planned", "anchor": "wo.plan.issue",
+      "text": { "en": "To hand the part over, press **[[plan.issueThis]]** on its line.",
+                "ar": "لتسليم القطعة، اضغط **[[plan.issueThis]]** في سطرها." } },
+    { "shot": "issue", "anchor": "inv.tx.save",
+      "text": { "en": "Check the **[[inv.store]]** and **[[inv.quantity]]**, then press **[[inv.tx.issue]]**.",
+                "ar": "تحقق من **[[inv.store]]** و**[[inv.quantity]]**، ثم اضغط **[[inv.tx.issue]]**." } },
+    { "shot": "issued", "anchor": "wo.parts.order", "note": "tip",
+      "text": { "en": "The part now counts in the job's cost. If you may buy, press **[[wo.orderForJob]]** when the store lacks a part.",
+                "ar": "تُحتسب القطعة الآن في تكلفة أمر العمل. وإن كانت لديك صلاحية الشراء، فاضغط **[[wo.orderForJob]]** عندما لا تتوفر قطعة في المخزن." } }
+  ],
+  "related": ["wo-costs", "wo-tasks", "tech-parts-ready"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-parts-wo", "part": "wo-parts-part", "stock": "wo-parts-stock" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "parts"], ["wait", "wo.plan.part"]] },
+      { "id": "form", "do": [
+        ["open", "wo.plan.part"],
+        ["fill", "wo.plan.part-pick", "{part}"],
+        ["select", "wo.plan.part-pick", "{part} · Deep groove ball bearing 6205-2RS ({stock} EA)"],
+        ["fill", "wo.plan.quantity", "2"]
+      ], "crop": "modal" },
+      { "id": "planned", "do": [["click", "wo.plan.save"], ["gone", "wo.plan.save"], ["wait", "wo.plan.issue"]] },
+      { "id": "issue", "do": [["open", "wo.plan.issue"], ["scroll", "inv.tx.save"]], "crop": "modal" },
+      { "id": "issued", "do": [["click", "inv.tx.save"], ["gone", "inv.tx.save"]] }
+    ]
+  }
+}

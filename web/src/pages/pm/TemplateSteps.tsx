@@ -30,7 +30,7 @@ export function TemplateSteps({ value, onChange, editable, error, selfId }: {
   const add = () => { if (text.trim()) { onChange([...value, plainStep(text.trim())]); setText(''); } };
   const pointOf = (id?: string | null) => points?.find((p) => p.id === id);
   return (
-    <Card><Stack gap={6}>
+    <Card data-help="pm.template.steps"><Stack gap={6}>
       <Title order={5}>{t('pm.steps')} ({value.length})</Title>
       <Text fz="xs" c="dimmed">{t('steps.hint')}</Text>
       {value.map((s, i) => (
@@ -95,9 +95,9 @@ export function TemplateSteps({ value, onChange, editable, error, selfId }: {
         </Stack>
       ))}
       {error && <Text c="red" fz="sm">{error}</Text>}
-      {editable && <Group gap="xs"><TextInput style={{ flex: 1 }} placeholder={t('pm.addStep')} value={text} onChange={(e) => setText(e.currentTarget.value)}
+      {editable && <Group gap="xs"><TextInput data-help="pm.template.new-step" style={{ flex: 1 }} placeholder={t('pm.addStep')} value={text} onChange={(e) => setText(e.currentTarget.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-        <Button variant="light" leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>}
+        <Button data-help="pm.template.add-step" variant="light" leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>}
     </Stack></Card>
   );
 }

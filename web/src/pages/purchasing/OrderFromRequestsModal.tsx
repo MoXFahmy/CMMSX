@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { SupplierLookup } from '@/api/types';
 import { fmtQty, notifyError, notifySuccess } from '@/components/utils';
 import { orderRows, previewGroups, type OrderableLine, type OrderRow as Row } from './purchaseRequests';
@@ -57,7 +58,7 @@ export function OrderFromRequestsModal({ lines, opened, onClose }: { lines: Orde
                   <Table.Td><Text fz="sm" fw={500}>{l.part ? `${l.part.partNumber} · ` : ''}{l.description}</Text>
                     {l.requestNumber && <Text fz="xs" c="dimmed">{l.requestNumber}</Text>}
                     <Text fz="xs" c="dimmed">{fmtQty(l.quantity)} {l.unitOfMeasure}{l.workOrder ? ` · ${l.workOrder.number}` : ''}</Text></Table.Td>
-                  <Table.Td><Select size="xs" searchable placeholder={t('pr.chooseSupplier')} data={(suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))}
+                  <Table.Td><Select {...helpFirst(i, 'pur.from-requests.supplier')} size="xs" searchable placeholder={t('pr.chooseSupplier')} data={(suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))}
                     value={r.supplierId} onChange={(v) => set(i, { supplierId: v })} error={r.on && !r.supplierId ? ' ' : undefined} disabled={!r.on} /></Table.Td>
                   <Table.Td><NumberInput size="xs" min={0} decimalScale={3} value={r.quantity} onChange={(v) => set(i, { quantity: v === '' ? '' : Number(v) })} disabled={!r.on} /></Table.Td>
                   <Table.Td><NumberInput size="xs" min={0} decimalScale={4} thousandSeparator value={r.unitPrice} placeholder={r.estimate != null ? String(r.estimate) : t('pr.priceFromCatalogue')} onChange={(v) => set(i, { unitPrice: v === '' ? '' : Number(v) })} disabled={!r.on} /></Table.Td>
@@ -69,7 +70,7 @@ export function OrderFromRequestsModal({ lines, opened, onClose }: { lines: Orde
       </Table.ScrollContainer>
       <Group justify="flex-end" mt="md">
         <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button loading={busy} disabled={chosen.length === 0 || missing} onClick={create}>{t('pr.orderCount', { count: groups })}</Button>
+        <Button data-help="pur.from-requests.save" loading={busy} disabled={chosen.length === 0 || missing} onClick={create}>{t('pr.orderCount', { count: groups })}</Button>
       </Group>
     </Modal>
   );

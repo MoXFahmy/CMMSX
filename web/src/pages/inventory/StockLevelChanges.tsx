@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconArrowBackUp, IconCheck, IconX } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { CodeText } from '@/components/CodeText';
@@ -43,9 +44,9 @@ export function ChangesList({ rows }: { rows: StockChangeSummary[] }) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((c) => (
+            {rows.map((c, i) => (
               <Table.Tr key={c.id}>
-                <Table.Td><Anchor component={Link} to={`/inventory/stock-changes/${c.id}`} fw={600} fz="sm">{c.number}</Anchor></Table.Td>
+                <Table.Td><Anchor {...helpFirst(i, 'inv.changes.first')} component={Link} to={`/inventory/stock-changes/${c.id}`} fw={600} fz="sm">{c.number}</Anchor></Table.Td>
                 <Table.Td><Text fz="sm">{c.proposedByName}</Text><Text fz="xs" c="dimmed">{fmtDateTime(c.proposedAt)}</Text></Table.Td>
                 <Table.Td><ChangeStatusBadge status={c.status} /></Table.Td>
                 <Table.Td ta="end">{c.lineCount}</Table.Td>
@@ -88,7 +89,7 @@ export function StockLevelChanges() {
 function LineTable({ lines, currency }: { lines: StockChangeLine[]; currency: string }) {
   const { t } = useTranslation();
   return (
-    <Card p={0} withBorder>
+    <Card data-help="inv.change.details" p={0} withBorder>
       <Table.ScrollContainer minWidth={1000}>
         <Table verticalSpacing="xs" fz="sm">
           <Table.Thead>
@@ -146,9 +147,9 @@ export function ChangeDetailView({ change, meId, can, currency, page, onPage, bu
       <PageHeader crumbs={[{ label: t('inv.tabs.stock-levels'), to: '/inventory/stock-levels?sub=changes' }, { label: change.number }]} title={<CodeText>{change.number}</CodeText>} badge={<ChangeStatusBadge status={change.status} />}
         subtitle={t('stock.changes.proposedLine', { name: change.proposedByName, date: fmtDateTime(change.proposedAt) })}
         actions={<>
-          {a.approve && <Button leftSection={<IconCheck size={16} />} loading={busy} onClick={onApprove}>{t('stock.changes.approve')}</Button>}
-          {a.reject && <Button variant="default" leftSection={<IconArrowBackUp size={16} />} disabled={busy} onClick={onReject}>{t('stock.changes.reject')}</Button>}
-          {a.withdraw && <Button variant="default" leftSection={<IconX size={16} />} loading={busy} onClick={onWithdraw}>{t('stock.changes.withdraw')}</Button>}
+          {a.approve && <Button data-help="inv.change.approve" leftSection={<IconCheck size={16} />} loading={busy} onClick={onApprove}>{t('stock.changes.approve')}</Button>}
+          {a.reject && <Button data-help="inv.change.reject" variant="default" leftSection={<IconArrowBackUp size={16} />} disabled={busy} onClick={onReject}>{t('stock.changes.reject')}</Button>}
+          {a.withdraw && <Button data-help="inv.change.withdraw" variant="default" leftSection={<IconX size={16} />} loading={busy} onClick={onWithdraw}>{t('stock.changes.withdraw')}</Button>}
         </>} />
       <Group gap="xl" align="flex-start" wrap="wrap">
         <Fact label={t('stock.changes.levels')}>{change.lineCount}</Fact>

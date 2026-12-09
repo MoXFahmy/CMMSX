@@ -14,6 +14,7 @@ import { confirmDelete } from '@/components/confirm';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { UnitSelect } from '@/components/ReferencePickers';
 import { ActiveChip } from '@/components/ActiveChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 type N = number | '';
 type F = {
@@ -71,12 +72,12 @@ export function MeasurementPointsTab() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <div><Title order={5}>{t('points.title')}</Title><Text fz="sm" c="dimmed">{t('points.hint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => show2(null)}>{t('points.new')}</Button>}
+        {editable && <Button data-help="pm.points.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => show2(null)}>{t('points.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover rowClassName={() => 'clickable-row'}
         onRowClick={({ record }) => show2(record.id)}
         columns={[
-          { accessor: 'code', title: t('pm.code'), render: (p) => <Text fw={600} fz="sm">{p.code}</Text> },
+          { accessor: 'code', title: t('pm.code'), render: (p, i) => <Text {...helpFirst(i, 'pm.points.first')} fw={600} fz="sm">{p.code}</Text> },
           { accessor: 'name', title: t('common.name') },
           { accessor: 'kind', title: t('points.kind'), render: (p) => t(`points.kinds.${p.kind}`) },
           { accessor: 'unit', title: t('points.unit'), render: (p) => p.unit ?? '—' },
@@ -88,15 +89,15 @@ export function MeasurementPointsTab() {
       <Modal opened={open} onClose={() => setOpen(false)} title={editing ? `${t('points.edit')} · ${editing.code}` : t('points.new')} size="xl">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('pm.code')} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
-            <Select label={t('points.kind')} data={MEASUREMENT_KINDS.map((k) => ({ value: k, label: t(`points.kinds.${k}`) }))} {...form.getInputProps('kind')} />
+            <TextInput data-help="pm.points.code" label={t('pm.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="pm.points.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <Select data-help="pm.points.kind" label={t('points.kind')} data={MEASUREMENT_KINDS.map((k) => ({ value: k, label: t(`points.kinds.${k}`) }))} {...form.getInputProps('kind')} />
             <UnitSelect label={t('points.unit')} clearable value={form.values.unit || null} onChange={(v) => form.setFieldValue('unit', v ?? '')} />
             <NumberInput label={t('points.decimals')} min={0} max={4} {...form.getInputProps('decimals')} />
           </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <NumberInput label={t('points.validMin')} description={t('points.validHint')} decimalScale={4} {...form.getInputProps('validMin')} />
-            <NumberInput label={t('points.validMax')} decimalScale={4} {...form.getInputProps('validMax')} error={form.errors.validMax} />
+          <SimpleGrid data-help="pm.points.limits" cols={{ base: 1, sm: 2 }}>
+            <NumberInput data-help="pm.points.valid-min" label={t('points.validMin')} description={t('points.validHint')} decimalScale={4} {...form.getInputProps('validMin')} />
+            <NumberInput data-help="pm.points.valid-max" label={t('points.validMax')} decimalScale={4} {...form.getInputProps('validMax')} error={form.errors.validMax} />
           </SimpleGrid>
           <Stack gap={6}>
             <Text fz="sm" fw={500}>{t('points.levels')}</Text>
@@ -124,7 +125,7 @@ export function MeasurementPointsTab() {
             {editing && editable ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.code, async () => {
               try { await del(`/measurement-points/${editing.id}`); setOpen(false); await qc.invalidateQueries({ queryKey: ['measurement-points'] }); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>{editable && <Button type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
+            <Group><Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>{editable && <Button data-help="pm.points.save" type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
           </Group>
         </Stack></form>
       </Modal>

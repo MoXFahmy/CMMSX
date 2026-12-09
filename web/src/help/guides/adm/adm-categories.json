@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "adm-categories",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/categories", "/settings/fields"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Asset categories and custom fields", "ar": "فئات الأصول والحقول المخصصة" },
+  "summary": {
+    "en": "Sort assets into categories with their own downtime cost and life, and add your own fields to assets.",
+    "ar": "صنّف الأصول في فئات لكل منها تكلفة توقف وعمر خاصان بها، وأضف حقولك الخاصة إلى الأصول."
+  },
+  "keywords": {
+    "en": ["category", "categories", "asset type", "asset class", "custom field", "extra field", "downtime cost", "expected life", "checklist", "dropdown"],
+    "ar": ["فئة", "الفئات", "نوع الأصل", "تصنيف الأصول", "حقل مخصص", "حقل إضافي", "تكلفة التوقف", "العمر المتوقع", "قائمة فحص", "قائمة منسدلة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.categories.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.categories]]**, press **[[settings.newCategory]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.categories]]**، اضغط زر **[[settings.newCategory]]**." } },
+    { "shot": "new", "anchor": "settings.categories.name",
+      "text": { "en": "Fill in the **[[common.code]]** and **[[common.name]]**. Add the **[[bilingual.nameAr]]** for people who use CMX in Arabic.",
+                "ar": "املأ حقلَي **[[common.code]]** و**[[common.name]]**. واملأ حقل **[[bilingual.nameAr]]** لمن يستخدمون CMX بالعربية." } },
+    { "shot": "save", "anchor": "settings.categories.save",
+      "text": { "en": "Fill in **[[settings.downtimeCostPerHour]]** and **[[settings.expectedLife]]** if you know them. Then press **[[common.save]]**.",
+                "ar": "املأ حقلَي **[[settings.downtimeCostPerHour]]** و**[[settings.expectedLife]]** إن كنت تعرفهما. ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "settings.categories.first",
+      "text": { "en": "To change a category or add its **[[checklists.title]]**, press **[[common.edit]]**, the pencil at the end of its row.",
+                "ar": "لتغيير فئة أو الإضافة إلى قسم **[[checklists.title]]** فيها، اضغط زر **[[common.edit]]**، وهو القلم في آخر صفها." } },
+    { "shot": "fields", "anchor": "settings.fields.new",
+      "text": { "en": "To add your own details to assets, select **[[settings.customFields]]** and press **[[settings.newField]]**.",
+                "ar": "لإضافة بياناتك الخاصة إلى الأصول، اختر تبويب **[[settings.customFields]]** واضغط زر **[[settings.newField]]**." } },
+    { "shot": "field", "anchor": "settings.fields.label",
+      "text": { "en": "Fill in the **[[settings.label]]** and select its **[[settings.fieldType]]**.",
+                "ar": "املأ حقل **[[settings.label]]**، واختر من قائمة **[[settings.fieldType]]** ما يناسبه." } },
+    { "shot": "field", "anchor": "settings.fields.save",
+      "text": { "en": "Leave **[[settings.categories]]** empty to show the field on every asset. Then press **[[common.save]]**.",
+                "ar": "اترك قائمة **[[settings.categories]]** فارغة ليظهر الحقل على كل الأصول. ثم اضغط زر **[[common.save]]**." } }
+  ],
+  "related": ["asset-add", "adm-lists"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/categories",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/categories"], ["wait", "settings.categories.new"]] },
+      { "id": "new", "crop": "modal", "do": [
+        ["open", "settings.categories.new"],
+        ["wait", "settings.categories.name"],
+        ["fill", "settings.categories.code", "CT"],
+        ["fill", "settings.categories.name", { "en": "Cooling towers", "ar": "أبراج التبريد" }]
+      ] },
+      { "id": "save", "crop": "modal", "do": [["scroll", "settings.categories.save"]] },
+      { "id": "saved", "do": [["click", "settings.categories.save"], ["gone", "settings.categories.save"], ["wait", "settings.categories.first"]] },
+      { "id": "fields", "do": [["goto", "/settings/fields"], ["wait", "settings.fields.new"]] },
+      { "id": "field", "crop": "modal", "do": [
+        ["open", "settings.fields.new"],
+        ["wait", "settings.fields.save"],
+        ["fill", "settings.fields.label", { "en": "Motor power", "ar": "قدرة المحرك" }]
+      ] }
+    ]
+  }
+}

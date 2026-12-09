@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "wo-complete",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.execute", "workorders.close"],
+  "title": { "en": "Complete and close a work order", "ar": "أكمل أمر العمل وأغلقه" },
+  "summary": {
+    "en": "When the work is done, complete the work order with what was done and why it failed. A manager then closes it.",
+    "ar": "عند انتهاء العمل، أكمل أمر العمل مع ذكر ما نُفّذ وسبب العطل. ثم يغلقه المدير."
+  },
+  "keywords": {
+    "en": ["complete work order", "close work order", "finish job", "work done", "cause", "remedy", "symptom", "downtime", "failure", "close job"],
+    "ar": ["إكمال أمر العمل", "إغلاق أمر العمل", "إنهاء العمل", "العمل المنجز", "السبب", "المعالجة", "العَرَض", "مدة التوقف", "عطل", "إغلاق المهمة"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "wo.status.complete",
+      "text": { "en": "On the work order, press **[[transition.Completed]]**.",
+                "ar": "في أمر العمل، اضغط **[[transition.Completed]]**." } },
+    { "shot": "sheet", "anchor": "wo.complete.notes",
+      "text": { "en": "Under **[[wo.completionNotes]]**, write what was done.",
+                "ar": "في **[[wo.completionNotes]]**، اكتب ما تم تنفيذه." } },
+    { "shot": "sheet", "anchor": "wo.complete.cause",
+      "text": { "en": "Fill in **[[wo.causeNotes]]**, then select the **[[codes.symptom]]**, **[[codes.cause]]** and **[[codes.remedy]]** if your organization uses codes.",
+                "ar": "املأ **[[wo.causeNotes]]**، ثم اختر **[[codes.symptom]]** و**[[codes.cause]]** و**[[codes.remedy]]** إن كانت مؤسستك تستخدم الرموز." } },
+    { "shot": "sheet-end", "anchor": "wo.complete.down",
+      "text": { "en": "If the asset was stopped, turn on **[[wo.assetWasDown]]** and type the **[[wo.downtimeHours]]**.",
+                "ar": "إن كان الأصل متوقفًا، ففعّل **[[wo.assetWasDown]]** واكتب **[[wo.downtimeHours]]**." } },
+    { "shot": "sheet-end", "anchor": "wo.complete.save",
+      "text": { "en": "Press **[[transition.Completed]]** at the bottom.",
+                "ar": "اضغط **[[transition.Completed]]** في الأسفل." } },
+    { "shot": "done", "anchor": "wo.status.close", "note": "info",
+      "text": { "en": "The status is now **[[woStatus.Completed]]**. A manager checks the job and presses **[[transition.Closed]]**, which locks its hours and costs.",
+                "ar": "تصبح الحالة **[[woStatus.Completed]]**. ثم يراجع المدير العمل ويضغط **[[transition.Closed]]**، فتُقفل ساعاته وتكاليفه." } }
+  ],
+  "related": ["wo-costs", "wo-labor", "tech-complete"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-complete-wo" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "page", "do": [["goto", "/work-orders/{wo}"], ["wait", "wo.status.complete"]] },
+      { "id": "sheet", "do": [
+        ["open", "wo.status.complete"],
+        ["fill", "wo.complete.notes", { "en": "Seal replaced. No leak at full speed.", "ar": "تم تغيير الحشوة، ولا يوجد تسريب على السرعة الكاملة." }],
+        ["fill", "wo.complete.cause", { "en": "The old seal was worn and let water past the shaft.", "ar": "كانت الحشوة القديمة متآكلة وتسمح بمرور الماء حول العمود." }]
+      ], "crop": "modal" },
+      { "id": "sheet-end", "do": [["check", "wo.complete.down"], ["fill", "wo.complete.hours", "1.5"], ["scroll", "wo.complete.save"]], "crop": "modal" },
+      { "id": "done", "do": [["click", "wo.complete.save"], ["gone", "wo.complete.save"], ["wait", "wo.status.close"]] }
+    ]
+  }
+}

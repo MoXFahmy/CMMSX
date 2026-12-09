@@ -16,14 +16,14 @@ import type { AllowEntry, Bi, GuideFile, Lang, Manifest, ModuleFile, PathRole, W
 /** D7: the kept-Latin words of the 70 % Arabic rule. One list, arabic.ts's (arabic.test.ts checks it against the C# KeptLatin). */
 export { KEPT_LATIN } from './arabic';
 
-/** The help pictures' total budget, in MB of 1024 × 1024 bytes (the capture's `TOTAL_BUDGET_MB`, which help.test.ts pins). */
-export const PICTURE_BUDGET_MB = 20;
+/** The help pictures' total budget, in MB of 1024 × 1024 bytes (the capture's `TOTAL_BUDGET_MB`, which help.test.ts pins); 60 from 0.46.0 (E19). */
+export const PICTURE_BUDGET_MB = 60;
 /** The largest help picture, in KB of 1024 bytes (the capture's WebP `maxBytes`, which help.test.ts pins). */
 export const MAX_PICTURE_KB = 150;
 /** D27: the modules beyond the menu's 17, in this order after them. */
 export const EXTRA_MODULES = ['failure-modes', 'asset-health', 'permits', 'maps', 'settings', 'account', 'tech', 'help'] as const;
 /** D6: the reason of every desktop screen Help 2 writes the guide for. */
-export const HELP2_REASON = 'Help 2 (0.44.0) writes the guide for this screen.';
+export const HELP2_REASON = 'Help 2 writes the guide for this screen.';
 /** D6: the reason of a technician screen a later Help 1 guide task covers; Task 15 asserts none is left. */
 export const HELP1_REASON = 'Help 1 guide task writes the guide for this screen.';
 
@@ -208,19 +208,27 @@ const pathname = (p: string) => p.split(/[?#]/)[0].replace(/\{[^}/]*\}/g, 'x');
 const matchesScreen = (screens: string[], p: string) => screens.some((s) => matchPath({ path: s, end: true }, pathname(p)) !== null);
 
 /**
+ * P14: pages outside AppLayout, so not screens, that a capture may still open to picture them: the print sheets and the labels page. A
+ * guide never names one as its route or its doItNow.
+ */
+export const CAPTURE_ONLY_PAGES: readonly string[] = Object.freeze(['/work-orders/:id/print', '/permits/:id/print', '/purchasing/orders/:id/print', '/labels']);
+
+/**
  * Each guide route is a screen, written as the screen is; `doItNow` matches a screen. The capture's `start` and each `goto` must match a
- * screen too (a stricter rule than the spec's: a capture that opens no screen fails only when it runs, after the release work is done).
+ * screen too (a stricter rule than the spec's: a capture that opens no screen fails only when it runs, after the release work is done), or
+ * one of the capture-only pages.
  */
 export function checkRoutes(screens: string[], guides: GuideFile[]): string[] {
   const known = new Set(screens);
+  const capturable = [...screens, ...CAPTURE_ONLY_PAGES];
   const out: string[] = [];
   for (const g of guides) {
     for (const r of g.routes) if (!known.has(r)) out.push(`${g.id}: route ${r} is not a screen.`);
     if (g.doItNow !== undefined && !matchesScreen(screens, g.doItNow)) out.push(`${g.id}: doItNow ${g.doItNow} matches no screen.`);
-    if (!matchesScreen(screens, g.capture.start)) out.push(`${g.id}: capture start ${g.capture.start} matches no screen.`);
+    if (!matchesScreen(capturable, g.capture.start)) out.push(`${g.id}: capture start ${g.capture.start} matches no screen.`);
     for (const shot of g.capture.shots) {
       shot.do.forEach((a, j) => {
-        if (a[0] === 'goto' && !matchesScreen(screens, a[1])) out.push(`${g.id} shot ${shot.id} action ${j + 1}: goto ${a[1]} matches no screen.`);
+        if (a[0] === 'goto' && !matchesScreen(capturable, a[1])) out.push(`${g.id} shot ${shot.id} action ${j + 1}: goto ${a[1]} matches no screen.`);
       });
     }
   }
@@ -396,6 +404,7 @@ export function checkLabels(guides: GuideFile[], modules: ModuleFile[], whatsNew
 
 const BANNED = ['just', 'simply', 'easy', 'obviously', 'please'] as const;
 const CLICK = /\bclick(?:s|ed|ing)?\b/i;
+const TAP = /\btap(?:s|ped|ping)?\b/i;
 /** D4's segment starts (permit, lockout, safety), plus `lock-out`, an addition to D4. */
 const SAFETY_SEGMENT = /^(?:permit|lockout|lock-out|safety)/;
 /** The words of a text, without its label tokens (a key is not a word the reader sees) and `**` marks. */
@@ -403,11 +412,11 @@ const plain = (s: unknown) => (typeof s === 'string' ? s.replace(/\[\[[^\]]*\]\]
 
 /**
  * The writing rules the guard can see (spec §11.7, §12.3, §12.6) in each title, summary and step: no "click" (phone guides say "Tap";
- * desktop guides "Select" or "Press", §12.3); none of just, simply, easy, obviously or please (whole words, any case); no "انقر" in the
- * Arabic (phone "اضغط"; desktop "اضغط" or "اختر"). And D4 with D27: a step whose anchor has a segment starting with permit, lockout or
- * safety, and every step of a `permits` guide, carries a `warning` note. `lock-out` (hyphenated) is an addition to D4, whose list is
- * permit, lockout, safety, or module permits. The desktop "click" and "انقر" rules are stricter than §11.7, which names the phone only;
- * §12.3 bans both everywhere.
+ * desktop guides "Select" or "Press", §12.3); no "tap" in a desktop guide (P3, Help 2: whole words, any case, tap, taps, tapped, tapping);
+ * none of just, simply, easy, obviously or please (whole words, any case); no "انقر" in the Arabic (phone "اضغط"; desktop "اضغط" or "اختر").
+ * And D4 with D27: a step whose anchor has a segment starting with permit, lockout or safety, and every step of a `permits` guide, carries a
+ * `warning` note. `lock-out` (hyphenated) is an addition to D4, whose list is permit, lockout, safety, or module permits. The desktop
+ * "click" and "انقر" rules are stricter than §11.7, which names the phone only; §12.3 bans both everywhere.
  */
 export function checkWords(guides: GuideFile[]): string[] {
   const out: string[] = [];
@@ -416,6 +425,7 @@ export function checkWords(guides: GuideFile[]): string[] {
     for (const t of guideTexts(g)) {
       const en = plain(t.bi?.en), ar = plain(t.bi?.ar);
       if (CLICK.test(en)) out.push(phone ? `${t.at}: phone English says "click"; use "Tap".` : `${t.at}: English says "click"; use "Select" or "Press".`);
+      if (!phone && TAP.test(en)) out.push(`${t.at}: English says "tap"; use "Select" or "Press".`);
       for (const w of BANNED) if (new RegExp(`\\b${w}\\b`, 'i').test(en)) out.push(`${t.at}: "${w}" is not used in guides.`);
       if (ar.includes('انقر')) out.push(phone ? `${t.at}: Arabic phone text says "انقر"; use "اضغط".` : `${t.at}: Arabic text says "انقر"; use "اضغط" or "اختر".`);
     }
@@ -493,8 +503,8 @@ export function checkWhatsNew(files: { name: string; json: unknown }[]): string[
 
 /**
  * Each step's shot has an entry in both manifests, its file exists (`file(lang, entry.file)`, null when absent) and, when the step has an
- * anchor, a box for it; each picture is at most 150 KB and all of them together at most 20 MB; each manifest entry is some step's shot.
- * Sizes round up (KB of 1024 bytes, MB of 1024 × 1024 to one decimal), so a picture over the limit never reads as on it.
+ * anchor, a box for it; each picture is at most MAX_PICTURE_KB and all of them together at most PICTURE_BUDGET_MB; each manifest entry is
+ * some step's shot. Sizes round up (KB of 1024 bytes, MB of 1024 × 1024 to one decimal), so a picture over the limit never reads as on it.
  */
 export function checkShots(guides: GuideFile[], manifests: Record<Lang, Manifest>, file: (lang: Lang, path: string) => { bytes: number } | null): string[] {
   const out: string[] = [];

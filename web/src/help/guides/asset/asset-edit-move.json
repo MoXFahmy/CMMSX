@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "asset-edit-move",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/:id", "/assets/:id/edit"],
+  "permissions": ["assets.edit", "assets.transfer"],
+  "title": { "en": "Edit an asset or move it to another place", "ar": "عدّل أصلًا أو انقله إلى مكان آخر" },
+  "summary": {
+    "en": "Change an asset's details, or move it to another location with its components. Each move is kept in the asset's transfers.",
+    "ar": "غيّر بيانات الأصل، أو انقله مع مكوناته إلى مكان آخر. ويُحفظ كل نقل في سجل نقل الأصل."
+  },
+  "keywords": {
+    "en": ["edit asset", "change asset", "asset details", "move asset", "transfer asset", "relocate", "new location", "components", "transfer history"],
+    "ar": ["تعديل أصل", "تغيير أصل", "بيانات الأصل", "نقل أصل", "تحويل أصل", "تغيير المكان", "مكان جديد", "المكونات", "سجل النقل"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "asset.page.edit",
+      "text": { "en": "Press **[[common.edit]]** at the top of the asset's page to change its details.",
+                "ar": "اضغط **[[common.edit]]** أعلى صفحة الأصل لتغيير بياناته." } },
+    { "shot": "edit", "anchor": "asset.form.save",
+      "text": { "en": "Change what you need, then press **[[common.saveChanges]]** at the top.",
+                "ar": "غيّر ما تحتاج إليه، ثم اضغط **[[common.saveChanges]]** أعلى الصفحة." } },
+    { "shot": "page", "anchor": "asset.page.transfer",
+      "text": { "en": "To move the asset, press **[[assets.transfer]]** on its page.",
+                "ar": "لنقل الأصل، اضغط **[[assets.transfer]]** في صفحته." } },
+    { "shot": "transfer", "anchor": "asset.transfer.location",
+      "text": { "en": "Select the new **[[wo.location]]**, then type the **[[assets.transferReason]]**.",
+                "ar": "اختر **[[wo.location]]** الجديد، ثم اكتب **[[assets.transferReason]]**." } },
+    { "shot": "transfer", "anchor": "asset.transfer.children", "note": "info",
+      "text": { "en": "Leave the box ticked to move the asset's components with it.",
+                "ar": "اترك المربع محددًا لنقل مكونات الأصل معه." } },
+    { "shot": "transfer", "anchor": "asset.transfer.save",
+      "text": { "en": "Press **[[assets.transfer]]**.",
+                "ar": "اضغط **[[assets.transfer]]**." } },
+    { "shot": "moved", "anchor": "asset.tab.transfers",
+      "text": { "en": "Select **[[assets.transfers]]** to see each move: when, from where, to where, why and by whom.",
+                "ar": "اختر **[[assets.transfers]]** لترى كل نقل: متى ومن أين وإلى أين ولماذا ومن نفّذه." } }
+  ],
+  "related": ["asset-overview", "asset-components", "asset-add", "loc-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-edit-move-asset", "place": "asset-edit-move-place" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "page", "do": [["wait", "asset.page.edit"]] },
+      { "id": "edit", "do": [["goto", "/assets/{asset}/edit"], ["wait", "asset.form.save"]] },
+      { "id": "transfer", "do": [["goto", "/assets/{asset}"], ["click", "asset.page.transfer"], ["select", "asset.transfer.location", "{place}"], ["fill", "asset.transfer.reason", { "en": "Moved to the warehouse for an overhaul", "ar": "نُقل إلى المخزن لإجراء عمرة شاملة" }]], "crop": "modal" },
+      { "id": "moved", "do": [["check", "asset.transfer.children"], ["click", "asset.transfer.save"], ["gone", "asset.transfer.save"], ["tab", "transfers"]] }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "wo-hold",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.execute", "workorders.close"],
+  "title": { "en": "Hold, cancel or reopen a work order", "ar": "علّق أمر العمل أو ألغه أو أعد فتحه" },
+  "summary": {
+    "en": "Put a work order on hold while you wait, cancel it with a reason, or reopen one that was completed.",
+    "ar": "علّق أمر العمل أثناء الانتظار، أو ألغه مع ذكر السبب، أو أعد فتح أمر عمل مكتمل."
+  },
+  "keywords": {
+    "en": ["hold", "on hold", "pause job", "waiting for parts", "waiting for access", "resume work", "cancel work order", "cancel reason", "reopen", "reopen job"],
+    "ar": ["تعليق", "معلّق", "إيقاف العمل مؤقتًا", "بانتظار قطع الغيار", "بانتظار السماح بالدخول", "استئناف العمل", "إلغاء أمر العمل", "سبب الإلغاء", "إعادة الفتح", "إعادة فتح أمر العمل"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "wo.status.hold",
+      "text": { "en": "On the work order, press **[[transition.OnHold]]**.",
+                "ar": "في أمر العمل، اضغط **[[transition.OnHold]]**." } },
+    { "shot": "hold", "anchor": "wo.hold.reason",
+      "text": { "en": "Select the **[[wo.holdReason]]**, such as **[[holdReason.WaitingForAccess]]**, then add a **[[wo.note]]** if needed.",
+                "ar": "اختر **[[wo.holdReason]]**، مثل **[[holdReason.WaitingForAccess]]**، ثم أضف **[[wo.note]]** عند الحاجة." } },
+    { "shot": "hold", "anchor": "wo.hold.save",
+      "text": { "en": "Press **[[transition.OnHold]]** at the bottom.",
+                "ar": "اضغط **[[transition.OnHold]]** في الأسفل." } },
+    { "shot": "held", "anchor": "wo.status.start", "note": "info",
+      "text": { "en": "The status is now **[[woStatus.OnHold]]**. When the work can go on, press **[[transition.resume]]**.",
+                "ar": "أصبحت الحالة الآن **[[woStatus.OnHold]]**. وعندما يمكن متابعة العمل، اضغط **[[transition.resume]]**." } },
+    { "shot": "cancel-menu", "anchor": "wo.status.cancel",
+      "text": { "en": "To cancel a work order, press **⋯**, then select **[[transition.Cancelled]]**.",
+                "ar": "لإلغاء أمر العمل، اضغط **⋯**، ثم اختر **[[transition.Cancelled]]**." } },
+    { "shot": "cancel", "anchor": "wo.cancel.reason",
+      "text": { "en": "Select the **[[wo.cancelReason]]**, then press **[[transition.Cancelled]]**.",
+                "ar": "اختر **[[wo.cancelReason]]**، ثم اضغط **[[transition.Cancelled]]**." } },
+    { "shot": "reopen", "anchor": "wo.status.start",
+      "text": { "en": "To reopen a completed work order, press **[[transition.reopen]]**. A cancelled one is reopened from **⋯**.",
+                "ar": "لإعادة فتح أمر عمل مكتمل، اضغط **[[transition.reopen]]**. أما الملغى فيُعاد فتحه من **⋯**." } }
+  ],
+  "related": ["wo-complete", "wo-overview", "tech-hold-job", "tech-cancel"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-hold-wo", "cancel": "wo-hold-cancel-wo", "reopen": "wo-hold-reopen-wo" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/work-orders/{wo}"], ["wait", "wo.status.hold"]] },
+      { "id": "hold", "do": [
+        ["open", "wo.status.hold"],
+        ["select", "wo.hold.reason", { "en": "Waiting for access", "ar": "بانتظار السماح بالدخول" }]
+      ], "crop": "modal" },
+      { "id": "held", "do": [["click", "wo.hold.save"], ["gone", "wo.hold.save"], ["wait", "wo.status.start"]] },
+      { "id": "cancel-menu", "do": [["goto", "/work-orders/{cancel}"], ["open", "wo.page.actions"], ["wait", "wo.status.cancel"]], "crop": "page" },
+      { "id": "cancel", "do": [["open", "wo.status.cancel"], ["wait", "wo.cancel.reason"]], "crop": "modal" },
+      { "id": "reopen", "do": [["goto", "/work-orders/{reopen}"], ["wait", "wo.status.start"]] }
+    ]
+  }
+}

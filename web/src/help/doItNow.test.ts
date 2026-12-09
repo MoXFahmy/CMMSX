@@ -23,7 +23,40 @@ describe('Do it now (D24, D30, D36, test 19)', () => {
     const job = g({ device: 'phone', routes: ['/tech/jobs/:id'] });
     expect(doItNowTarget(job, '/tech/sync', TECHNICIAN, 'phone')).toEqual({ kind: 'list', to: '/tech', hint: 'help.hint.job' });
     expect(doItNowTarget(g({ routes: ['/work-orders/:id'] }), '/', TECHNICIAN, 'desktop')).toEqual({ kind: 'list', to: '/work-orders', hint: 'help.hint.workOrder' });
-    expect(doItNowTarget(g({ routes: ['/purchasing/orders/:id'] }), '/', TECHNICIAN, 'desktop')).toEqual({ kind: 'list', to: '/purchasing/orders', hint: 'help.hint.record' });
+    expect(doItNowTarget(g({ routes: ['/things/:id'] }), '/', TECHNICIAN, 'desktop')).toEqual({ kind: 'list', to: '/things', hint: 'help.hint.record' });
+  });
+
+  it('sends each desktop record route of Help 2 to its list, with its own hint (E18)', () => {
+    // At '/', no record is open; the guides ask no permission, so the role does not matter (null: all allowed).
+    const list = (route: string) => doItNowTarget(g({ routes: [route] }), '/', null, 'desktop');
+    const cases: [string, string, string][] = [
+      ['/assets/:id', '/assets', 'help.hint.assetList'],
+      ['/assets/:id/edit', '/assets', 'help.hint.assetList'],
+      ['/failure-modes/:id', '/failure-modes', 'help.hint.category'],
+      ['/work-groups/:id', '/work-groups', 'help.hint.workGroup'],
+      ['/permits/:id', '/permits', 'help.hint.permit'],
+      ['/pm/schedules/:id', '/pm/schedules', 'help.hint.pmSchedule'],
+      ['/pm/templates/:id', '/pm/tasks', 'help.hint.template'],
+      ['/inventory/parts/:id', '/inventory/parts', 'help.hint.partList'],
+      ['/inventory/stock-changes/:id', '/inventory/stock-levels', 'help.hint.stockChange'],
+      ['/purchasing/orders/:id', '/purchasing/orders', 'help.hint.order'],
+      ['/purchasing/requests/:id', '/purchasing/requests', 'help.hint.purchaseRequest'],
+      ['/contracts/:id', '/contracts', 'help.hint.contract'],
+      ['/dashboards/:id', '/dashboards', 'help.hint.dashboard'],
+      ['/reports/:id', '/reports', 'help.hint.report'],
+      ['/settings/security/access-reviews/:id', '/settings/security', 'help.hint.accessReview'],
+    ];
+    for (const [route, to, hint] of cases) expect(list(route), route).toEqual({ kind: 'list', to, hint });
+  });
+
+  it('keeps Help 1\'s record hints, in order, before the 14 of Help 2 (E18)', () => {
+    expect(Object.keys(RECORD_HINTS)).toEqual([
+      '/tech/jobs', '/tech/place', '/tech/parts', '/tech/counts', '/tech/nameplate', '/tech/nameplate-reading', '/work-orders',
+      '/assets', '/failure-modes', '/work-groups', '/permits', '/pm/schedules', '/pm/templates', '/inventory/parts', '/inventory/stock-changes',
+      '/purchasing/orders', '/purchasing/requests', '/contracts', '/dashboards', '/reports', '/settings/security/access-reviews',
+    ]);
+    expect(doItNowTarget(g({ routes: ['/work-orders/:id'] }), '/', null, 'desktop')).toEqual({ kind: 'list', to: '/work-orders', hint: 'help.hint.workOrder' });
+    expect(doItNowTarget(g({ device: 'phone', routes: ['/tech/jobs/:id'] }), '/tech', null, 'phone')).toEqual({ kind: 'list', to: '/tech', hint: 'help.hint.job' });
   });
 
   it('knows the phone\'s record lists', () => {

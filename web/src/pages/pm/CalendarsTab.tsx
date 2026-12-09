@@ -13,6 +13,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, handleFormError, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 import { ActiveChip } from '@/components/ActiveChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 type F = { code: string; name: string; kind: 'Interval' | 'Dates'; frequency: number | ''; unit: string; anchorDate: Date | null; dates: Date[]; isActive: boolean };
 const blank: F = { code: '', name: '', kind: 'Dates', frequency: 1, unit: 'Month', anchorDate: new Date(), dates: [], isActive: true };
@@ -50,12 +51,12 @@ export function CalendarsTab() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <div><Title order={5}>{t('pm12.calendars')}</Title><Text fz="sm" c="dimmed">{t('pm12.calendarsHint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => show(null)}>{t('pm12.newCalendar')}</Button>}
+        {editable && <Button data-help="pm.calendars.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => show(null)}>{t('pm12.newCalendar')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover rowClassName={() => 'clickable-row'}
         onRowClick={({ record }) => show(record.id)}
         columns={[
-          { accessor: 'code', title: t('pm.code'), render: (c) => <Text fw={600} fz="sm">{c.code}</Text> },
+          { accessor: 'code', title: t('pm.code'), render: (c, i) => <Text {...helpFirst(i, 'pm.calendars.first')} fw={600} fz="sm">{c.code}</Text> },
           { accessor: 'name', title: t('common.name') },
           { accessor: 'kind', title: t('pm12.kind'), render: (c) => c.kind === 'Dates' ? t('pm12.datesCount', { count: c.dateCount }) : t('pm12.everyUnit', { n: c.frequency, unit: t(`pm.units.${c.unit}`) }) },
           { accessor: 'next', title: t('pm.nextDue'), render: (c) => fmtDate(c.next) },
@@ -65,16 +66,16 @@ export function CalendarsTab() {
       <Modal opened={open} onClose={() => setOpen(false)} title={editing ? `${t('pm12.editCalendar')} · ${editing.code}` : t('pm12.newCalendar')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('pm.code')} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="pm.calendars.code" label={t('pm.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="pm.calendars.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <SegmentedControl value={v.kind} onChange={(k) => form.setFieldValue('kind', k as F['kind'])}
             data={[{ value: 'Dates', label: t('pm12.kindDates') }, { value: 'Interval', label: t('pm12.kindInterval') }]} />
           {v.kind === 'Interval' ? (
-            <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              <NumberInput label={t('pm.every')} min={1} max={999} {...form.getInputProps('frequency')} />
+            <SimpleGrid data-help="pm.calendars.dates" cols={{ base: 1, sm: 3 }}>
+              <NumberInput data-help="pm.calendars.every" label={t('pm.every')} min={1} max={999} {...form.getInputProps('frequency')} />
               <Select label={t('pm.unit')} data={FREQ_UNITS.map((u) => ({ value: u, label: t(`pm.units.${u}`) }))} {...form.getInputProps('unit')} />
-              <DateInput label={t('pm12.firstDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('anchorDate')} />
+              <DateInput data-help="pm.calendars.first-date" label={t('pm12.firstDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('anchorDate')} />
             </SimpleGrid>
           ) : (
             <Stack gap={4}>
@@ -92,7 +93,7 @@ export function CalendarsTab() {
             {editing && editable ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.code, async () => {
               try { await del(`/pm-calendars/${editing.id}`); setOpen(false); await qc.invalidateQueries({ queryKey: ['pm-calendars'] }); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>{editable && <Button type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
+            <Group><Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>{editable && <Button data-help="pm.calendars.save" type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
           </Group>
         </Stack></form>
       </Modal>

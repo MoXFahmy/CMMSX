@@ -747,7 +747,8 @@
       "warrantyType": "None",
       "latitude": 31.2032,
       "longitude": 29.9105,
-      "positionSource": "Map"
+      "positionSource": "Map",
+      "managesPosition": true
     },
     "field": "id"
   },
@@ -817,6 +818,2176 @@
       "assigneeIds": ["{employee-t001}"],
       "dueDate": "2026-05-26"
     },
+    "field": "id"
+  },
+  "home-overview-overdue": {
+    "//": "Two of the engineer's work order views shown on the home page (ViewEndpoints.cs), so My counters and a counter's menu are on the screen.",
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Overdue jobs", "ar": "الأعمال المتأخرة" }, "query": "view=overdue", "hiddenColumns": [], "isDefault": false },
+    "then": [{ "put": "/api/views/{id}/pin", "body": { "pinned": true } }],
+    "field": "id"
+  },
+  "home-overview-unassigned": {
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Jobs nobody has yet", "ar": "أعمال لم تُسند بعد" }, "query": "view=unassigned", "hiddenColumns": [], "isDefault": false },
+    "then": [{ "put": "/api/views/{id}/pin", "body": { "pinned": true } }],
+    "field": "id"
+  },
+  "dash-cards-board": {
+    "//": "The engineer's dashboard DB-08 with one card, Work counters, that the guide edits (DashboardEndpoints.cs).",
+    "create": "/api/dashboards",
+    "as": "engineer",
+    "body": { "name": "DB-08", "widgets": [{ "id": "w1", "type": "card", "width": "half", "cardType": "work-summary" }], "sharedRoleIds": [] },
+    "field": "id"
+  },
+  "loc-overview-area": {
+    "//": "Production Line 1 in the Cairo plant's main building (SampleData.cs), whose panel the guide shows.",
+    "lookup": "/api/locations?search=CAI-MB-PL1",
+    "as": "admin",
+    "where": { "code": "CAI-MB-PL1" },
+    "pick": "first",
+    "field": "id"
+  },
+  "loc-add-building": {
+    "//": "The main building of the first site in the tree, Alexandria (SampleData.cs); the guide adds area B-12 under it.",
+    "lookup": "/api/locations?search=ALX-MB",
+    "as": "admin",
+    "where": { "code": "ALX-MB" },
+    "pick": "first",
+    "field": "id"
+  },
+  "map-place-asset": {
+    "//": "A sample asset with no position of its own (SampleData.cs sets none), whose edit page the guide shows.",
+    "lookup": "/api/assets?search=AST-00030",
+    "as": "admin",
+    "where": { "assetNumber": "AST-00030" },
+    "pick": "first",
+    "field": "id"
+  },
+  "map-place-location": {
+    "//": "The Cairo plant's compressor room (SampleData.cs), whose edit window the guide opens and does not save.",
+    "lookup": "/api/locations?search=CAI-UB-CMP",
+    "as": "admin",
+    "where": { "code": "CAI-UB-CMP" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-overview-asset": {
+    "//": "A fire pump (SampleData.cs) with closed work (SampleOperations.cs), so its tabs have work, parts and a plan to show; read-only.",
+    "lookup": "/api/work-orders?search=Fire%20Pump&status=Closed&pageSize=100",
+    "as": "admin",
+    "where": { "assetName": "Fire Pump" },
+    "sort": "number",
+    "pick": "first",
+    "field": "assetId"
+  },
+  "asset-add-category": {
+    "//": "The guide's own category, Water pumps, chosen in the new asset form (SupportEndpoints.cs); no asset is saved in it.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-WP", "name": { "en": "Water pumps", "ar": "مضخات المياه" }, "isActive": true },
+    "field": "id"
+  },
+  "asset-add-site": {
+    "//": "The Alexandria site (SampleData.cs), whose name starts the place's label in the form's list.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "ALX" },
+    "pick": "first",
+    "field": "name"
+  },
+  "asset-add-place": {
+    "//": "Alexandria's power room in the utilities building (SampleData.cs), chosen as the new asset's place; its path as the list shows it.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "pathName"
+  },
+  "asset-edit-move-start": {
+    "//": "Production Line 1 of Alexandria's main building (SampleData.cs), where the guide's own asset starts.",
+    "lookup": "/api/locations?search=ALX-MB-PL1",
+    "as": "admin",
+    "where": { "code": "ALX-MB-PL1" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-edit-move-asset": {
+    "//": "The guide's own labeller with one component (AssetEndpoints.cs), so the transfer window shows the components box; the guide moves both.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09101",
+      "name": { "en": "Bottle labeller", "ar": "آلة وضع الملصقات" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-edit-move-start}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/assets", "body": {
+      "assetNumber": "AST-09102",
+      "name": { "en": "Labeller motor", "ar": "محرك آلة وضع الملصقات" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-edit-move-start}",
+      "parentAssetId": "{id}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    } }],
+    "field": "id"
+  },
+  "asset-edit-move-place": {
+    "//": "The warehouse of Alexandria's main building (SampleData.cs), the place the guide moves its asset to; its path as the list shows it.",
+    "lookup": "/api/locations?search=ALX-MB-WH",
+    "as": "admin",
+    "where": { "code": "ALX-MB-WH" },
+    "pick": "first",
+    "field": "pathName"
+  },
+  "asset-components-room": {
+    "//": "Alexandria's power room (SampleData.cs), where the guide's own pump stands.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-components-parent": {
+    "//": "The guide's own pump with no components yet (AssetEndpoints.cs); the guide adds motor M-31 under it.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09103",
+      "name": { "en": "Cooling water pump", "ar": "مضخة مياه التبريد" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-components-room}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-specs-category": {
+    "//": "The guide's own category with two specification fields, power in kW and speed in rpm (SupportEndpoints.cs), for its own asset only.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-EM", "name": { "en": "Electric motors", "ar": "محركات كهربائية" }, "isActive": true },
+    "then": [
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_motor_power", "label": { "en": "Power", "ar": "القدرة" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 1, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "kW" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_motor_speed", "label": { "en": "Speed", "ar": "السرعة" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 2, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "rpm" } }
+    ],
+    "field": "id"
+  },
+  "asset-specs-asset": {
+    "//": "The guide's own motor in that category, its specifications still empty (AssetEndpoints.cs); the nameplate reading is canned, nothing is saved.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09104",
+      "name": { "en": "Conveyor drive motor", "ar": "محرك السير الناقل" },
+      "categoryId": "{asset-specs-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-measurements-asset": {
+    "//": "The guide's own fan (AssetEndpoints.cs), whose only measurement point is the next fixture's.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09105",
+      "name": { "en": "Cooling tower fan", "ar": "مروحة برج التبريد" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "asset-measurements-point": {
+    "//": "A vibration point on that fan with alert and alarm levels and four normal readings before the capture day, 12 May 2026 (MeasurementPointEndpoints.cs).",
+    "create": "/api/measurement-points",
+    "as": "admin",
+    "body": {
+      "code": "HELP-VIB",
+      "name": { "en": "Fan vibration", "ar": "اهتزاز المروحة" },
+      "kind": "Other",
+      "unit": "mm/s",
+      "decimals": 1,
+      "validMin": 0,
+      "validMax": 50,
+      "alertHigh": 4.5,
+      "alarmHigh": 7.1,
+      "assetIds": ["{asset-measurements-asset}"],
+      "isActive": true
+    },
+    "then": [
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 2.8, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.1, "readAt": "2026-04-21T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.4, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/measurement-points/{id}/readings", "body": { "assetId": "{asset-measurements-asset}", "value": 3.6, "readAt": "2026-05-05T08:00:00Z" } }
+    ],
+    "field": "id"
+  },
+  "asset-downtime-asset": {
+    "//": "The guide's own compressor with one stop already over, on 6 May 2026 (DowntimeEndpoints.cs), so availability has a stop to count.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09106",
+      "name": { "en": "Packing line air compressor", "ar": "ضاغط هواء خط التعبئة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/assets/{id}/downtime", "body": {
+      "startedAt": "2026-05-06T09:00:00Z", "endedAt": "2026-05-06T13:30:00Z", "reason": { "en": "Pressure switch failed", "ar": "تعطل مفتاح الضغط" }
+    } }],
+    "field": "id"
+  },
+  "asset-history-asset": {
+    "//": "A filling machine (SampleData.cs, it has three components) with closed work (SampleOperations.cs), so its work, costs and history are filled; read-only.",
+    "lookup": "/api/work-orders?search=Filling%20Machine&status=Closed&pageSize=100",
+    "as": "admin",
+    "where": { "assetName": "Filling Machine" },
+    "sort": "number",
+    "pick": "first",
+    "field": "assetId"
+  },
+  "asset-parts-files-seal": {
+    "//": "The 35 mm mechanical seal of SampleOperations.cs, for the guide's own parts list.",
+    "lookup": "/api/parts/lookup?search=SEAL-MECH-35",
+    "as": "admin",
+    "where": { "partNumber": "SEAL-MECH-35" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-parts-files-bearing": {
+    "//": "The 6308-ZZ bearing of SampleOperations.cs, for the guide's own parts list.",
+    "lookup": "/api/parts/lookup?search=BRG-6308-ZZ",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6308-ZZ" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-parts-files-asset": {
+    "//": "The guide's own pump with two spare parts listed (AssetPartEndpoints.cs) and no files; the guide uploads files/pump-datasheet.pdf to it.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09111",
+      "name": { "en": "Boiler feed pump", "ar": "مضخة تغذية الغلاية" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "put": "/api/assets/{id}/parts", "body": [
+      { "partId": "{asset-parts-files-seal}", "quantity": 2, "note": { "en": "Keep a spare in the store", "ar": "احتفظ بقطعة احتياطية في المخزن" } },
+      { "partId": "{asset-parts-files-bearing}", "quantity": 2 }
+    ] }],
+    "field": "id"
+  },
+  "asset-compare-category": {
+    "//": "The guide's own category with three specification fields, for its three pumps only (SupportEndpoints.cs).",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CP", "name": { "en": "Booster pumps", "ar": "مضخات رفع الضغط" }, "isActive": true },
+    "then": [
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_flow", "label": { "en": "Flow", "ar": "التدفق" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 1, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "m³/h" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_head", "label": { "en": "Head", "ar": "ارتفاع الضخ" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 2, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "m" } },
+      { "post": "/api/custom-fields", "body": { "entityType": "Asset", "key": "help_cmp_power", "label": { "en": "Motor power", "ar": "قدرة المحرك" }, "dataType": "Number",
+        "isRequired": false, "sortOrder": 3, "categoryIds": ["{id}"], "showInList": false, "isSpecification": true, "unit": "kW" } }
+    ],
+    "field": "id"
+  },
+  "asset-compare-a": {
+    "//": "The first of the guide's three pumps (AssetEndpoints.cs): the same flow as the others, the head and power differ.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09107",
+      "name": { "en": "Booster pump 1", "ar": "مضخة رفع الضغط 1" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "32", "help_cmp_power": "5.5" }
+    },
+    "field": "id"
+  },
+  "asset-compare-b": {
+    "//": "The second of the guide's three pumps (AssetEndpoints.cs): a higher head and a bigger motor than pump 1.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09108",
+      "name": { "en": "Booster pump 2", "ar": "مضخة رفع الضغط 2" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "36", "help_cmp_power": "7.5" }
+    },
+    "field": "id"
+  },
+  "asset-compare-c": {
+    "//": "The third of the guide's three pumps (AssetEndpoints.cs): pump 1's head with pump 2's motor, so both rows differ.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09109",
+      "name": { "en": "Booster pump 3", "ar": "مضخة رفع الضغط 3" },
+      "categoryId": "{asset-compare-category}",
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "customFields": { "help_cmp_flow": "40", "help_cmp_head": "32", "help_cmp_power": "7.5" }
+    },
+    "field": "id"
+  },
+  "asset-labels-place": {
+    "//": "Alexandria's power room (SampleData.cs): the guide's own pump stands there, and the guide shows the room's QR label button.",
+    "lookup": "/api/locations?search=ALX-UB-PWR",
+    "as": "admin",
+    "where": { "code": "ALX-UB-PWR" },
+    "pick": "first",
+    "field": "id"
+  },
+  "asset-labels-asset": {
+    "//": "The guide's own pump in that room (AssetEndpoints.cs), found in the list by its number.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09110",
+      "name": { "en": "Transfer pump P-7", "ar": "مضخة النقل P-7" },
+      "siteId": "{site-alx}",
+      "locationId": "{asset-labels-place}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "asset-safety-asset": {
+    "//": "The centrifugal pump that SamplePermits.cs gives a safety plan: hazards ELEC and MECH, points MCC2-B14 and SUCT-VLV, permit type ELEC; read-only.",
+    "lookup": "/api/isolation-points",
+    "as": "admin",
+    "where": { "code": "MCC2-B14" },
+    "pick": "first",
+    "field": "assetId"
+  },
+  "fmea-rate-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs), empty, whose FMEA page gets one new mode in the pictures.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CWP", "name": { "en": "Cooling water pumps", "ar": "مضخات مياه التبريد" }, "isActive": true },
+    "field": "id"
+  },
+  "fmea-ai-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs); scenarios/fmea-ai.mjs answers the AI draft, so nothing is added to it.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-AIR", "name": { "en": "Air compressors", "ar": "ضواغط الهواء" }, "isActive": true },
+    "field": "id"
+  },
+  "fmea-template-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs) with two conveyors (AssetEndpoints.cs) and one mode with one task (FmeaEndpoints.cs); the adopt dialog is opened, never saved.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CV", "name": { "en": "Belt conveyors", "ar": "السيور الناقلة" }, "isActive": true },
+    "then": [
+      { "post": "/api/assets", "body": { "assetNumber": "AST-09112", "name": { "en": "Conveyor CV-1", "ar": "السير الناقل CV-1" }, "categoryId": "{id}", "siteId": "{site-alx}", "status": "Active", "criticality": "Medium", "warrantyType": "None" } },
+      { "post": "/api/assets", "body": { "assetNumber": "AST-09113", "name": { "en": "Conveyor CV-2", "ar": "السير الناقل CV-2" }, "categoryId": "{id}", "siteId": "{site-alx}", "status": "Active", "criticality": "Medium", "warrantyType": "None" } },
+      { "post": "/api/failure-modes", "body": {
+        "assetCategoryId": "{id}",
+        "name": { "en": "Belt misalignment", "ar": "انحراف السير" },
+        "effect": { "en": "The belt rubs the frame and spills material; the belt edge wears out.", "ar": "يحتك السير بالهيكل وتنسكب المواد، ويتآكل طرف السير." },
+        "causes": { "en": "Idlers out of line; uneven loading; a worn pulley.", "ar": "بكرات غير مستقيمة، أو تحميل غير متوازن، أو بكرة متآكلة." },
+        "severity": 6, "occurrence": 5, "detection": 4, "isActive": true, "failureCodeIds": [],
+        "tasks": [{ "description": { "en": "Check belt tracking and adjust the idlers", "ar": "افحص مسار السير واضبط البكرات" }, "strategy": "Inspect", "frequency": 1, "unit": "Month", "steps": [] }]
+      } }
+    ],
+    "field": "id"
+  },
+  "fmea-manual-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs); the sample manual is uploaded to it and scenarios/fmea-manual.mjs answers the reading.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CIRC", "name": { "en": "Circulating pumps", "ar": "مضخات التدوير" }, "isActive": true },
+    "field": "id"
+  },
+  "req-submit-type": {
+    "//": "The guide's own request type (RequestTypeEndpoints.cs), chosen by its name in the request form.",
+    "create": "/api/request-types",
+    "as": "admin",
+    "body": { "code": "HELP-LEAK", "name": { "en": "Leak or spill", "ar": "تسريب أو انسكاب" }, "isActive": true, "defaultTradeId": null, "defaultPriority": null, "recipientIds": [], "autoApprove": false, "teamId": null },
+    "field": "id"
+  },
+  "req-submit-site": {
+    "//": "The Alexandria site (SampleData.cs), whose name shows under the asset in the form's list.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "ALX" },
+    "pick": "first",
+    "field": "name"
+  },
+  "req-submit-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs), found in the request form by its number; no request is sent.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09114",
+      "name": { "en": "Process water pump P-101", "ar": "مضخة مياه العمليات P-101" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "req-review-request": {
+    "//": "A new request from the requester (WorkRequestEndpoints.cs), approved in the guide's pictures.",
+    "create": "/api/work-requests",
+    "as": "requester",
+    "body": { "title": { "en": "Workshop door does not close", "ar": "باب الورشة لا يُغلق" }, "siteId": "{site-alx}", "priority": "Medium", "type": "Corrective" },
+    "field": "id"
+  },
+  "req-follow-request": {
+    "//": "A request from the requester with one question in its thread (WorkRequestEndpoints.cs); req-follow-approved approves it.",
+    "create": "/api/work-requests",
+    "as": "requester",
+    "body": { "title": { "en": "Pump P-204 is leaking at the seal", "ar": "المضخة P-204 تسرّب من الحشوة" }, "siteId": "{site-alx}", "priority": "Medium", "type": "Corrective" },
+    "then": [{ "post": "/api/work-requests/{id}/comments", "body": { "body": { "en": "Is there a date for the repair? The floor near the pump stays wet.", "ar": "هل هناك موعد للإصلاح؟ الأرض قرب المضخة ما زالت مبتلة." } } }],
+    "field": "id"
+  },
+  "req-follow-approved": {
+    "//": "The same request, approved by the admin (WorkRequestEndpoints.cs) so it has a work order; the guide answers the requester's question.",
+    "lookup": "/api/work-requests?status=New&pageSize=100",
+    "as": "admin",
+    "where": { "id": "{req-follow-request}" },
+    "pick": "first",
+    "then": [{ "post": "/api/work-requests/{id}/approve", "body": {} }],
+    "field": "id"
+  },
+  "wo-overview-part": {
+    "//": "Cogged V-belts XPA 1250 (SampleOperations.cs) in the Alexandria store, two of which the guide's own job has had issued; read-only.",
+    "lookup": "/api/parts/lookup?search=BELT-XPA-1250&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "BELT-XPA-1250", "onHand": { "gte": 2 } },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-overview-wo": {
+    "//": "The guide's own job in progress (WorkOrderEndpoints.cs): three tasks, two hours of Ahmed Hassan's labour and two belts issued (InventoryEndpoints.cs), so each tab has something.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the V-belts on supply fan AHU-2", "ar": "تغيير سيور مروحة الإمداد AHU-2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Remove the belt guard", "ar": "فك واقي السيور" },
+        { "en": "Fit the new belts and set the tension", "ar": "ركّب السيور الجديدة واضبط الشد" },
+        { "en": "Run the fan and listen for noise", "ar": "شغّل المروحة وتأكد من عدم وجود صوت" }
+      ]
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2, "overtimeHours": 0 } },
+      { "post": "/api/inventory/issue", "body": { "partId": "{wo-overview-part}", "storeId": "{store-alx}", "quantity": 2, "date": "2026-05-12", "workOrderId": "{id}" } }
+    ],
+    "field": "id"
+  },
+  "wo-create-asset": {
+    "//": "The guide's own pump in Cairo (AssetEndpoints.cs), found in the new work order's form by its number; the guide's picture creates the job.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09115",
+      "name": { "en": "Raw water pump P-102", "ar": "مضخة المياه الخام P-102" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "wo-create-site": {
+    "//": "The Cairo site (SampleData.cs), whose name shows under the asset in the form's list. Cairo, not Alexandria: req-submit (same worker) holds Alexandria's name.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "CAI" },
+    "pick": "first",
+    "field": "name"
+  },
+  "wo-assign-trade": {
+    "//": "The Mechanical trade (TenantProvisioning.cs), set on the guide's own job so the form shows it.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "code": "MECH" },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-assign-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs), Mechanical, with nobody on it yet; the guide's picture assigns Ahmed Hassan.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Realign the coupling on booster pump 2", "ar": "ضبط استقامة وصلة مضخة رفع الضغط 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "tradeId": "{wo-assign-trade}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-assign-person": {
+    "//": "Ahmed Hassan T001 (SampleOperations.cs), a Mechanical technician in Alexandria; the picker shows him as \"name · trade\".",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T001" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "wo-find-asset": {
+    "//": "The guide's own compressor (AssetEndpoints.cs); the guide searches the list for its number, AST-09116.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09116",
+      "name": { "en": "Air compressor C-4", "ar": "ضاغط الهواء C-4" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-find-wo": {
+    "//": "The guide's own open job on that compressor (WorkOrderEndpoints.cs), the one row the search finds.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Oil leak under air compressor C-4", "ar": "تسريب زيت أسفل ضاغط الهواء C-4" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-find-asset}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-find-view": {
+    "//": "The engineer's own saved view (ViewEndpoints.cs), so the Views menu in the guide's picture lists one. Not the default, so the list opens unfiltered; the guide never saves a view (E7).",
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Urgent and high-priority jobs", "ar": "الأعمال العاجلة وعالية الأولوية" }, "query": "priority=Urgent,High", "hiddenColumns": [], "isDefault": false },
+    "field": "id"
+  },
+  "wo-tasks-wo": {
+    "//": "The guide's own open job (WorkOrderEndpoints.cs) with three open check tasks and no asset, so All OK shows; the guide's picture adds a fourth.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the workshop extraction fan", "ar": "صيانة مروحة الشفط في الورشة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Check the motor for vibration", "ar": "افحص اهتزاز المحرك" },
+        { "en": "Clean the blades and the guard", "ar": "نظّف الريش والواقي" },
+        { "en": "Check the belt tension", "ar": "افحص شد السير" }
+      ]
+    },
+    "field": "id"
+  },
+  "wo-parts-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs) with no parts yet; the guide's pictures plan and issue two bearings.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearings on conveyor drive CV-5", "ar": "تغيير محامل إدارة السير الناقل CV-5" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-parts-part": {
+    "//": "Ball bearing 6205-2RS (SampleOperations.cs), with at least 4 in the Alexandria store, so planning 2 reserves them there; no other guide uses it.",
+    "lookup": "/api/parts/lookup?search=BRG-6205-2RS&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6205-2RS", "onHand": { "gte": 4 } },
+    "pick": "first",
+    "field": "partNumber"
+  },
+  "wo-parts-stock": {
+    "//": "The same bearing's stock in all stores, as the part list in the plan dialog shows it after the name.",
+    "lookup": "/api/parts/lookup?search=BRG-6205-2RS",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6205-2RS" },
+    "pick": "first",
+    "field": "onHand"
+  },
+  "wo-labor-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs), with nobody on it, so Who starts empty; the guide's picture logs 2.5 hours.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repair the leaking hose reel in the wash bay", "ar": "إصلاح بكرة الخرطوم المسرّبة في منطقة الغسيل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-labor-person": {
+    "//": "Rania Fawzy T007 (SampleOperations.cs: sites in code order ALX, CAI, DXB, one each in turn, so T007 is in Alexandria), a Mechanical technician the Who list of an Alexandria job offers, picked by name. permit-print also names her, as the holder of its own permit (permit-print-holder); that logs no hours, so this guide's labour lines are unchanged.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T007" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "wo-contractors-company": {
+    "//": "The guide's own contractor company (PurchasingEndpoints.cs), no e-mail; the guide picks it by its name in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "HELP-NVM",
+      "name": { "en": "Nile Valley Mechanical Services", "ar": "وادي النيل للخدمات الميكانيكية" },
+      "isContractor": true,
+      "isSupplier": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-contractors-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs); the guide's picture adds the contractor's line.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Re-weld the cracked pump base frame", "ar": "إعادة لحام قاعدة المضخة المشروخة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-costs-company": {
+    "//": "A contractor company of the guide's own (PurchasingEndpoints.cs), no e-mail, for the job's contractor line.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "HELP-HEC",
+      "name": { "en": "Horus Electrical Contracting", "ar": "حورس للمقاولات الكهربائية" },
+      "isContractor": true,
+      "isSupplier": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-costs-part": {
+    "//": "Thermal overload relay 12–18 A (SampleOperations.cs) in the Alexandria store; one is issued to the guide's own job.",
+    "lookup": "/api/parts/lookup?search=ELC-OLR-1218&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "ELC-OLR-1218", "onHand": { "gte": 1 } },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-costs-wo": {
+    "//": "The guide's own completed job (WorkOrderEndpoints.cs, ContractorEndpoints.cs, InventoryEndpoints.cs): 3 hours of labour, a part, a contractor and one other cost, so every cost line has a value; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the overload relay on cooling tower fan 1", "ar": "تغيير مرحّل الحمل الزائد لمروحة برج التبريد 1" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-11", "hours": 3, "overtimeHours": 0 } },
+      { "post": "/api/work-orders/{id}/contractors", "body": { "supplierId": "{wo-costs-company}", "plannedHours": 4, "rate": 300, "hoursDone": 4, "doneOn": "2026-05-11" } },
+      { "post": "/api/inventory/issue", "body": { "partId": "{wo-costs-part}", "storeId": "{store-alx}", "quantity": 1, "date": "2026-05-11", "workOrderId": "{id}" } },
+      { "post": "/api/work-orders/{id}/costs", "body": { "description": { "en": "Thermal camera inspection", "ar": "فحص بالكاميرا الحرارية" }, "quantity": 1, "unitCost": 250 } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "Completed", "completionNotes": { "en": "Relay replaced; the fan runs at normal current.", "ar": "تم تغيير المرحّل، والمروحة تعمل بتيارها الطبيعي." } } }
+    ],
+    "field": "id"
+  },
+  "wo-complete-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs), with no downtime log, so the completion form offers the out-of-service switch.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09117",
+      "name": { "en": "Cooling water pump P-201", "ar": "مضخة مياه التبريد P-201" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-complete-wo": {
+    "//": "The guide's own job in progress on that pump (WorkOrderEndpoints.cs), with 2.5 hours of Ahmed Hassan's labour; the guide's pictures complete it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the leaking seal on cooling water pump P-201", "ar": "تغيير الحشوة المسرّبة في مضخة مياه التبريد P-201" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-complete-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2.5, "overtimeHours": 0 } }
+    ],
+    "field": "id"
+  },
+  "wo-hold-wo": {
+    "//": "The guide's own job in progress (WorkOrderEndpoints.cs); the guide's pictures put it on hold.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearing on rooftop exhaust fan EF-3", "ar": "تغيير محمل مروحة الشفط EF-3 على السطح" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "wo-hold-cancel-wo": {
+    "//": "The guide's own open job; the guide's pictures open its cancel form and send nothing.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Paint the handrails on the mezzanine stairs", "ar": "دهان درابزين سلم الميزانين" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-hold-reopen-wo": {
+    "//": "The guide's own completed job (WorkOrderEndpoints.cs), so its header offers Reopen; read-only in the pictures.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Stop the oil leak on air compressor C-2", "ar": "إيقاف تسريب الزيت في ضاغط الهواء C-2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "Completed", "completionNotes": { "en": "Drain plug gasket replaced; no leak after a test run.", "ar": "تم تغيير حشية سدادة التصريف، ولا تسريب بعد التشغيل التجريبي." } } }
+    ],
+    "field": "id"
+  },
+  "wo-print-wo": {
+    "//": "The guide's own open job with three tasks (WorkOrderEndpoints.cs), so the job card shows tasks with empty result columns; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Lubricate the drive chain on packing conveyor PC-4", "ar": "تشحيم سلسلة الإدارة في سير التعبئة PC-4" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Clean the old grease off the chain", "ar": "نظّف الشحم القديم من السلسلة" },
+        { "en": "Oil the chain along its full length", "ar": "زيّت السلسلة على طولها كاملًا" },
+        { "en": "Measure the chain sag and write it down", "ar": "قِس ارتخاء السلسلة وسجّله" }
+      ]
+    },
+    "field": "id"
+  },
+  "wo-safety-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs); its safety plan is filled after the job is made, so the job offers Add from the plan.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09118",
+      "name": { "en": "Condensate pump P-310", "ar": "مضخة المتكثفات P-310" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-safety-point-1": {
+    "//": "The pump motor's breaker (SafetyLibraryEndpoints.cs).",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "assetId": "{wo-safety-asset}", "code": "MCC3-B12", "where": { "en": "MCC-3 breaker 12", "ar": "القاطع 12 في لوحة MCC-3" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-safety-point-2": {
+    "//": "The pump's suction valve (SafetyLibraryEndpoints.cs).",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "assetId": "{wo-safety-asset}", "code": "CND-V07", "where": { "en": "Condensate suction valve 7", "ar": "صمام سحب المتكثفات 7" },
+      "energyType": "Process", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-safety-permit-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "ELEC" }, "pick": "first", "field": "id" },
+  "wo-safety-wo": {
+    "//": "The guide's own open job on the pump, with no one on it (ELEC needs a licence). The asset's plan gets the permit type and both points after the job is made (SafetyPlanEndpoints.cs), so the job lacks them.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the coupling on condensate pump P-310", "ar": "تغيير وصلة مضخة المتكثفات P-310" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-safety-asset}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/assets/{wo-safety-asset}/safety-items",
+        "body": { "items": [
+          { "permitTypeId": "{wo-safety-permit-type}", "fromAi": false },
+          { "isolationPointId": "{wo-safety-point-1}", "fromAi": false },
+          { "isolationPointId": "{wo-safety-point-2}", "fromAi": false }
+        ] }
+      }
+    ],
+    "field": "id"
+  },
+  "wo-qualifications-wo": {
+    "//": "The guide's own open job for Ahmed Hassan, a mechanic without the electrical licence (SampleOperations.cs, SampleQualifications.cs).",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the damaged cable gland on pump motor P-104", "ar": "تغيير جلبة الكابل التالفة في محرك المضخة P-104" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-qualifications-need": {
+    "//": "The sample electrical licence (SampleQualifications.cs), its name in the organization's language.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "ELIC" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
+  },
+  "wo-tools-tool": {
+    "//": "The guide's own tool part with one unit in the Alexandria store (InventoryEndpoints.cs, ToolEndpoints.cs).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "HBP-10",
+      "name": { "en": "Hydraulic bearing puller", "ar": "ساحب محامل هيدروليكي" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 6800,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 15
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "HBP-26-0031" } }],
+    "field": "id"
+  },
+  "wo-tools-wo": {
+    "//": "The guide's own open job; the guide's pictures plan the puller on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the bearings on mixer motor M-5", "ar": "تغيير محامل محرك الخلاط M-5" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wg-track-template": {
+    "//": "The shutdown's own work template (PmEndpoints.cs).",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-SHUT-BH",
+      "name": { "en": "Boiler house shutdown checks", "ar": "فحوص إيقاف غرفة الغلايات" },
+      "steps": [
+        { "en": "Check the coupling for wear", "ar": "افحص الوصلة بحثًا عن التآكل" },
+        { "en": "Grease the bearings", "ar": "شحّم المحامل" },
+        { "en": "Run it and note any vibration", "ar": "شغّلها وسجّل أي اهتزاز" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wg-track-asset-1": {
+    "//": "The shutdown's own assets (AssetEndpoints.cs), so no sample asset gains a work order.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09119",
+      "name": { "en": "Boiler feed pump BFP-1", "ar": "مضخة تغذية الغلاية BFP-1" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-asset-2": {
+    "//": "The shutdown's second asset (AssetEndpoints.cs), as wg-track-asset-1.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09120",
+      "name": { "en": "Boiler feed pump BFP-2", "ar": "مضخة تغذية الغلاية BFP-2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-asset-3": {
+    "//": "The shutdown's third asset (AssetEndpoints.cs), as wg-track-asset-1.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09121",
+      "name": { "en": "Boiler burner fan BF-1", "ar": "مروحة حارق الغلاية BF-1" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-pm": {
+    "//": "A yearly group PM over the three assets, for Ahmed Hassan (PmEndpoints.cs), generated for 12 May: one group, one work order per asset (WorkGroups.cs).",
+    "create": "/api/pm-schedules",
+    "as": "admin",
+    "body": {
+      "name": { "en": "Boiler house annual shutdown", "ar": "الإيقاف السنوي لغرفة الغلايات" },
+      "siteId": "{site-alx}",
+      "priority": "High",
+      "pmTaskId": "{wg-track-template}",
+      "assigneeIds": ["{employee-t001}"],
+      "type": "FixedInterval",
+      "basis": "Scheduled",
+      "frequency": 1,
+      "unit": "Year",
+      "workPeriodDays": 3,
+      "wholeMonth": false,
+      "leadDays": 0,
+      "startDate": "2026-05-12",
+      "timeBased": false,
+      "extraTasks": [],
+      "assetIds": ["{wg-track-asset-1}", "{wg-track-asset-2}", "{wg-track-asset-3}"],
+      "multiAssetMode": "Group"
+    },
+    "then": [{ "post": "/api/pm/generate", "body": { "until": "2026-05-12", "scheduleIds": ["{id}"] } }],
+    "field": "id"
+  },
+  "wg-track-group": {
+    "//": "The group the shutdown PM made; read-only (wg-track and wg-create only look at it).",
+    "lookup": "/api/work-groups",
+    "as": "admin",
+    "where": { "pmScheduleId": "{wg-track-pm}" },
+    "pick": "first",
+    "field": "id"
+  },
+  "permit-request-point-1": {
+    "//": "The pump motor's breaker at the Cairo site (SafetyLibraryEndpoints.cs), on the guide's own job so its Safety tab lists a lock.",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}", "code": "MCC4-B05", "where": { "en": "MCC-4 breaker 5", "ar": "القاطع 5 في لوحة MCC-4" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "permit-request-point-2": {
+    "//": "The pump's suction valve at the Cairo site (SafetyLibraryEndpoints.cs), the job's second lock.",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}", "code": "P101-V01", "where": { "en": "Pump P-101 suction valve", "ar": "صمام سحب المضخة P-101" },
+      "energyType": "Process", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "permit-request-wo": {
+    "//": "The guide's own open job at the Cairo site with both locks on it (WorkOrderSafetyEndpoints.cs) and no permit yet; the guide asks for one on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the mechanical seal on pump P-101", "ar": "تغيير الحشوة الميكانيكية للمضخة P-101" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/safety-items",
+        "body": { "items": [{ "isolationPointId": "{permit-request-point-1}", "fromAi": false }, { "isolationPointId": "{permit-request-point-2}", "fromAi": false }] }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-request-type": {
+    "//": "The electrical work type (SafetyLibrary standard lists), its name in the organization's language: the request form lists it as \"ELEC · name\".",
+    "lookup": "/api/permit-types",
+    "as": "admin",
+    "where": { "code": "ELEC" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
+  },
+  "permit-request-holder": {
+    "//": "Mona Adel T002 (SampleOperations.cs), a Cairo electrician with a valid electrical licence (SampleQualifications.cs), picked by name.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T002" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "permit-issue-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HOT" }, "pick": "first", "field": "id" },
+  "permit-issue-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T008" }, "pick": "first", "field": "id" },
+  "permit-issue-wo": {
+    "//": "The guide's own open job at the Cairo site, for the hot work permit.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Weld a support bracket on the boiler feed line", "ar": "لحام دعامة على خط تغذية الغلاية" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "assigneeIds": ["{permit-issue-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-issue-permit": {
+    "//": "A hot work permit asked for by the administrator, so the engineer may approve it (not one's own request, PermitEndpoints.cs), held by Tarek Samir; it stays Requested until the guide approves it.",
+    "create": "/api/work-orders/{permit-issue-wo}/permits",
+    "as": "admin",
+    "body": {
+      "permitTypeId": "{permit-issue-type}",
+      "description": { "en": "Weld a new bracket on the feed line; grinding and sparks near the pumps.", "ar": "لحام دعامة جديدة على خط التغذية؛ تجليخ وشرر قرب المضخات." },
+      "holderEmployeeId": "{permit-issue-holder}"
+    },
+    "field": "id"
+  },
+  "permit-suspend-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "permit-suspend-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T004" }, "pick": "first", "field": "id" },
+  "permit-suspend-wo": {
+    "//": "The guide's own job at the Alexandria site, for Sara Nabil.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the level transmitter on tank T-4", "ar": "تغيير مرسل المستوى على الخزان T-4" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-suspend-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-suspend-permit": {
+    "//": "A work at height permit asked for and issued by the engineer (the issuer can't be the holder), held by Sara Nabil; Issued, so the guide can suspend it. Work at height needs no approval and no qualification.",
+    "create": "/api/work-orders/{permit-suspend-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-suspend-type}",
+      "description": { "en": "Transmitter change on the tank roof, 6 m up, from a fixed ladder.", "ar": "تغيير المرسل على سطح الخزان على ارتفاع 6 أمتار من سلّم ثابت." },
+      "holderEmployeeId": "{permit-suspend-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-suspend-close-wo": {
+    "//": "The guide's second job at the Alexandria site, finished under its permit (below), so that permit is ready to close.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clean the light fittings in the packing hall", "ar": "تنظيف وحدات الإضاءة في صالة التعبئة" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-suspend-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-suspend-close": {
+    "//": "A work at height permit issued by the engineer, then its job started and completed (a job under a permit completes only once it is issued), so the permit's page offers Close.",
+    "create": "/api/work-orders/{permit-suspend-close-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-suspend-type}",
+      "description": { "en": "Cleaning light fittings from a mobile platform, 5 m up.", "ar": "تنظيف وحدات الإضاءة من منصة متنقلة على ارتفاع 5 أمتار." },
+      "holderEmployeeId": "{permit-suspend-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      },
+      { "post": "/api/work-orders/{permit-suspend-close-wo}/status", "body": { "status": "InProgress" } },
+      {
+        "post": "/api/work-orders/{permit-suspend-close-wo}/status",
+        "body": { "status": "Completed", "completionNotes": { "en": "Light fittings cleaned and the hall handed back.", "ar": "نُظّفت وحدات الإضاءة وسُلّمت الصالة." } }
+      }
+    ],
+    "field": "id"
+  },
+  "permit-print-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "permit-print-holder": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T007" }, "pick": "first", "field": "id" },
+  "permit-print-wo": {
+    "//": "The guide's own job at the Alexandria site, for Rania Fawzy.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the roof vent fan on the paint store", "ar": "تغيير مروحة التهوية على سطح مخزن الدهانات" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{permit-print-holder}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "permit-print-permit": {
+    "//": "The guide's own issued work at height permit (not a sample one), so its sheet shows the description in each language; read-only in the pictures.",
+    "create": "/api/work-orders/{permit-print-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{permit-print-type}",
+      "description": { "en": "Fan change on the store roof, 4 m up, from a scaffold tower.", "ar": "تغيير المروحة على سطح المخزن على ارتفاع 4 أمتار من برج سقالة." },
+      "holderEmployeeId": "{permit-print-holder}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "plan-board-job": {
+    "//": "An open job with no due date and no one on it (no target deadlines in the sample organization, Deadlines.cs), so the board's No date list holds at least one card; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repaint the safety lines in the workshop", "ar": "إعادة طلاء خطوط السلامة في الورشة" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}"
+    },
+    "field": "id"
+  },
+  "plan-crew-job": {
+    "//": "As plan-board-job: an open job with no date, for the board grouped by team; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the extract fans in the canteen", "ar": "صيانة مراوح الشفط في المقصف" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}"
+    },
+    "field": "id"
+  },
+  "plan-availability-type-made": {
+    "//": "The guide's own time-away type (AvailabilityEndpoints.cs), named in the organization's language; the answer gives only its id.",
+    "create": "/api/availability-types",
+    "as": "admin",
+    "body": { "code": "FAID", "name": { "en": "First-aid course", "ar": "دورة إسعافات أولية" }, "color": "#e64980", "kind": "Away", "isActive": true },
+    "field": "id"
+  },
+  "plan-availability-type": {
+    "//": "That type's name, as the form lists it.",
+    "lookup": "/api/availability-types",
+    "as": "admin",
+    "where": { "id": "{plan-availability-type-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "plan-availability-person": {
+    "//": "Youssef Ali T005 (SampleOperations.cs), picked by name; the guide records his course for today.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T005" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "plan-timesheet-me": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "M001" }, "pick": "first", "field": "id" },
+  "plan-timesheet-wo": {
+    "//": "A job of the engineer's own (Samir Nabil M001) with 2.5 hours logged today, so his day on the timesheet has a line to correct; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the chiller plant after the power cut", "ar": "فحص وحدة التبريد المركزية بعد انقطاع الكهرباء" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "assigneeIds": ["{plan-timesheet-me}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/labor",
+        "body": { "employeeId": "{plan-timesheet-me}", "workDate": "2026-05-12", "hours": 2.5, "overtimeHours": 0, "notes": { "en": "Checked the compressors and reset the controls.", "ar": "فحص الضواغط وإعادة ضبط أدوات التحكم." } }
+      }
+    ],
+    "field": "id"
+  },
+  "plan-map-site": { "lookup": "/api/sites", "as": "admin", "where": { "code": "CAI" }, "pick": "first", "field": "id" },
+  "plan-map-wo-1": {
+    "//": "The first of three open, unassigned jobs close together at the Cairo site, each with its own spot on the map (ManagesSpot, WorkOrderEndpoints.cs), about 1.5 km from the site's point.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the leaking hydrant in the north yard", "ar": "إصلاح حنفية الحريق المسرّبة في الساحة الشمالية" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0313,
+      "longitude": 31.2234,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-wo-2": {
+    "//": "The second job, in the middle: the map opens focused on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the broken light pole by gate 2", "ar": "تغيير عمود الإنارة المكسور عند البوابة 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0310,
+      "longitude": 31.2240,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-wo-3": {
+    "//": "The third job, about 75 m from the second.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clear the blocked drain near the loading bay", "ar": "تسليك الصرف المسدود قرب رصيف التحميل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12",
+      "latitude": 30.0307,
+      "longitude": 31.2247,
+      "managesSpot": true
+    },
+    "field": "id"
+  },
+  "plan-map-person": {
+    "//": "Tarek Samir T008 (SampleOperations.cs), a Cairo technician, picked by name in the area panel; the guide gives him the three jobs.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T008" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "pm-template-trade-made": {
+    "//": "The guide's own trade (PeopleEndpoints.cs MapLookup), bilingual, so the template form's trade list holds a name in the picture's language.",
+    "create": "/api/trades",
+    "as": "admin",
+    "body": { "code": "HELP-PUMP", "name": { "en": "Pump mechanics", "ar": "ميكانيكا المضخات" }, "isActive": true },
+    "field": "id"
+  },
+  "pm-template-trade": {
+    "//": "That trade's name, as the template form lists it; no template is saved.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "id": "{pm-template-trade-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-time-site-id": { "//": "The Dubai site (SampleData.cs), for the guide's own pump.", "lookup": "/api/sites", "as": "admin", "where": { "code": "DXB" }, "pick": "first", "field": "id" },
+  "pm-time-site": {
+    "//": "The Dubai site's name, under the asset in the form's list. Dubai: wo-create and req-submit (same worker) hold Cairo's and Alexandria's names.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "DXB" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-time-asset": {
+    "//": "The guide's own pump in Dubai (AssetEndpoints.cs), found in the new schedule's form by its number; no schedule is saved.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09122",
+      "name": { "en": "Water booster pump WB-1", "ar": "مضخة رفع ضغط المياه WB-1" },
+      "siteId": "{pm-time-site-id}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "pm-time-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-WB-M",
+      "name": { "en": "Booster pump monthly check", "ar": "الفحص الشهري لمضخة رفع الضغط" },
+      "steps": [
+        { "en": "Check the pump and its pipes for leaks", "ar": "افحص المضخة وأنابيبها بحثًا عن تسريب" },
+        { "en": "Read the outlet pressure", "ar": "اقرأ ضغط الخرج" },
+        { "en": "Listen for bearing noise", "ar": "استمع إلى صوت المحامل" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-meter-asset": {
+    "//": "The guide's own pump in Cairo (AssetEndpoints.cs), found in the new schedule's form by its number; no schedule is saved. The guide writes Cairo's name as text: wo-create (same worker) holds it as a fixture value (D48).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09123",
+      "name": { "en": "Raw water pump P-205", "ar": "مضخة المياه الخام P-205" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "pm-meter-asset-id": {
+    "//": "That pump's id, for its meter.",
+    "lookup": "/api/assets?search={pm-meter-asset}",
+    "as": "admin",
+    "where": { "assetNumber": "{pm-meter-asset}" },
+    "pick": "first",
+    "field": "id"
+  },
+  "pm-meter-meter": {
+    "//": "The pump's running-hours meter (PmEndpoints.cs) with three readings before the capture day, 12 May 2026: 1,465 h now, so the first PM is due at 1,965 h. It sorts after pm-points' MTR-AC-01.",
+    "create": "/api/meters",
+    "as": "admin",
+    "body": { "code": "MTR-P-205", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{pm-meter-asset-id}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true },
+    "then": [
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1180, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1320, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 1465, "readAt": "2026-05-11T08:00:00Z" } }
+    ],
+    "field": "id"
+  },
+  "pm-meter-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-RW-500",
+      "name": { "en": "Raw water pump 500-hour service", "ar": "صيانة مضخة المياه الخام كل 500 ساعة" },
+      "steps": [
+        { "en": "Change the bearing grease", "ar": "غيّر شحم المحامل" },
+        { "en": "Check the coupling alignment", "ar": "افحص محاذاة الوصلة" },
+        { "en": "Check the mechanical seal for leaks", "ar": "افحص الحشوة الميكانيكية بحثًا عن تسريب" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-groups-site": {
+    "//": "The Cairo site's name (SampleData.cs), selected in the form: its option reads 'name (CAI)'. Cairo: asset-add (same worker) holds Alexandria's name.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "CAI" },
+    "pick": "first",
+    "field": "name"
+  },
+  "pm-groups-asset-1": {
+    "//": "The first of the group's own two pumps in Cairo (AssetEndpoints.cs).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09125",
+      "name": { "en": "Cooling water pump CWP-1", "ar": "مضخة مياه التبريد CWP-1" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-groups-asset-2": {
+    "//": "The second of the group's own two pumps in Cairo (AssetEndpoints.cs).",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09126",
+      "name": { "en": "Cooling water pump CWP-2", "ar": "مضخة مياه التبريد CWP-2" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-groups-asset-group": {
+    "//": "The guide's own asset group in Cairo with its two pumps (AssetGroupEndpoints.cs); Demo Suit seeds no asset group. Selected in the form by code and name.",
+    "create": "/api/asset-groups",
+    "as": "admin",
+    "body": { "code": "COOL-PUMPS", "name": { "en": "Cooling pumps", "ar": "مضخات التبريد" }, "siteId": "{site-cai}", "isActive": true },
+    "then": [{ "post": "/api/asset-groups/{id}/members", "body": { "add": ["{pm-groups-asset-1}", "{pm-groups-asset-2}"] } }],
+    "field": "id"
+  },
+  "pm-groups-template": {
+    "//": "The guide's own work template (PmEndpoints.cs), bilingual, selected in the form by its code and name.",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-CP-Q",
+      "name": { "en": "Cooling pump quarterly check", "ar": "الفحص الربع سنوي لمضخات التبريد" },
+      "steps": [
+        { "en": "Check the pump for leaks and noise", "ar": "افحص المضخة بحثًا عن تسريب أو صوت غير عادي" },
+        { "en": "Clean the suction strainer", "ar": "نظّف مصفاة السحب" },
+        { "en": "Read the motor current", "ar": "اقرأ تيار المحرك" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pm-points-asset": {
+    "//": "The guide's own compressor in Cairo (AssetEndpoints.cs), for its meter.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09124",
+      "name": { "en": "Air compressor AC-1", "ar": "ضاغط الهواء AC-1" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "pm-points-meter": {
+    "//": "The compressor's running-hours meter (PmEndpoints.cs), 2,710 h after three readings before 12 May 2026. MTR-AC-01 sorts first on the Meters tab, so its row has the Log reading button the guide opens; no reading is saved.",
+    "create": "/api/meters",
+    "as": "admin",
+    "body": { "code": "MTR-AC-01", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{pm-points-asset}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true },
+    "then": [
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2400, "readAt": "2026-04-14T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2560, "readAt": "2026-04-28T08:00:00Z" } },
+      { "post": "/api/meters/{id}/readings", "body": { "value": 2710, "readAt": "2026-05-11T08:00:00Z" } }
+    ],
+    "field": "id"
+  },
+  "inv-part-group": {
+    "//": "The guide's own part group, Belts and pulleys (PeopleEndpoints.MapLookup at /part-groups), chosen in the new part form; the guide saves its part B-52 in it.",
+    "create": "/api/part-groups",
+    "as": "admin",
+    "body": { "code": "BELT", "name": { "en": "Belts and pulleys", "ar": "السيور والبكرات" }, "isActive": true },
+    "field": "id"
+  },
+  "inv-receive-part": {
+    "//": "The guide's own panel filter in the Cairo main store (InventoryEndpoints.cs), 6 on hand after a receipt at 14.50 on 11 May 2026; the guide receives 10 more at that last price.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "FLT-PNL-495",
+      "name": { "en": "Panel filter G4 495x495x48", "ar": "فلتر لوحي G4 مقاس 495x495x48" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 14.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "F-02-1", "minLevel": 4, "reorderLevel": 6, "maxLevel": 30, "reorderQuantity": 20 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 6, "unitCost": 14.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-issue-part": {
+    "//": "The guide's own bearing in the Cairo main store, 12 on hand; the guide issues 2 to its job and fills in a return of 1 without saving it.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "BRG-6204-2RS",
+      "name": { "en": "Deep groove ball bearing 6204-2RS", "ar": "محمل كريات 6204-2RS" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 5.9,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "B-04-3", "minLevel": 4, "reorderLevel": 6, "maxLevel": 24, "reorderQuantity": 12 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 12, "unitCost": 5.9, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-issue-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, that its bearings are issued to (WorkOrderEndpoints.cs); the number is typed in the job box.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearings on the conveyor idler", "ar": "استبدال محامل بكرة السير الناقل الحرة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "number"
+  },
+  "inv-transfer-to": {
+    "//": "The guide's own receiving store at the Alexandria site (InventoryEndpoints.cs). SITE-B sorts after ALX-MAIN, so ALX-MAIN stays the first store in every list.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "SITE-B", "name": { "en": "Site B store", "ar": "مخزن الموقع ب" }, "siteId": "{site-alx}", "isActive": true },
+    "field": "id"
+  },
+  "inv-transfer-part": {
+    "//": "The guide's own circuit breaker in the Cairo main store, 8 on hand; the guide ships 3 to SITE-B, another site, so they stay in transit.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "ELC-MCB-C10",
+      "name": { "en": "Miniature circuit breaker C10", "ar": "قاطع دائرة مصغر C10" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 7.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "E-01-2", "minLevel": 4, "reorderLevel": 6, "maxLevel": 30, "reorderQuantity": 20 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 8, "unitCost": 7.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-shortages-part": {
+    "//": "The guide's own pump impeller with no stock anywhere, so the job below is short of it (InventoryEndpoints.cs /inventory/shortages).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "PMP-IMP-150",
+      "name": { "en": "Pump impeller 150 mm", "ar": "دفّاعة مضخة 150 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 320,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "inv-shortages-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, with 4 impellers planned from the Cairo main store, which has none: one line short for work (PlanningEndpoints.cs). The seed plans no parts.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the impeller on the process water pump", "ar": "استبدال دفّاعة مضخة مياه العمليات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/planned-parts", "body": { "partId": "{inv-shortages-part}", "storeId": "{store-main}", "quantity": 4 } }],
+    "field": "id"
+  },
+  "inv-pick-store": {
+    "//": "The guide's own workshop store at the Cairo site with its staging bin STG-01 (InventoryEndpoints.cs). CAI-WSH sorts after ALX-MAIN, so ALX-MAIN stays the first store.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "CAI-WSH", "name": { "en": "Cairo workshop store", "ar": "مخزن ورشة القاهرة" }, "siteId": "{site-cai}", "isActive": true, "stagingBin": "STG-01" },
+    "field": "id"
+  },
+  "inv-pick-part": {
+    "//": "The guide's own coupling element in the workshop store, 6 on hand in bin B-01-4.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CPL-JAW-L75",
+      "name": { "en": "Jaw coupling element L75", "ar": "عنصر قارنة فكية L75" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 6.4,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-pick-store}", "bin": "B-01-4", "minLevel": 2, "reorderLevel": 3, "maxLevel": 12, "reorderQuantity": 6 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-pick-store}", "quantity": 6, "unitCost": 6.4, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-pick-wo": {
+    "//": "The guide's own open job at the Cairo site, due 12 May 2026, with 2 coupling elements planned from the workshop store: the one line of that store's pick list (PickListEndpoints.cs). The guide stages it; nothing is marked ready.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the coupling element on the cooling water pump", "ar": "استبدال عنصر القارنة في مضخة مياه التبريد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-cai}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/planned-parts", "body": { "partId": "{inv-pick-part}", "storeId": "{inv-pick-store}", "quantity": 2 } }],
+    "field": "id"
+  },
+  "inv-count-store": {
+    "//": "The guide's own seals store at the Cairo site (InventoryEndpoints.cs). CAI-SEAL sorts after ALX-MAIN, so ALX-MAIN stays the first store.",
+    "create": "/api/stores",
+    "as": "admin",
+    "body": { "code": "CAI-SEAL", "name": { "en": "Seals and gaskets store", "ar": "مخزن موانع التسرب والحشيات" }, "siteId": "{site-cai}", "isActive": true },
+    "field": "id"
+  },
+  "inv-count-part-1": {
+    "//": "The guide's own O-rings in the seals store, 40 on hand.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "SEAL-OR-50",
+      "name": { "en": "O-ring 50 x 3 mm", "ar": "حلقة دائرية مانعة للتسرب 50 × 3 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 0.8,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-count-store}", "bin": "S-01-1", "minLevel": 10, "reorderLevel": 20, "maxLevel": 80, "reorderQuantity": 40 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-count-store}", "quantity": 40, "unitCost": 0.8, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-count-part-2": {
+    "//": "The guide's own flange gaskets in the seals store, 12 on hand.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "GSK-FLG-DN50",
+      "name": { "en": "Flange gasket DN50", "ar": "حشية شفة DN50" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 2.6,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{inv-count-store}", "bin": "S-01-2", "minLevel": 4, "reorderLevel": 6, "maxLevel": 24, "reorderQuantity": 12 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{inv-count-store}", "quantity": 12, "unitCost": 2.6, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-count-list": {
+    "//": "The guide's own open count of the seals store, opened by Karim Saleh (StockCountEndpoints.cs) and counted on his phone through the app's own change route (TechActions.cs count.line): 38 O-rings and 11 gaskets, two differences. It is the newest count, so it is first in the list; it is never posted.",
+    "create": "/api/stock-counts",
+    "as": "storekeeper",
+    "body": { "storeId": "{inv-count-store}", "name": { "en": "May shelf count", "ar": "جرد الرفوف لشهر مايو" } },
+    "then": [
+      { "post": "/api/tech/actions", "body": { "clientId": "5c0e1a44-0440-4c13-9f3e-000000000001", "type": "count.line", "payload": { "countId": "{id}", "partId": "{inv-count-part-1}", "quantity": 38 } } },
+      { "post": "/api/tech/actions", "body": { "clientId": "5c0e1a44-0440-4c13-9f3e-000000000002", "type": "count.line", "payload": { "countId": "{id}", "partId": "{inv-count-part-2}", "quantity": 11 } } }
+    ],
+    "field": "id"
+  },
+  "inv-count-line-1": {
+    "//": "A check, not a record (fix round 1): /api/tech/actions answers 200 even when it rejects a change (TechActions.cs), so inv-count-list's lines are read back through the count the drawer opens (GET /api/stock-counts/:id, its lines). A missing or different O-ring line matches no record, and the fixture run fails.",
+    "lookup": "/api/stock-counts/{inv-count-list}",
+    "as": "storekeeper",
+    "in": "lines",
+    "where": { "partId": "{inv-count-part-1}", "counted": 38 },
+    "pick": "first",
+    "field": "partId"
+  },
+  "inv-count-line-2": {
+    "//": "The same check for the gasket line (11 counted).",
+    "lookup": "/api/stock-counts/{inv-count-list}",
+    "as": "storekeeper",
+    "in": "lines",
+    "where": { "partId": "{inv-count-part-2}", "counted": 11 },
+    "pick": "first",
+    "field": "partId"
+  },
+  "inv-levels-part": {
+    "//": "The guide's own hydraulic return filter in the Cairo main store (InventoryEndpoints.cs), 5 on hand, with levels min 1, re-order at 2 and max 6; the guide sets them to 2, 4 and 10 in the part form and saves them. 5 on hand stays above both re-order points, so the part is never in the re-order proposal.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "FLT-HYD-R10",
+      "name": { "en": "Hydraulic return filter 10 µm", "ar": "فلتر راجع هيدروليكي 10 ميكرون" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 38,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "F-03-2", "minLevel": 1, "reorderLevel": 2, "maxLevel": 6, "reorderQuantity": 4 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 5, "unitCost": 38, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-kits-kit": {
+    "//": "The guide's own kit part, not yet a kit (InventoryEndpoints.cs; KitPanel.tsx shows Make this a kit). The guide makes it a kit of the two parts below and saves it; it never assembles one.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "K-WP-SEAL",
+      "name": { "en": "Pump seal kit", "ar": "طقم حشوة المضخة" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 0,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "inv-kits-part-1": {
+    "//": "The kit's O-rings, the guide's own part (the seed's parts have English names only), 40 on hand in the Cairo main store at 1.20. The picker lists the first 30 parts by number, and CP- sorts within them.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CP-ORING-48",
+      "name": { "en": "O-ring NBR 48 x 3 mm", "ar": "حلقة دائرية NBR مقاس 48 × 3 مم" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1.2,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "C-02-1", "minLevel": 10, "reorderLevel": 20, "maxLevel": 80, "reorderQuantity": 40 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 40, "unitCost": 1.2, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-kits-part-2": {
+    "//": "The kit's casing gasket, the guide's own part, 10 on hand in the Cairo main store at 9.50.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CP-GSK-CASE",
+      "name": { "en": "Pump casing gasket", "ar": "حشية غلاف المضخة" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 9.5,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "levels": [{ "storeId": "{store-main}", "bin": "C-02-2", "minLevel": 2, "reorderLevel": 4, "maxLevel": 16, "reorderQuantity": 8 }]
+    },
+    "then": [{ "post": "/api/inventory/receive", "body": { "partId": "{id}", "storeId": "{store-main}", "quantity": 10, "unitCost": 9.5, "date": "2026-05-11" } }],
+    "field": "id"
+  },
+  "inv-units-part": {
+    "//": "The guide's own serial-numbered motor, with two units found in the Cairo main store (SerialUnitEndpoints.cs FoundInput). The seed's only serial-numbered part is a tool (SampleQualifications.cs TOOL-IT-01).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "M-75",
+      "name": { "en": "Motor M-75", "ar": "محرك M-75" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1450,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true
+    },
+    "then": [
+      { "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "M75-26-0141" } },
+      { "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "M75-26-0142" } }
+    ],
+    "field": "id"
+  },
+  "inv-tools-tool": {
+    "//": "The guide's own tool, with one unit in the Cairo main store's crib (InventoryEndpoints.cs, ToolEndpoints.cs). ALN- sorts first among the tools (Tools lists them by part number), so its row is the first with a check-out button.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "ALN-LSR-01",
+      "name": { "en": "Laser shaft alignment kit", "ar": "جهاز محاذاة الأعمدة بالليزر" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 9800,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 25
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-main}", "serial": "LA-25-0217" } }],
+    "field": "id"
+  },
+  "inv-tools-person": {
+    "//": "Samir Nabil M001, the engineer's person (capture.mjs), picked by name in the check-out dialog, which lists everyone when there is no job. People have one name, so it reads the same in Arabic.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "M001" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "inv-undo-rec": {
+    "//": "A level the optimiser would change in the Cairo main store, the first by part number (StockOptimisationReadEndpoints.cs; the sample data's calculation). The storekeeper proposes it below.",
+    "lookup": "/api/stock-optimisation?storeId={store-main}&changesOnly=true&sort=part&pageSize=5",
+    "as": "storekeeper",
+    "in": "rows",
+    "pick": "first",
+    "field": "id"
+  },
+  "inv-undo-change": {
+    "//": "The guide's own proposed change, made by Karim Saleh through the endpoint Propose selected calls (StockLevelChangeEndpoints.cs POST /stock-level-changes), so only he sees Withdraw. Levels need approval by default, so it stays Proposed; it is never withdrawn.",
+    "create": "/api/stock-level-changes",
+    "as": "storekeeper",
+    "body": { "recommendationIds": ["{inv-undo-rec}"], "note": { "en": "Levels from the last 12 months of use", "ar": "مستويات من استهلاك آخر 12 شهرًا" } },
+    "field": "id"
+  },
+  "pur-request-part": {
+    "//": "The guide's own bearing with no stock and no levels, so it is never in the re-order proposal. The guide raises a draft request for 6 of it and never submits it.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "BRG-NU207-E",
+      "name": { "en": "Cylindrical roller bearing NU 207 E", "ar": "محمل بكرات أسطوانية NU 207 E" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 46,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-approve-request": {
+    "//": "A request Karim Saleh raised at the Cairo site and submitted (PurchaseRequestEndpoints.cs); Samir Nabil holds purchasing.approveRequests and did not raise it, so Approve shows for him. Demo Suit has no approval levels; the mail goes to the capture accounts that may approve.",
+    "create": "/api/purchase-requests",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "neededBy": "2026-05-19",
+      "lines": [
+        { "description": { "en": "Pressure gauge 0–16 bar, 100 mm dial", "ar": "مقياس ضغط 0–16 بار بقرص 100 مم" }, "unitOfMeasure": "EA", "quantity": 4, "estimatedUnitPrice": 35 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-requests/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-approve-supplier": { "lookup": "/api/suppliers/lookup", "as": "admin", "where": { "code": "ATCO" }, "pick": "first", "field": "id" },
+  "pur-approve-order": {
+    "//": "An order to Atlas Copco Service that Karim Saleh made and submitted (PurchasingEndpoints.cs). With no approval levels, Approve shows to anyone with purchasing.approve within their limit; the capture users have no limit.",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-approve-supplier}",
+      "shippingCost": 0,
+      "lines": [
+        { "description": { "en": "Service kit for compressor GA37, 4000 h", "ar": "طقم صيانة الضاغط GA37 لـ 4000 ساعة" }, "unitOfMeasure": "SET", "quantity": 1, "unitPrice": 620, "discountPercent": 0 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-order-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30). The order form lists it as its name and code, which the guide selects in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "GTP",
+      "name": { "en": "Giza Transmission Parts", "ar": "الجيزة لقطع نقل الحركة" },
+      "email": "orders.gtp@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-order-part": {
+    "//": "The guide's own tyre coupling with no stock and no levels, so it is never in the re-order proposal. The guide puts 6 of it on a draft order it never submits.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CPL-TYRE-F70",
+      "name": { "en": "Tyre coupling F70", "ar": "وصلة إطار مرنة F70" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 85,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-send-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs). Its e-mail is on demo-suit.example (E30); the send dialog shows it and the guide never presses Send.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "SSP",
+      "name": { "en": "Seal Supplies (sample)", "ar": "توريدات الحشوات (عينة)" },
+      "email": "orders@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-send-order": {
+    "//": "An order Karim Saleh made at the Cairo site for the guide's own supplier and submitted (PurchasingEndpoints.cs). One service line, so nothing moves in stock. pur-send-approved approves it.",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-send-supplier}",
+      "expectedDate": "2026-05-19",
+      "shippingCost": 0,
+      "lines": [
+        { "description": { "en": "Mechanical seal kit for 45 mm pump shaft", "ar": "طقم مانع تسرب ميكانيكي لعمود مضخة 45 مم" }, "unitOfMeasure": "SET", "quantity": 4, "unitPrice": 140, "discountPercent": 0 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-send-approved": {
+    "//": "Nadia Farouk, not the requester, approves pur-send-order: found among the guide's own supplier's orders, then approved (PurchasingEndpoints.cs approve). Demo Suit has no approval levels, so one purchasing.approve holder within the limit approves; the capture users have no limit. A refusal answers 400 and fails the run. Its value is the order's id.",
+    "lookup": "/api/purchase-orders?supplierId={pur-send-supplier}",
+    "as": "admin",
+    "where": { "id": "{pur-send-order}" },
+    "pick": "first",
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "id"
+  },
+  "pur-receive-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30).",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "VHT",
+      "name": { "en": "Valve House Trading", "ar": "بيت الصمامات للتجارة" },
+      "email": "sales.vht@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-receive-part": {
+    "//": "The guide's own ball valve with no stock and no levels, so it is never in the re-order proposal. The guide receives 4 of the 6 ordered into CAI-MAIN.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "VLV-BALL-50",
+      "name": { "en": "Ball valve DN50 PN16", "ar": "صمام كروي DN50 PN16" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 95,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-receive-order": {
+    "//": "An order Karim Saleh made at the Cairo site for 6 of the guide's own ball valve into CAI-MAIN, and submitted (PurchasingEndpoints.cs). pur-receive-approved approves it. It is not sent: sending needs the organization's e-mail on, which the capture leaves off, and no guide sends (E30).",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-receive-supplier}",
+      "expectedDate": "2026-05-12",
+      "shippingCost": 0,
+      "lines": [
+        { "partId": "{pur-receive-part}", "description": { "en": "Ball valve DN50 PN16", "ar": "صمام كروي DN50 PN16" }, "unitOfMeasure": "EA", "quantity": 6, "unitPrice": 95, "discountPercent": 0, "storeId": "{store-main}" }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-receive-approved": {
+    "//": "Nadia Farouk, not the requester, approves pur-receive-order: found among the guide's own supplier's orders, then approved (PurchasingEndpoints.cs approve), as pur-send-approved does. A refusal answers 400 and fails the run. Its value is the order's id.",
+    "lookup": "/api/purchase-orders?supplierId={pur-receive-supplier}",
+    "as": "admin",
+    "where": { "id": "{pur-receive-order}" },
+    "pick": "first",
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "id"
+  },
+  "con-add-company": {
+    "//": "The guide's own contractor company (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30); the contract form lists contractors only, and the guide selects it by its name in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "CCS",
+      "name": { "en": "Coldline Chiller Services", "ar": "كولدلاين لخدمات المبردات" },
+      "email": "service.ccs@demo-suit.example",
+      "isSupplier": false,
+      "isContractor": true,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "con-add-type": {
+    "//": "The guide's own contract type (PeopleEndpoints.cs MapLookup /contract-types), named in each language; Demo Suit's types (MAINT, INSP, LEASE, WARR) are named in English only (E41).",
+    "create": "/api/contract-types",
+    "as": "admin",
+    "body": { "code": "FULL", "name": { "en": "Full service", "ar": "خدمة شاملة" }, "isActive": true },
+    "field": "id"
+  },
+  "rep-schedule-report": {
+    "//": "The engineer's own saved report (SavedReportEndpoints.cs), named in each language. Demo Suit seeds no saved reports, so it is the engineer's only card under Saved and its envelope is the first. The guide saves a weekly schedule to Samir Nabil (demo-suit.example, E30); it first runs on the Monday after, so nothing is sent during the capture.",
+    "create": "/api/saved-reports",
+    "as": "engineer",
+    "body": {
+      "name": { "en": "Work order throughput, all sites", "ar": "إنتاجية أوامر العمل لجميع المواقع" },
+      "reportKey": "wo-throughput",
+      "choices": { "preset": "last12" },
+      "columns": null,
+      "sharedRoleIds": []
+    },
+    "field": "id"
+  },
+  "rep-budgets-parent": {
+    "//": "The guide's own top-level cost centre (CostCentreEndpoints.cs), named in each language. Demo Suit seeds no cost centres; the guide files a new one under this one, which the form lists as its name and code.",
+    "create": "/api/cost-centres",
+    "as": "admin",
+    "body": { "code": "PLANT", "name": { "en": "Plant operations", "ar": "عمليات المصنع" }, "parentId": null, "siteId": null, "isActive": true },
+    "field": "id"
+  },
+  "ppl-add-trade-made": {
+    "//": "The guide's own trade (PeopleEndpoints.cs MapLookup /trades), named in each language; Demo Suit's trades are named in English only (E41).",
+    "create": "/api/trades",
+    "as": "admin",
+    "body": { "code": "WELD", "name": { "en": "Welding", "ar": "اللحام" }, "isActive": true },
+    "field": "id"
+  },
+  "ppl-add-trade": {
+    "//": "That trade's name, as the person form lists it, read back because the lookup endpoints can answer 200 on a refusal; no person is saved.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "id": "{ppl-add-trade-made}" },
+    "pick": "first",
+    "field": "name"
+  },
+  "ppl-teams-member-1": {
+    "//": "Omar Khaled T003 (SampleOperations.cs), a mechanic no other fixture uses; the team form lists people by name. He is also the lead in the picture; no team is saved.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T003" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-teams-member-2": {
+    "//": "Karim Mostafa T006 (SampleOperations.cs), an electrician no other fixture uses.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T006" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-teams-crew-need": {
+    "//": "The sample confined space training (SampleQualifications.cs), the qualification ppl-teams-crew-type needs; only that fixture's body uses it.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "CSE-T" },
+    "pick": "first",
+    "field": "id"
+  },
+  "ppl-teams-crew-type": {
+    "//": "The guide's own crew type (QualificationEndpoints.cs), named in each language, for a pump team; Demo Suit's only crew type is the Electrical crew. The form lists it by its name in the picture's language.",
+    "create": "/api/crew-types",
+    "as": "admin",
+    "body": { "code": "MECH-CREW", "name": "Mechanical crew", "nameAr": "طاقم ميكانيكا", "qualificationIds": ["{ppl-teams-crew-need}"], "isActive": true },
+    "field": "id"
+  },
+  "ppl-qualifications-person": {
+    "//": "Hany Ibrahim T009 (SampleOperations.cs), a contract HVAC technician no other fixture uses; the guide finds him by name and records a first aid certificate for him.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T009" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "ppl-qualifications-type": {
+    "//": "The sample first aid certificate (SampleQualifications.cs), 24 months, its name in the organization's language; the form lists it as code · name. Issued 1 Dec 2024, it ends on 30 Nov 2026, outside the 60 days of rep-safety-people's picture.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "FA" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
+  },
+  "adm-users-role": {
+    "//": "The Maintenance Manager role (TenantProvisioning.cs DefaultRoles), selected in the invite form by its shown name. Seeded roles have English names only, so the Arabic picture shows it in English too.",
+    "lookup": "/api/roles",
+    "as": "admin",
+    "where": { "name": "Maintenance Manager" },
+    "pick": "first",
+    "field": "name"
+  },
+  "adm-activity-review": {
+    "//": "An open access review, started through the API the Access reviews tab calls (AccessReviews.cs StartAsync, POST /api/settings/security/access-reviews). It e-mails no one; an open review lists the people as they are now, ordered by name. Nothing in the guide decides or signs it.",
+    "create": "/api/settings/security/access-reviews",
+    "as": "admin",
+    "field": "id"
+  },
+  "adm-api-keys-role": {
+    "//": "The Viewer role (TenantProvisioning.cs DefaultRoles, \"Read-only access\"), given to the guide's service account. Seeded roles have English names in both organizations.",
+    "lookup": "/api/roles",
+    "as": "admin",
+    "where": { "name": "Viewer" },
+    "pick": "first",
+    "field": "id"
+  },
+  "adm-api-keys-account": {
+    "//": "A service account for the API key form (ServiceAccountEndpoints.cs POST /api/service-accounts): New key stays disabled until one is active, and the sample data has none. It has no password and gets no e-mail; no key is ever made for it. It also shows in the users list and in access reviews.",
+    "create": "/api/service-accounts",
+    "as": "admin",
+    "body": { "fullName": { "en": "Reporting service", "ar": "خدمة التقارير" }, "roleIds": ["{adm-api-keys-role}"], "siteIds": null, "locationIds": null, "isActive": true },
     "field": "id"
   }
 }

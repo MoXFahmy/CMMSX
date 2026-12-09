@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ApiError, get, post } from '@/api/client';
 import { PartPicker, useStores } from '@/components/PartPicker';
+import { helpFirst } from '@/help/shell/anchor';
 import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 import { receiveBody, shipmentActions, type DestinationStore, type ShipmentActions, type ShipmentDetail, type ShipmentEnd, type ShipmentStatus } from './transferMode';
 
@@ -78,18 +79,18 @@ export function NewShipmentDialog({ onClose, defaultFromStoreId }: { onClose: ()
       <Stack>
         <Text fz="sm" c="dimmed">{t('inv.ship.newHint')}</Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <Select label={t('inv.fromStore')} required searchable data={active.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={from} onChange={setFrom} />
-          <Select label={t('inv.toStore')} required searchable value={to} onChange={setTo}
+          <Select data-help="inv.ship.from" label={t('inv.fromStore')} required searchable data={active.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={from} onChange={setFrom} />
+          <Select data-help="inv.ship.to" label={t('inv.toStore')} required searchable value={to} onChange={setTo}
             data={(destinations ?? []).filter((d) => d.id !== from).map((d) => ({ value: d.id, label: `${d.code} · ${d.name} (${d.siteName})` }))} />
         </SimpleGrid>
         <DateInput label={t('inv.date')} required maxDate={new Date()} valueFormat="DD MMM YYYY" value={date} onChange={setDate} />
-        {rows.map((r) => (
+        {rows.map((r, ri) => (
           <Group key={r.key} align="flex-end" wrap="nowrap">
             <div style={{ flex: 1 }}>
-              <PartPicker value={r.partId} label={t('inv.part')} storeId={from} initial={r.part}
+              <PartPicker helpProps={helpFirst(ri, 'inv.ship.part')} value={r.partId} label={t('inv.part')} storeId={from} initial={r.part}
                 onChange={(id, part) => change(r.key, { partId: id, part: part ? { id: part.id, partNumber: part.partNumber, name: part.name } : null })} />
             </div>
-            <NumberInput label={t('inv.quantity')} w={110} min={0} decimalScale={3} value={r.quantity} onChange={(v) => change(r.key, { quantity: v === '' ? '' : Number(v) })} />
+            <NumberInput {...helpFirst(ri, 'inv.ship.qty')} label={t('inv.quantity')} w={110} min={0} decimalScale={3} value={r.quantity} onChange={(v) => change(r.key, { quantity: v === '' ? '' : Number(v) })} />
             <TextInput label={t('inv.batch')} w={120} value={r.batchNumber} onChange={(e) => change(r.key, { batchNumber: e.currentTarget.value })} />
             <ActionIcon variant="subtle" color="red" mb={4} aria-label={t('common.delete')} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><IconTrash size={16} /></ActionIcon>
           </Group>
@@ -100,7 +101,7 @@ export function NewShipmentDialog({ onClose, defaultFromStoreId }: { onClose: ()
         {error && <Alert color="red" p="xs">{error}</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button loading={busy} disabled={!from || !to || filled.length === 0} color={reserved ? 'orange' : undefined} onClick={send}>{reserved ? t('inv.ship.shipAnyway') : t('inv.ship.ship')}</Button>
+          <Button data-help="inv.ship.send" loading={busy} disabled={!from || !to || filled.length === 0} color={reserved ? 'orange' : undefined} onClick={send}>{reserved ? t('inv.ship.shipAnyway') : t('inv.ship.ship')}</Button>
         </Group>
       </Stack>
     </Modal>
@@ -144,7 +145,7 @@ export function ShipmentView({ shipment, currency, actions, onReceive, onSendBac
         <Group justify="flex-end">
           {actions.closeShort && <Button variant="default" color="red" onClick={onCloseShort}>{t('inv.ship.closeShort')}</Button>}
           {actions.sendBack && <Button variant="default" onClick={onSendBack}>{t('inv.ship.sendBack')}</Button>}
-          {actions.receive && <Button onClick={onReceive}>{t('inv.ship.receive')}</Button>}
+          {actions.receive && <Button data-help="inv.ship.receive" onClick={onReceive}>{t('inv.ship.receive')}</Button>}
         </Group>
       )}
     </Stack>

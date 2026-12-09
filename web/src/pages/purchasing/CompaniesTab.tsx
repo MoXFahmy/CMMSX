@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
 import { IconEdit, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
 import { del, get, post, put } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { ContractorCategory, Paged, SupplierAddress, SupplierContact, SupplierDetail, SupplierItem, SupplierRate } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
@@ -72,19 +73,19 @@ export function CompaniesTab() {
   return (
     <Card p={0}>
       <Group p="md" gap="xs" wrap="wrap">
-        <TextInput placeholder={t('po.searchSuppliers')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} w={240} />
+        <TextInput data-help="pur.companies.search" placeholder={t('po.searchSuppliers')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} w={240} />
         <SegmentedControl size="xs" value={role} onChange={(v) => { setRole(v as typeof role); setPage(1); }}
           data={[{ value: 'all', label: t('companies.all') }, { value: 'supplier', label: t('companies.role.supplier') }, { value: 'contractor', label: t('companies.role.contractor') },
             { value: 'manufacturer', label: t('companies.role.manufacturer') }]} />
         <Checkbox label={t('common.showInactive')} checked={inactive} onChange={(e) => setInactive(e.currentTarget.checked)} />
-        {manage && <Button size="xs" ms="auto" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('companies.new')}</Button>}
+        {manage && <Button data-help="pur.companies.new" size="xs" ms="auto" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('companies.new')}</Button>}
       </Group>
       <DataTable<SupplierItem> minHeight={200} withTableBorder={false} striped highlightOnHover verticalSpacing="xs" fetching={isFetching} records={rows} noRecordsText={t('companies.none')}
         totalRecords={data?.total ?? 0} recordsPerPage={25} page={page} onPageChange={setPage}
         rowClassName={() => (manage ? 'clickable-row' : '')} onRowClick={manage ? ({ record }) => open(record.id) : undefined}
         columns={[
           { accessor: 'code', title: t('common.code'), width: 110, render: (s) => <Text fz="sm" fw={600}>{s.code}</Text> },
-          { accessor: 'name', title: t('common.name'), render: (s) => <Group gap={6} wrap="nowrap"><Text fz="sm">{s.name}</Text>
+          { accessor: 'name', title: t('common.name'), render: (s, i) => <Group {...helpFirst(i, 'pur.companies.first')} gap={6} wrap="nowrap"><Text fz="sm">{s.name}</Text>
             {companyRoles(s).map((r) => <Badge key={r} size="xs" variant="light" color={ROLE_COLOR[r]}>{t(`companies.role.${r}`)}</Badge>)}
             {!s.isActive && <ActiveChip active={false} />}</Group> },
           { accessor: 'contact', title: t('po.contact'), render: (s) => <Stack gap={0}><Text fz="sm">{s.contactName ?? '—'}</Text><Text fz="xs" c="dimmed">{[s.email, s.phone].filter(Boolean).join(' · ')}</Text></Stack> },
@@ -98,8 +99,8 @@ export function CompaniesTab() {
         ]} />
       <Modal opened={opened} onClose={m.close} title={editingId ? t('companies.edit') : t('companies.new')} size="xl">
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
-          <div>
+          <SimpleGrid cols={3}><TextInput data-help="pur.company.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="pur.company.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <div data-help="pur.company.roles">
             <Text fz="sm" fw={500} mb={4}>{t('companies.roles')}</Text>
             <Group>
               <Checkbox label={t('companies.role.supplier')} {...form.getInputProps('isSupplier', { type: 'checkbox' })} />
@@ -108,7 +109,7 @@ export function CompaniesTab() {
             </Group>
             {form.errors.isSupplier && <Text fz="xs" c="red" mt={4}>{form.errors.isSupplier}</Text>}
           </div>
-          <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.contact')} {...form.getInputProps('contactName')} /><TextInput label={t('settings.email')} type="email" {...form.getInputProps('email')} /><TextInput label={t('settings.phone')} {...form.getInputProps('phone')} /></SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.contact')} {...form.getInputProps('contactName')} /><TextInput data-help="pur.company.email" label={t('settings.email')} type="email" {...form.getInputProps('email')} /><TextInput label={t('settings.phone')} {...form.getInputProps('phone')} /></SimpleGrid>
           <Textarea label={t('po.address')} autosize minRows={2} {...form.getInputProps('address')} />
           <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.city')} {...form.getInputProps('city')} /><TextInput label={t('po.country')} {...form.getInputProps('country')} /><TextInput label={t('po.taxNumber')} {...form.getInputProps('taxNumber')} /></SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}><TextInput label={t('po.paymentTerms')} placeholder={t('po.termsPlaceholder')} {...form.getInputProps('paymentTerms')} /><TextInput label={t('po.currency')} placeholder={currency} maxLength={3} {...form.getInputProps('currency')} /></SimpleGrid>
@@ -156,7 +157,7 @@ export function CompaniesTab() {
           </>}
 
           {form.values.isSupplier && editingId && <>
-            <Title order={6}>{t('catalogue.partsSupplied')}</Title>
+            <Title data-help="pur.company.catalogue" order={6}>{t('catalogue.partsSupplied')}</Title>
             {(supplied ?? []).length === 0 ? <Text fz="sm" c="dimmed">{t('catalogue.noPartsSupplied')}</Text> : (
               <Stack gap={2}>
                 {(supplied ?? []).map((p) => (
@@ -171,7 +172,7 @@ export function CompaniesTab() {
           </>}
           <Textarea label={t('common.notes')} autosize minRows={2} {...form.getInputProps('notes')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="pur.company.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

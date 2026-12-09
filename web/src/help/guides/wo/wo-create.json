@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "wo-create",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/new", "/work-orders"],
+  "permissions": ["workorders.create"],
+  "title": { "en": "Create a work order", "ar": "أنشئ أمر عمل" },
+  "summary": {
+    "en": "Make a work order yourself when no request covers the job. Name the work, select the asset and set the priority.",
+    "ar": "أنشئ أمر عمل بنفسك عندما لا يوجد طلب يغطي العمل. اكتب المطلوب، واختر الأصل، واضبط الأولوية."
+  },
+  "keywords": {
+    "en": ["new work order", "create work order", "add work order", "raise work order", "work template", "asset", "priority", "work type", "corrective", "job"],
+    "ar": ["أمر عمل جديد", "إنشاء أمر عمل", "إضافة أمر عمل", "فتح أمر عمل", "قالب العمل", "الأصل", "الأولوية", "نوع العمل", "تصحيحية", "مهمة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "wo.list.new",
+      "text": { "en": "On **[[wo.title]]**, press **[[wo.new]]**.",
+                "ar": "في **[[wo.title]]**، اضغط **[[wo.new]]**." } },
+    { "shot": "form", "anchor": "wo.form.template", "note": "tip",
+      "text": { "en": "If your organization has templates, select a **[[pm12.fromTemplate]]** to copy its title, tasks, trade and hours.",
+                "ar": "إن كانت لدى مؤسستك قوالب، فاختر **[[pm12.fromTemplate]]** لنسخ عنوانه ومهامه وتخصصه وساعاته." } },
+    { "shot": "form", "anchor": "wo.form.title",
+      "text": { "en": "Fill in **[[wr.whatsWrong]]** with a short title for the job.",
+                "ar": "املأ **[[wr.whatsWrong]]** بعنوان قصير للعمل." } },
+    { "shot": "filled", "anchor": "wo.form.asset",
+      "text": { "en": "In **[[wo.asset]]**, type the asset number, then select the asset from the list.",
+                "ar": "في **[[wo.asset]]**، اكتب رقم الأصل، ثم اختره من القائمة." } },
+    { "shot": "filled", "anchor": "wo.form.type",
+      "text": { "en": "Check the **[[workType.label]]**, then set the **[[priority.label]]**.",
+                "ar": "تحقق من **[[workType.label]]**، ثم اضبط **[[priority.label]]**." } },
+    { "shot": "ready", "anchor": "wo.form.save",
+      "text": { "en": "Press **[[common.create]]** at the top of the form.",
+                "ar": "اضغط **[[common.create]]** أعلى النموذج." } },
+    { "shot": "saved", "anchor": "wo.page.status",
+      "text": { "en": "The new work order opens with its number, as **[[woStatus.Open]]**.",
+                "ar": "يُفتح أمر العمل الجديد برقمه، بحالة **[[woStatus.Open]]**." } }
+  ],
+  "related": ["wo-assign", "wo-tasks", "wo-parts", "wo-overview", "req-review"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "wo-create-asset", "site": "wo-create-site" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "list", "do": [["wait", "wo.list.new"]] },
+      { "id": "form", "do": [["open", "wo.list.new"], ["wait", "wo.form.title"]] },
+      { "id": "filled", "do": [
+        ["fill", "wo.form.title", { "en": "Replace the seal on pump P-102", "ar": "تغيير حشوة المضخة P-102" }],
+        ["select", "wo.form.priority", "[[priority.High]]"],
+        ["fill", "wo.form.asset", "{asset}"],
+        ["select", "wo.form.asset", { "en": "{asset} · Raw water pump P-102 {site}", "ar": "{asset} · مضخة المياه الخام P-102 {site}" }],
+        ["scroll", "wo.form.asset"]
+      ] },
+      { "id": "ready", "do": [["scroll", "wo.form.save"]] },
+      { "id": "saved", "do": [["click", "wo.form.save"], ["wait", "wo.page.status"]] }
+    ]
+  }
+}

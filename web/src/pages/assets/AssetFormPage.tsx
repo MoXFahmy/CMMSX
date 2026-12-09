@@ -57,8 +57,8 @@ const empty: Values = {
 const d = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
 const n = (v?: number | null) => (v === undefined || v === null ? '' : v);
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <Card><Title order={5} mb="md">{title}</Title><Stack gap="sm">{children}</Stack></Card>;
+function Section({ title, children, helpProps }: { title: string; children: React.ReactNode; helpProps?: { 'data-help'?: string } }) {
+  return <Card {...helpProps}><Title order={5} mb="md">{title}</Title><Stack gap="sm">{children}</Stack></Card>;
 }
 
 export function AssetFormPage() {
@@ -175,20 +175,20 @@ export function AssetFormPage() {
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${t('assets.edit')} · ${asset?.assetNumber}` : t('assets.new')}
         crumbs={[{ label: terms.assets, to: '/assets' }, ...(editing ? [{ label: asset?.assetNumber ?? '', to: `/assets/${id}` }] : [])]}
-        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
+        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button data-help="asset.form.save" type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
             <Section title={t('assets.general')}>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <TextInput label={t('assets.number')} placeholder={auto && !editing ? 'Auto' : undefined} description={auto && !editing ? t('assets.numberHint') : undefined}
+                <TextInput data-help="asset.form.number" label={t('assets.number')} placeholder={auto && !editing ? 'Auto' : undefined} description={auto && !editing ? t('assets.numberHint') : undefined}
                   required={editing || !auto} {...form.getInputProps('assetNumber')} />
-                <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+                <TextInput data-help="asset.form.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
                 <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={300} style={{ gridColumn: 'span 2' }} {...form.getInputProps('nameAr')} />
               </SimpleGrid>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <Select label={t('assets.category')} data={(cats ?? []).filter((c) => c.isActive || c.id === form.values.categoryId).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} searchable clearable {...form.getInputProps('categoryId')} />
-                <Select label={t('common.status')} required data={listItems('assetStatus', t, form.values.status)} disabled={isUnit} {...form.getInputProps('status')} />
+                <Select data-help="asset.form.category" label={t('assets.category')} data={(cats ?? []).filter((c) => c.isActive || c.id === form.values.categoryId).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} searchable clearable {...form.getInputProps('categoryId')} />
+                <Select data-help="asset.form.status" label={t('common.status')} required data={listItems('assetStatus', t, form.values.status)} disabled={isUnit} {...form.getInputProps('status')} />
                 {/* 0.37.0: an assessed asset's level comes from the criticality assessment and the matrix; the server keeps it whatever this form sends. */}
                 {asset?.assessed ? (
                   <Stack gap={4}>
@@ -197,7 +197,7 @@ export function AssetFormPage() {
                     <Text fz="xs" c="dimmed">{t('assetHealth.levelSetByAssessment')}</Text>
                   </Stack>
                 ) : (
-                  <Select label={t('criticality.label')} required data={listItems('criticality', t, form.values.criticality)} {...form.getInputProps('criticality')} />
+                  <Select data-help="asset.form.criticality" label={t('criticality.label')} required data={listItems('criticality', t, form.values.criticality)} {...form.getInputProps('criticality')} />
                 )}
               </SimpleGrid>
               <Textarea label={t('common.description')} autosize minRows={2} {...form.getInputProps('description')} />
@@ -207,7 +207,7 @@ export function AssetFormPage() {
               <DateInput label={t('units.endOfLife')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('endOfLifeOn')} />
             </Section>}
             {!isUnit && <Section title={t('assets.placement')}>
-              <PlacePicker mode="form" assetScope="site" assetLabel={t('assets.parent')} assetDescription={t('assets.parentHint')} excludeAssetId={id}
+              <PlacePicker locationHelp={{ 'data-help': 'asset.form.location' }} assetHelp={{ 'data-help': 'asset.form.parent' }} mode="form" assetScope="site" assetLabel={t('assets.parent')} assetDescription={t('assets.parentHint')} excludeAssetId={id}
                 value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.parentAssetId }}
                 onChange={(pv) => form.setValues({ siteId: pv.siteId, locationId: pv.locationId, parentAssetId: pv.assetId })}
                 errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('parentAssetId') }}
@@ -215,14 +215,14 @@ export function AssetFormPage() {
               <CostCentrePicker value={form.values.costCentreId} onChange={(v) => form.setFieldValue('costCentreId', v)} siteId={form.values.siteId}
                 description={t('costCentres.assetHint')} error={err('costCentreId')} />
             </Section>}
-            {maps && !isUnit && <Section title={t('map.position')}>
+            {maps && !isUnit && <Section helpProps={{ 'data-help': 'asset.form.position' }} title={t('map.position')}>
               <SimpleGrid cols={2}>
                 <NumberInput label={t('locations.latitude')} decimalScale={6} min={-90} max={90} {...form.getInputProps('latitude')} onChange={(v) => typed('latitude', v)} />
                 <NumberInput label={t('locations.longitude')} decimalScale={6} min={-180} max={180} {...form.getInputProps('longitude')} onChange={(v) => typed('longitude', v)} />
               </SimpleGrid>
               {positionText && <Text fz="sm" c="dimmed">{positionText}</Text>}
               {rough && <Text fz="xs" c="dimmed">{rough}</Text>}
-              <PositionButtons gps start={here} siteId={form.values.siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
+              <PositionButtons pickHelp={{ 'data-help': 'asset.form.pick-map' }} gps start={here} siteId={form.values.siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
                 onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng, positionSource: p.source, positionAccuracyM: p.accuracyM })}
                 onClear={() => form.setValues({ latitude: '', longitude: '', positionSource: null, positionAccuracyM: null })} />
             </Section>}

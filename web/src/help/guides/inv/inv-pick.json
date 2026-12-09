@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "inv-pick",
+  "kind": "task",
+  "device": "desktop",
+  "module": "inventory",
+  "roles": ["storekeeper"],
+  "since": "0.46.0",
+  "routes": ["/inventory/pick-lists"],
+  "permissions": ["inventory.transact"],
+  "title": { "en": "Prepare a pick list", "ar": "أعدّ قائمة التجهيز" },
+  "summary": {
+    "en": "Set aside the parts that the day's jobs need, in shelf order, and tell their technicians the parts are ready.",
+    "ar": "جهّز القطع التي تحتاجها أعمال اليوم بترتيب الرفوف، وأخبر فنييها أن القطع جاهزة."
+  },
+  "keywords": {
+    "en": ["pick list", "picking", "stage parts", "staging bin", "set aside", "parts ready", "kitting", "jobs today", "print pick list", "prepare parts"],
+    "ar": ["قائمة التجهيز", "تجهيز القطع", "رف التجهيز", "تجنيب القطع", "القطع جاهزة", "أعمال اليوم", "طباعة قائمة التجهيز", "تحضير القطع", "سحب القطع", "تجهيز"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "inv.pick.store",
+      "text": { "en": "On **[[inv.tabs.pick-lists]]**, select your store in **[[invPhone.store]]**.",
+                "ar": "في تبويب **[[inv.tabs.pick-lists]]**، اختر مخزنك من قائمة **[[invPhone.store]]**." } },
+    { "shot": "list", "anchor": "inv.pick.day",
+      "text": { "en": "Select the **[[inv.pick.day]]**. Left empty, the list shows the jobs due by today.",
+                "ar": "اختر التاريخ في حقل **[[inv.pick.day]]**. وإن تركته فارغًا، تعرض القائمة الأعمال المستحقة حتى اليوم." } },
+    { "shot": "list", "anchor": "inv.pick.first",
+      "text": { "en": "Each line is a part to set aside for a job, in **[[inv.pick.binOrder]]**. The staging bin shows above the list.",
+                "ar": "كل سطر قطعة تُجهَّز لعمل، ويرتّب خيار **[[inv.pick.binOrder]]** الأسطر حسب الرفوف. ويظهر رف التجهيز أعلى القائمة." } },
+    { "shot": "list", "anchor": "inv.pick.print",
+      "text": { "en": "Press **[[inv.pick.print]]** for a paper copy to take along the shelves.",
+                "ar": "اضغط زر **[[inv.pick.print]]** للحصول على نسخة ورقية تأخذها بين الرفوف." } },
+    { "shot": "list", "anchor": "inv.pick.stage",
+      "text": { "en": "Put the part in the staging bin, then tick its box under **[[inv.pick.staged]]**. The stock changes only when the part is issued.",
+                "ar": "ضع القطعة في رف التجهيز، ثم ضع علامة في خانتها تحت عمود **[[inv.pick.staged]]**. ولا يتغير الرصيد إلا عند صرف القطعة." } },
+    { "shot": "staged", "anchor": "inv.pick.ready-all",
+      "text": { "en": "When the jobs' parts are set aside, press **[[inv.pick.readyAll]]**.",
+                "ar": "بعد تجهيز قطع الأعمال، اضغط زر **[[inv.pick.readyAll]]**." } },
+    { "shot": null, "noShot": "The phone app runs on another device, so this desktop guide has no picture of it.", "note": "info",
+      "text": { "en": "The jobs' technicians then see on their phones that the parts are ready.",
+                "ar": "فيرى فنيو هذه الأعمال على هواتفهم أن القطع جاهزة." } }
+  ],
+  "related": ["tech-parts-ready", "inv-issue", "wo-parts"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "store": "inv-pick-store", "wo": "inv-pick-wo" },
+    "start": "/inventory/pick-lists",
+    "shots": [
+      { "id": "list", "do": [
+        ["goto", "/inventory/pick-lists"],
+        ["select", "inv.pick.store", { "en": "CAI-WSH · Cairo workshop store", "ar": "CAI-WSH · مخزن ورشة القاهرة" }],
+        ["fill", "inv.pick.day", "2026-05-12"],
+        ["press", "Escape"],
+        ["wait", "inv.pick.first"]
+      ] },
+      { "id": "staged", "do": [["click", "inv.pick.stage"], ["wait", "inv.pick.ready-all"]] }
+    ]
+  }
+}

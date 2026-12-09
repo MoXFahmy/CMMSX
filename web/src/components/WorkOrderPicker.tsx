@@ -12,9 +12,11 @@ export const workOrderLookup = (search: string, siteId?: string | null) => ({
 });
 
 /** Picks an open work order (open, in progress or on hold), at one site when `siteId` is given. */
-export function WorkOrderPicker({ value, onChange, label, initial, error, required, placeholder, siteId }: {
+export function WorkOrderPicker({ value, onChange, label, initial, error, required, placeholder, siteId, helpProps }: {
   value: string | null; onChange: (v: string | null) => void; label?: string; initial?: { id: string; number: string; title?: string } | null;
   error?: React.ReactNode; required?: boolean; placeholder?: string; siteId?: string | null;
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
+  helpProps?: { 'data-help'?: string };
 }) {
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search, 250);
@@ -27,6 +29,6 @@ export function WorkOrderPicker({ value, onChange, label, initial, error, requir
     if (initial && !list.some((o) => o.value === initial.id)) list.unshift({ value: initial.id, label: `${initial.number}${initial.title ? ` · ${initial.title}` : ''}` });
     return list;
   }, [data, initial]);
-  return <Select label={label} placeholder={placeholder} data={options} value={value} onChange={onChange} searchable clearable required={required}
+  return <Select {...helpProps} label={label} placeholder={placeholder} data={options} value={value} onChange={onChange} searchable clearable required={required}
     searchValue={search} onSearchChange={setSearch} filter={({ options: o }) => o} error={error} nothingFoundMessage="—" />;
 }

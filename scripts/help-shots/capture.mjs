@@ -9,6 +9,8 @@
  * Output: every secret of the run is listed in SECRETS, and everything printed goes through say() or fail(), which pass it through
  * lib.redact first.
  * Exit codes: 0 done, 1 failed (the guide, shot or step and anchor are named), 2 wrong arguments, 3 too many pictures changed.
+ * HELP_SHOTS_KEEP_GOING=1 (0.46.0): a guide that fails is noted and the run goes on with the next guide and organization; at the end every
+ * failure is listed and the run fails (exit 1) with nothing written. Setup and fixture errors still stop it at once.
  */
 import { chromium, request } from '@playwright/test';
 import pixelmatch from 'pixelmatch';
@@ -30,15 +32,20 @@ const APP = lib.APP_ORIGIN;
 const MAILPIT = process.env.MAILPIT_URL || 'http://mailpit:8025';
 const MAP_HOSTS = (process.env.MAP_HOSTS || '').split(/\s+/).filter(Boolean);
 const ALLOW_CHURN = process.env.HELP_SHOTS_ALLOW_CHURN === '1';
+// A shakedown run lists every faulty guide in one go instead of stopping at the first (one restart per fault otherwise).
+const KEEP_GOING = process.env.HELP_SHOTS_KEEP_GOING === '1';
 const LANGS = ['en', 'ar'];
 const MB = 1024 * 1024;
 
 /** The run's secrets (the users' passwords); the two printers below blank them out of everything they print. */
 const SECRETS = [];
+/** Keep-going mode: every guide that failed, `{ org, guide, message }`; fail() lists them first, whatever ends the run. */
+const FAILURES = [];
 function say(text) {
   console.log(lib.redact(text, SECRETS));
 }
 function fail(text, code) {
+  if (FAILURES.length > 0) say(lib.keepGoingReport(FAILURES));
   console.error(lib.redact(text, SECRETS));
   process.exit(code);
 }
@@ -114,7 +121,7 @@ function loadInputs() {
 const manifestPath = (lang) => join(HELP, 'shots', `${lang}.json`);
 
 /**
- * Checks that need no stack: fixture names, a guide that changes data using only its own fixtures, D21's claims by name, one code per
+ * Checks that need no stack: fixture names, a guide that changes data using only its own fixtures, D21's claims by name, one scan per
  * scanning guide, scripts that exist.
  */
 function checkGuides(guides) {
@@ -122,7 +129,7 @@ function checkGuides(guides) {
     for (const f of Object.values(g.capture.fixtures ?? {})) {
       if (!Object.prototype.hasOwnProperty.call(FIXTURES, f)) throw new RunError(`${g.id} names fixture ${f}, which fixtures.json does not have.`);
     }
-    if (new Set(scanArgs(g)).size > 1) throw new RunError(`${g.id} scans more than one code; the camera of a guide shows one code.`);
+    if (scanArgs(g).length > 1) throw new RunError(`${g.id} has more than one scan action; a guide scans one code once (a second scan would find the camera already read and go on before the page reads it).`);
     if (g.capture.script && !existsSync(join(SRC, g.capture.script))) throw new RunError(`${g.id}: ${g.capture.script} is missing.`);
   }
   const claims = [...guides.values()].map((g) => ({ guide: g.id, fixtures: Object.values(g.capture.fixtures ?? {}), mutating: lib.guideMutates(g) }));
@@ -231,8 +238,9 @@ const employeeInput = (e) => ({
 
 /**
  * One capture organization (Exact values "Capture organizations"): "Demo Suit" signed up and confirmed, the sample data, Africa/Cairo and
- * the language, AI and maps on (F17), the five users with random passwords, the Store keeper role, the people linked to their users (B12),
- * and the administrator's two-step reminder marked seen (B15). Returns the users, each with an open API session.
+ * the language, AI, maps and cycle counting on (F17; cycle counting for Help 2's stock guides, lib.organizationSettings), the five users
+ * with random passwords, the Store keeper role, the people linked to their users (B12), and the administrator's two-step reminder marked
+ * seen (B15). Returns the users, each with an open API session.
  */
 async function setUpOrganization(org, lang) {
   const users = {};
@@ -253,10 +261,7 @@ async function setUpOrganization(org, lang) {
 
   await admin.api.post('/api/settings/sample-data', undefined, 300_000);
   const current = await admin.api.get('/api/settings');
-  await admin.api.put('/api/settings', {
-    name: current.name,
-    settings: { ...current.settings, timeZone: 'Africa/Cairo', defaultLanguage: lang, aiEnabled: true, maps: { ...(current.settings.maps ?? {}), on: true } },
-  });
+  await admin.api.put('/api/settings', lib.organizationSettings(current, lang));
 
   const roles = await admin.api.get('/api/roles');
   const role = (name) => roles.find((r) => r.name === name) ?? (() => { throw new RunError(`${org}: there is no role ${name}.`); })();
@@ -376,13 +381,19 @@ async function newContext(run, browser, device, lang, state, { clock = true } = 
     // The phone's service worker would answer app files itself, out of the routes' sight: blocked, so every request meets the rules.
     serviceWorkers: 'block', acceptDownloads: false,
   });
-  context.setDefaultTimeout(30_000);
-  await context.addInitScript({ content: lib.captureInitSource() });
-  await context.addInitScript({ content: lib.languageInitSource(lang) });
-  await context.addInitScript({ content: lib.cameraTrackerSource() });
-  await routeContext(run, context, state, lang);
-  if (clock) await context.clock.install({ time: await serverTime() });
-  return context;
+  try {
+    context.setDefaultTimeout(30_000);
+    await context.addInitScript({ content: lib.captureInitSource() });
+    await context.addInitScript({ content: lib.languageInitSource(lang) });
+    await context.addInitScript({ content: lib.cameraTrackerSource() });
+    await routeContext(run, context, state, lang);
+    if (clock) await context.clock.install({ time: await serverTime() });
+    return context;
+  } catch (e) {
+    // Nobody else holds a context that could not be set up (keep-going mode goes on with the next guide).
+    await context.close().catch(() => {});
+    throw e;
+  }
 }
 
 /**
@@ -414,19 +425,33 @@ function trackNetwork(page) {
   };
 }
 
-/** A browser session: a context and its page, signed in as `user` unless user is "none". */
+/**
+ * A browser session: a context and its page, signed in as `user` unless user is "none". `own` is a browser the session owns (a scanning
+ * guide's): closing the session closes it too, even when closing the context fails.
+ */
 async function openSession(run, browser, setup, device, user, { own = null } = {}) {
   const state = { offline: false };
-  const context = await newContext(run, browser, device, setup.lang, state);
-  const page = await context.newPage();
-  const session = { context, page, state, device, user, label: `${setup.org} ${user} ${device}` };
-  session.net = trackNetwork(page);
-  session.close = async () => {
-    await context.close();
-    if (own) await own.close();
+  let context = null;
+  const close = async () => {
+    try {
+      if (context) await context.close();
+    } finally {
+      if (own) await own.close();
+    }
   };
-  if (user !== 'none') await signIn(session, setup.users[user]);
-  return session;
+  try {
+    context = await newContext(run, browser, device, setup.lang, state);
+    const page = await context.newPage();
+    const session = { context, page, state, device, user, label: `${setup.org} ${user} ${device}`, close };
+    session.net = trackNetwork(page);
+    if (user !== 'none') await signIn(session, setup.users[user]);
+    return session;
+  } catch (e) {
+    // Nobody holds a session that could not be opened (no context, no page, or no sign-in), so what it opened is closed here, its own
+    // browser included (keep-going mode goes on with the next guide).
+    await close().catch(() => {});
+    throw e;
+  }
 }
 
 /** Through /login (phone: /login?next=%2Ftech%2F, then the first sync), as a person would. */
@@ -438,12 +463,18 @@ async function signIn(session, user) {
     await session.net.idle(label);
     await fillField(await actionTarget(page, 'auth.login.email', label), user.email, label);
     await fillField(await actionTarget(page, 'auth.login.password', label), user.pw, label, '{password}');
-    const synced = device === 'phone'
-      ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tech/bundle' && r.status() === 200, { timeout: 60_000 })
-      : null;
-    await (await actionTarget(page, 'auth.login.submit', label)).click();
-    if (synced) await synced;
-    else await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60_000 });
+    const submit = await actionTarget(page, 'auth.login.submit', label);
+    if (device === 'phone') {
+      // The first sync is waited for together with the click: a click that fails leaves no wait behind to end a keep-going run later as
+      // an unhandled rejection.
+      await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tech/bundle' && r.status() === 200, { timeout: 60_000 }),
+        submit.click(),
+      ]);
+    } else {
+      await submit.click();
+      await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60_000 });
+    }
     await session.net.idle(label);
   } catch (e) {
     throw e instanceof RunError ? e : new RunError(`${label}: ${e.message}`);
@@ -484,30 +515,55 @@ async function visibleRect(page, anchor, message) {
 }
 
 /**
- * Picture fix 1 (M3, S13): runs in the page on an anchor's element. Its rect, and the bars that stay on the screen around it: fixed, or
- * sticky and stuck, at least half the screen wide and under half its high, on the screen and on top (a bar under a dialog's overlay is
- * not), and neither holding the element nor held by it (a tab's own bar is no bar to it). Viewport CSS pixels.
+ * Picture fix 1 (M3, S13) and carry-over 7: runs in the page on an anchor's element. Its rect, and the fixed and sticky elements around it
+ * that could be bars staying on the screen, neither holding the element nor held by it (a tab's own bar is no bar to it), as candidates for
+ * lib.stayingBars, which decides. A sticky element's box is its scroll box (a modal's body, say), else the screen, and `inBox` is whether
+ * that box holds the anchor (0.46.0: a data table's sticky header covers nothing outside the table); `onTop` is whether the element is on
+ * top at its middle (a bar under a dialog's overlay is not). Viewport CSS pixels.
  */
 function barsAround(el) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const bars = [];
+  const screen = { top: 0, bottom: vh, width: vw };
+  const offset = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+  // The nearest ancestor below the body that clips (a scroll box), or null for the screen.
+  const scroller = (b) => {
+    for (let s = b.parentElement; s && s !== document.body && s !== document.documentElement; s = s.parentElement) {
+      if (/(auto|scroll|overlay|hidden)/.test(getComputedStyle(s).overflowY)) return s;
+    }
+    return null;
+  };
+  const boxOf = (s) => { if (!s) return screen; const r = s.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; };
+  // For a failure's message: the tag with its data-help, else with a class that names it (Mantine's own, not its m_ hash), else the first.
+  const nameOf = (b) => {
+    const tag = b.tagName.toLowerCase();
+    const help = b.getAttribute('data-help');
+    if (help) return `${tag}[data-help="${help}"]`;
+    const classes = [...b.classList];
+    const cls = classes.find((c) => !/^m_[0-9a-f]+$/.test(c)) ?? classes[0];
+    return cls ? `${tag}.${cls}` : tag;
+  };
+  const candidates = [];
   for (const b of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(b);
     if ((cs.position !== 'fixed' && cs.position !== 'sticky') || cs.visibility === 'hidden' || b.contains(el) || el.contains(b)) continue;
     const r = b.getBoundingClientRect();
-    if (r.width < vw / 2 || r.height <= 0 || r.height >= vh / 2 || r.bottom <= 0 || r.top >= vh) continue;
-    if (cs.position === 'sticky') {
-      const top = parseFloat(cs.top);
-      const bottom = parseFloat(cs.bottom);
-      if (!(Math.abs(r.top - top) <= 1 || Math.abs(vh - r.bottom - bottom) <= 1)) continue;
-    }
+    if (r.width <= 0 || r.height <= 0) continue;
     const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
-    if (!hit || !b.contains(hit)) continue;
-    bars.push({ y: r.top, height: r.height });
+    const s = cs.position === 'sticky' ? scroller(b) : null;
+    candidates.push({
+      position: cs.position, top: offset(cs.top), bottom: offset(cs.bottom), y: r.top, height: r.height, width: r.width,
+      box: boxOf(s), onTop: !!hit && b.contains(hit), inBox: !s || s.contains(el), name: nameOf(b),
+    });
   }
   const r = el.getBoundingClientRect();
-  return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, bars, vh };
+  return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, candidates, vh };
+}
+
+/** An anchor's rect and the bars that stay on the screen around it (barsAround in the page, lib.stayingBars here). */
+async function around(loc) {
+  const { rect, candidates, vh } = await loc.evaluate(barsAround);
+  return { rect, bars: lib.stayingBars(candidates, vh), vh };
 }
 
 /** Scrolls the element's own scroll box (else the page) down by `dy` CSS pixels; false when it could not move. Runs in the page. */
@@ -521,32 +577,30 @@ function scrollBoxBy(el, dy) {
 }
 
 /**
- * Before a `scroll` to an anchor outside any dialog: waits up to 2 s for a dialog that is closing to go (picture fix 1). A bar under a
- * dialog's overlay is no bar (barsAround), so a scroll right after a modal's Save, while its overlay was still fading out, put
- * tech-add-steps' checklist under the header. Returns how long it waited, in ms.
+ * Before a `scroll` to an anchor outside any modal dialog: waits up to 2 s for one that is closing to go (picture fix 1), and says what
+ * happened (carry-over 7: it said "waited 2000 ms" also when the dialog never went). A bar under a dialog's overlay is no bar (barsAround),
+ * so a scroll right after a modal's Save, while its overlay was still fading out, put tech-add-steps' checklist under the header. An open
+ * menu or date picker (a Popover, role="dialog" without aria-modal) is not waited for (lib.MODAL_DIALOG).
  */
-async function dialogsGone(target) {
-  for (let i = 0; i < 20; i++) {
-    const open = await target.evaluate((el) => {
-      if (el.closest('[role="dialog"]')) return false;
-      return [...document.querySelectorAll('[role="dialog"], .mantine-Modal-overlay, .mantine-Drawer-overlay')].some((d) => d.getClientRects().length > 0);
-    });
-    if (!open) return i * 100;
-    await sleep(100);
-  }
-  return 2000;
+async function dialogsGone(target, label) {
+  const outcome = await lib.until(() => target.evaluate((el, [modal, open]) => {
+    if (el.closest(modal)) return true;
+    return ![...document.querySelectorAll(open)].some((d) => d.getClientRects().length > 0);
+  }, [lib.MODAL_DIALOG, lib.OPEN_DIALOGS]), { tries: 20, every: 100, sleep });
+  const line = lib.dialogWaitLine(label, outcome);
+  if (line) say(line);
 }
 
 /**
  * The `scroll` action: into view, then clear of the bars that stay on the screen (picture fix 1, M3), so the control is not hidden under
- * the phone's header or its Pause / Finish bar. A few rounds, as a bar can come or go with the scrolling; at the page's end it stops.
+ * the phone's header or its Pause / Finish bar, or under a modal's sticky header. A few rounds, as a bar can come or go with the scrolling;
+ * at the page's end it stops.
  */
 async function scrollClear(target, label) {
-  const waited = await dialogsGone(target);
-  if (waited) say(`${label}: waited ${waited} ms for a closing dialog to go before scrolling.`);
+  await dialogsGone(target, label);
   await target.scrollIntoViewIfNeeded();
   for (let round = 0; round < 3; round++) {
-    const { rect, bars, vh } = await target.evaluate(barsAround);
+    const { rect, bars, vh } = await around(target);
     const dy = Math.round(lib.scrollIntoBand(rect, lib.freeBand(bars, vh)));
     if (dy === 0 || !(await target.evaluate(scrollBoxBy, dy))) return;
   }
@@ -554,13 +608,13 @@ async function scrollClear(target, label) {
 
 /**
  * A step's box: the one visible element with the anchor, cut to the part not under a bar that stays on the screen (picture fix 1, S13), so
- * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one fails.
+ * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one, or off the screen, fails, saying which (0.46.0).
  */
 async function stepRect(g, step, anchor) {
   await visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
-  const { rect, bars, vh } = await g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first().evaluate(barsAround);
+  const { rect, bars, vh } = await around(g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first());
   const clear = lib.clearOfBars(rect, lib.freeBand(bars, vh));
-  if (!clear) throw new RunError(`${g.guide.id} step ${step}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`);
+  if (!clear) throw new RunError(lib.notClearMessage(`${g.guide.id} step ${step}`, anchor, rect, bars, vh));
   return clear;
 }
 
@@ -590,9 +644,12 @@ async function fillField(loc, value, label, template = '') {
 
 // ---- a guide
 
-/** E41: `{name}` from the guide's fixtures (and `{email}`, `{password}` for fill), then the language, then `[[key]]` labels. */
+/**
+ * E41: `{name}` from the guide's fixtures (and `{email}`, `{password}` and the organization's `{domain}` for fill), then the language, then
+ * `[[key]]` labels.
+ */
 function actionText(g, text, withAccount) {
-  const v = withAccount ? { ...g.values, email: g.account.email, password: g.account.pw } : g.values;
+  const v = withAccount ? { ...g.values, email: g.account.email, password: g.account.pw, domain: lib.domainFor(g.org) } : g.values;
   const filled = typeof text === 'string' ? lib.fillPath(text, v, g.guide.id) : { en: lib.fillPath(text.en, v, g.guide.id), ar: lib.fillPath(text.ar, v, g.guide.id) };
   return lib.resolveText(filled, g.lang, LOCALES[g.lang], g.guide.id);
 }
@@ -609,7 +666,17 @@ async function choose(g, loc, text, label = g.guide.id) {
     return;
   }
   const option = g.page.getByRole('option', { name: text, exact: true }).filter({ visible: true });
-  await loc.click();
+  // A MultiSelect that is not searchable lets its field box take the click that opens it (lib.pointerTarget, Task 17 fix round 1): click
+  // that same point, as a person would. Every other select is clicked as before, with Playwright's own waits.
+  let lands = await loc.evaluate(lib.pointerTarget);
+  if (lands === 'off') {
+    await loc.scrollIntoViewIfNeeded();
+    lands = await loc.evaluate(lib.pointerTarget);
+  }
+  if (lands === 'field') {
+    const box = await loc.boundingBox();
+    await g.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  } else await loc.click();
   try {
     await option.first().waitFor({ state: 'visible', timeout: 1500 });
   } catch {
@@ -697,27 +764,70 @@ async function sign(g, loc) {
   }
 }
 
-/** The camera already shows the guide's code (its own browser): wait until the page has read it (a new address, or its camera stopped). */
+/**
+ * The camera already shows the guide's code (its own browser): wait until the page has read it (lib.cameraRead: its camera stopped, or the
+ * page left the address it opened at), then check that the phone opened its own page for it (lib.scanLanding).
+ * 0.46.0 fix 1 (tech-scan): the code can be read during the network idle of the click before, so the address the wait used to start from
+ * could already be the next page's; and when that was a full load of the full app, the camera's count had started again at 0, so the wait
+ * could never end. The tracker now keeps its count over a page load, and a timeout says what the camera and the page showed.
+ */
 async function scan(g) {
-  const before = g.page.url();
-  await g.page.waitForFunction(
-    (b) => location.href !== b || (globalThis.__cmxCamera?.opened > 0 && globalThis.__cmxCamera.live === 0),
-    before,
-    { timeout: WAIT.camera, polling: 100 },
-  );
+  try {
+    await g.page.waitForFunction(`(${lib.cameraRead})(globalThis.__cmxCamera, location.href)`, undefined, { timeout: WAIT.camera, polling: 100 });
+  } catch (e) {
+    if (e?.name !== 'TimeoutError') throw e;
+    const seen = await g.page.evaluate(() => {
+      const camera = globalThis.__cmxCamera;
+      const alert = document.querySelector('.mantine-Alert-root')?.textContent?.trim().slice(0, 160) || null;
+      return { path: location.pathname, camera: camera ? { opened: camera.opened, live: camera.live } : null, alert };
+    }).catch(() => ({ path: '?', camera: null, alert: null }));
+    throw new Error(lib.scanTimeoutMessage(WAIT.camera, seen));
+  }
+  // Capture fix 2: ScanPage may start a full page load of the full app after reading the code, still in flight here, so the path read at
+  // once could be /tech/scan (passing) or the context could be destroyed under the read. Let the load and the network settle first, and
+  // read again if a load destroys the context mid-read.
+  const label = `${g.guide.id}: after the code was read`;
+  await g.session.net.idle(label);
+  await g.page.waitForLoadState('load');
+  await g.session.net.idle(label);
+  let path;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      path = await g.page.evaluate(() => location.pathname);
+      break;
+    } catch (e) {
+      if (attempt >= 4 || !/context was destroyed|navigation/i.test(String(e?.message))) throw e;
+      await g.page.waitForLoadState('load');
+    }
+  }
+  const problem = lib.scanLanding(path);
+  if (problem) throw new Error(problem);
 }
 
-/** A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice. */
+/**
+ * A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice, waited for as an anchor is (0.46.0 fix 1, lib.tabChoice): the
+ * network idle after a click that navigates, or opens a dialog, can come before the page has asked for anything, so the tabs of the
+ * page or dialog it brings may not be drawn yet (health-read's asset page, pm-calendars' dialog).
+ */
 async function tab(g, value) {
   const tabs = g.page.locator(`[role="tab"][id$=${JSON.stringify(`-tab-${value}`)}]`).filter({ visible: true });
-  if ((await tabs.count()) === 1) {
-    await tabs.click();
-    return;
-  }
   const inputs = g.page.locator(`.mantine-SegmentedControl-input[value=${JSON.stringify(value)}]`);
-  if ((await inputs.count()) !== 1) throw new Error(`there is no tab ${value}`);
-  const id = await inputs.getAttribute('id');
-  await g.page.locator(`label[for=${JSON.stringify(id)}]`).click();
+  const until = Date.now() + WAIT.anchor;
+  for (;;) {
+    const counts = [await tabs.count(), await inputs.count()];
+    const choice = lib.tabChoice(...counts);
+    if (choice === 'tab') {
+      await tabs.click();
+      return;
+    }
+    if (choice === 'segment') {
+      const id = await inputs.getAttribute('id');
+      await g.page.locator(`label[for=${JSON.stringify(id)}]`).click();
+      return;
+    }
+    if (Date.now() > until) throw new Error(lib.noTabMessage(value, ...counts, WAIT.anchor));
+    await sleep(100);
+  }
 }
 
 /**
@@ -799,7 +909,7 @@ async function settle(g, label) {
   await g.page.evaluate(() => document.fonts.ready.then(() => undefined));
   await g.session.net.idle(label);
   await sleep(150);
-  await layoutStill(g.page);
+  await layoutStill(g.page, label);
 }
 
 /**
@@ -815,16 +925,13 @@ function layoutMark(page) {
   });
 }
 
-/** Waits until the page has stood still for three looks 100 ms apart (at most 5 s; then the shot's own check below catches a move). */
-async function layoutStill(page) {
-  let last = await layoutMark(page);
-  let same = 0;
-  for (let i = 0; i < 50 && same < 2; i++) {
-    await sleep(100);
-    const now = await layoutMark(page);
-    same = now === last ? same + 1 : 0;
-    last = now;
-  }
+/**
+ * Waits until the page has stood still for three looks 100 ms apart, at most 5 s; then it says so and goes on (carry-over 7: it gave up
+ * silently), and the shot's own check (takeShot) catches a move.
+ */
+async function layoutStill(page, label) {
+  const { still } = await lib.untilSteady(() => layoutMark(page), { tries: 50, every: 100, sleep });
+  if (!still) say(`${label}: the page did not stand still within 5 s; going on (the check around the picture catches a move).`);
 }
 
 /** The crop in viewport CSS pixels: the screen, the main area, the drawer, the modal, or an anchor's card plus 24 px (D37). */
@@ -866,7 +973,7 @@ async function takeShot(run, g, shot) {
     }
     if (attempt === 3) throw new RunError(`${id}: the page kept moving while the picture was taken (scroll, height, viewport: ${before} → ${after}).`);
     say(`${id}: the page moved while it was taken (${before} → ${after}); taking it again.`);
-    await layoutStill(g.page);
+    await layoutStill(g.page, id);
   }
 }
 
@@ -1016,6 +1123,7 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
   const codes = scanArgs(guide).map((c) => lib.fillPath(c, values, guide.id));
   let session;
   let own = false;
+  const key = `${capture.user}/${device}`;
   if (codes.length > 0) {
     // A guide that scans gets its own browser, whose fake camera shows its code.
     const browser = await chromium.launch({ args: [...CHROMIUM_ARGS, `--use-file-for-fake-video-capture=${qrVideo(codes[0])}`] });
@@ -1025,13 +1133,13 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
     session = await openSession(run, run.browser, setup, device, 'none');
     own = true;
   } else {
-    const key = `${capture.user}/${device}`;
     if (!sessions.has(key)) sessions.set(key, await openSession(run, run.browser, setup, device, capture.user));
     session = sessions.get(key);
   }
   session.label = `${setup.org} ${guide.id}`;
   const account = setup.users[capture.user === 'none' ? 'technician' : capture.user];
-  const g = { guide, lang: setup.lang, device, page: session.page, context: session.context, session, values, account };
+  const g = { guide, lang: setup.lang, org: setup.org, device, page: session.page, context: session.context, session, values, account };
+  let done = false;
   try {
     session.state.offline = false;
     await session.context.setOffline(false);
@@ -1045,8 +1153,16 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
       }
     }
     await afterGuide(g);
+    done = true;
   } finally {
-    if (own) await session.close();
+    if (done) {
+      if (own) await session.close();
+    } else {
+      // A failed guide may leave its page offline, mid-dialog or holding unsent changes: its session is closed, and a shared one dropped,
+      // so the next guide of that user and device (keep-going mode) signs in afresh. A close that fails too does not hide the guide's error.
+      if (!own) sessions.delete(key);
+      await session.close().catch(() => {});
+    }
   }
 }
 
@@ -1173,11 +1289,28 @@ async function main() {
       say(`${org}: capturing ${selected.length} guide(s)…`);
       const sessions = new Map();
       try {
-        for (const id of selected) await captureGuide(run, setup, guides.get(id), fixtureValues, sessions);
+        for (const id of selected) {
+          try {
+            await captureGuide(run, setup, guides.get(id), fixtureValues, sessions);
+          } catch (e) {
+            if (!KEEP_GOING) throw e;
+            // Nothing of the failed guide is left open: captureGuide closed the session it used (a shared one is dropped from `sessions`, so
+            // the next guide of that user and device signs in afresh), and a session that failed to open closed what it had opened, a
+            // scanning guide's own Chromium included (openSession, newContext).
+            const [message] = failure(e);
+            FAILURES.push({ org, guide: id, message });
+            say(lib.keepGoingLine(org, id, message));
+            // Every guide after a crashed Chromium would fail the same way: the run stops here, with what failed so far.
+            if (!run.browser.isConnected()) throw new RunError(`${org}: Chromium closed during ${id}; the run cannot go on.`);
+          }
+        }
       } finally {
         for (const s of sessions.values()) await s.close();
       }
     }
+    // Keep-going mode: a run with a failed guide writes nothing; the pictures captured in memory are dropped (no plan, write or probe).
+    // fail() lists the failures above this line; a setup or fixture error, which still stops the run at once, gets the same list.
+    if (FAILURES.length > 0) throw new RunError(`${FAILURES.length} guide(s) failed (listed above); nothing was written.`);
 
     const p = plan(run, args.only);
     const budget = lib.budgetCheck({ rewrittenMB: p.writtenBytes / MB, totalMB: p.totalBytes / MB, allowChurn: ALLOW_CHURN });

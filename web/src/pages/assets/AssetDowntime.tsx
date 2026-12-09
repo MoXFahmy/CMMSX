@@ -32,7 +32,7 @@ export function BackRunningButton({ assetId, size = 'sm' }: { assetId: string; s
     try { await post(`/assets/${assetId}/back-running`); notifySuccess(t('downtime.backRunningDone')); await refreshDowntime(qc, assetId); }
     catch (e) { notifyError(e); } finally { setBusy(false); }
   };
-  return <Button size={size} leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
+  return <Button data-help="asset.downtime.running" size={size} leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
 }
 
 /** The asset's Downtime tab: down since, running time, availability over 30 days, and its stops (newest first). */
@@ -55,7 +55,7 @@ export function AssetDowntimeTab({ assetId }: { assetId: string }) {
           </Alert>
         : <Alert color="teal" variant="light">{t('downtime.running')}</Alert>}
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
-        <Card><Text fz="xs" c="dimmed">{t('downtime.availability30')}</Text>
+        <Card data-help="asset.downtime.availability"><Text fz="xs" c="dimmed">{t('downtime.availability30')}</Text>
           <Title order={3}>{data.availability30 == null ? '—' : `${fmtNumber(data.availability30)}%`}</Title></Card>
         <Card><Text fz="xs" c="dimmed">{t('downtime.downHours30')}</Text>
           <Title order={3}>{hoursText(fmtNumber(data.downHours30))}</Title>
@@ -66,7 +66,7 @@ export function AssetDowntimeTab({ assetId }: { assetId: string }) {
       </SimpleGrid>
       <Card p={0}>
         <Group justify="space-between" p="md"><Title order={5}>{t('downtime.stops')}</Title>
-          {can(P.assetsEdit) && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('downtime.addStop')}</Button>}</Group>
+          {can(P.assetsEdit) && <Button data-help="asset.downtime.add" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('downtime.addStop')}</Button>}</Group>
         {data.stops.length === 0 ? <Text c="dimmed" fz="sm" px="md" pb="md">{t('downtime.noStops')}</Text> : (
           <Table.ScrollContainer minWidth={720}>
             <Table verticalSpacing="xs">
@@ -130,14 +130,14 @@ function StopModal({ assetId, stop, onClose }: { assetId: string; stop: Downtime
         <DateTimePicker label={t('downtime.start')} required valueFormat="DD MMM YYYY HH:mm" maxDate={new Date()} {...form.getInputProps('startedAt')} />
         <Checkbox label={t('downtime.stillDown')} {...form.getInputProps('stillDown', { type: 'checkbox' })} />
         {!form.values.stillDown && <DateTimePicker label={t('downtime.end')} required valueFormat="DD MMM YYYY HH:mm" maxDate={new Date()} {...form.getInputProps('endedAt')} />}
-        <Textarea label={t('downtime.reason')} autosize minRows={2} maxLength={500} {...form.getInputProps('reason')} />
+        <Textarea data-help="asset.downtime.reason" label={t('downtime.reason')} autosize minRows={2} maxLength={500} {...form.getInputProps('reason')} />
         <Group justify="space-between">
           {stop && stop !== 'new'
             ? <Button variant="subtle" color="red" leftSection={<IconTrash size={14} />} onClick={() => confirmDelete(t('downtime.stopFrom', { when: fmtDateTime(stop.startedAt) }), async () => {
                 try { await del(`/downtime/${stop.id}`); notifySuccess(t('common.deleted')); await refreshDowntime(qc, assetId); onClose(); } catch (e) { notifyError(e); }
               }, t('downtime.deleteBody'))}>{t('common.delete')}</Button>
             : <span />}
-          <Group gap="xs"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group gap="xs"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="asset.downtime.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Group>
       </Stack></form>
     </Modal>

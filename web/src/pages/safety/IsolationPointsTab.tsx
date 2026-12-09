@@ -52,24 +52,24 @@ export function IsolationPointEditor({ editing, defaults, assetLabel, onClose, o
   return (
     <Modal opened onClose={onClose} title={editing ? t('safety.points.edit') : t('safety.points.new')} size="lg">
       <form onSubmit={submit}><Stack>
-        <Select label={t('safety.points.site')} required data={sites} disabled={!!defaults} searchable
+        <Select data-help="settings.safety.point-site" label={t('safety.points.site')} required data={sites} disabled={!!defaults} searchable
           {...form.getInputProps('siteId')} onChange={(v) => { form.setFieldValue('siteId', v); form.setFieldValue('assetId', null); form.setFieldValue('locationId', null); }} />
         {defaults ? <Text fz="sm">{t('safety.points.asset')}: <b>{assetLabel ?? '—'}</b></Text>
           : <AssetPicker label={t('safety.points.asset')} value={form.values.assetId} onChange={(v) => form.setFieldValue('assetId', v)} siteId={form.values.siteId}
             initial={editing?.assetId ? { id: editing.assetId, assetNumber: '', name: editing.assetName ?? '' } : null} error={form.errors.assetId} />}
         <Select label={t('safety.points.location')} clearable searchable data={locationOptions(h?.locations ?? [], form.values.siteId)} {...form.getInputProps('locationId')} />
-        <TextInput label={t('common.code')} required maxLength={30} {...form.getInputProps('code')} />
-        <TextInput label={t('safety.points.where')} description={t('safety.points.whereHint')} required maxLength={300} {...form.getInputProps('where')} />
+        <TextInput data-help="settings.safety.point-code" label={t('common.code')} required maxLength={30} {...form.getInputProps('code')} />
+        <TextInput data-help="settings.safety.point-where" label={t('safety.points.where')} description={t('safety.points.whereHint')} required maxLength={300} {...form.getInputProps('where')} />
         <TextInput label={t('safety.points.whereAr')} dir="rtl" maxLength={300} {...form.getInputProps('whereAr')} />
         <Group grow align="flex-start">
-          <Select label={t('safety.points.energy')} allowDeselect={false} data={ENERGY_TYPES.map((x) => ({ value: x, label: enumLabel('energy', x, t) }))} {...form.getInputProps('energyType')} />
+          <Select data-help="settings.safety.point-energy" label={t('safety.points.energy')} allowDeselect={false} data={ENERGY_TYPES.map((x) => ({ value: x, label: enumLabel('energy', x, t) }))} {...form.getInputProps('energyType')} />
           <Select label={t('safety.points.lock')} allowDeselect={false} data={LOCK_TYPES.map((x) => ({ value: x, label: enumLabel('lock', x, t) }))} {...form.getInputProps('lockType')} />
           <Select label={t('safety.points.verify')} allowDeselect={false} data={VERIFY_METHODS.map((x) => ({ value: x, label: enumLabel('verify', x, t) }))} {...form.getInputProps('verifyMethod')} />
         </Group>
         <Textarea label={t('safety.points.verifyNotes')} autosize minRows={2} maxLength={500} {...form.getInputProps('verifyNotes')} />
         <Textarea label={t('safety.points.verifyNotesAr')} dir="rtl" autosize minRows={2} maxLength={500} {...form.getInputProps('verifyNotesAr')} />
         <Switch label={t('common.active')} description={t('safety.inactiveHint')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="settings.safety.point-save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
       </Stack></form>
     </Modal>
   );
@@ -92,7 +92,7 @@ export function IsolationPointsTab({ editable }: { editable: boolean }) {
         <div><Title order={5}>{t('safety.points.title')}</Title><Text fz="sm" c="dimmed">{t('safety.points.hint')}</Text></div>
         {editable && <Group gap="xs">
           <TranslateButton list="isolation-points" refresh={[['isolation-points']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('safety.points.new')}</Button>
+          <Button data-help="settings.safety.point-new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing('new')}>{t('safety.points.new')}</Button>
         </Group>}
       </Group>
       <Group align="flex-end" mb="sm" wrap="wrap">

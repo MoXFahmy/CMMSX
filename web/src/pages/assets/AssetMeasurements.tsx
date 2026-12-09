@@ -13,6 +13,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { levelColor, outOfRange, rangeMessage } from '@/components/measure';
 import { fmtDate, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { StatusChip } from '@/components/StatusChip';
+import { helpFirst } from '@/help/shell/anchor';
 import { toneOfColor } from '@/components/tones';
 
 /** An asset's measurements (0.13.0): a chart per measurement point with its levels, the latest readings, and Add reading. */
@@ -39,7 +40,7 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
   if (data.length === 0) return <Card><Text c="dimmed" fz="sm">{t('measurements.none')}</Text></Card>;
   return (
     <Stack>
-      {data.map((p) => {
+      {data.map((p, pi) => {
         const levels = ([['alarmHigh', 'stopped'], ['alertHigh', 'warning'], ['target', 'running'], ['alertLow', 'warning'], ['alarmLow', 'stopped']] as const)
           .filter(([k]) => p[k] !== null && p[k] !== undefined).map(([k, color]) => ({ y: p[k] as number, label: t(`points.level.${k}`), color: chartTone(color) }));
         const series = p.readings.map((r) => ({ date: fmtDate(r.readAt), value: r.value }));
@@ -47,10 +48,10 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
           <Card key={p.id}><Stack gap="xs">
             <Group justify="space-between">
               <div><Title order={5}>{p.code} · {p.name}</Title><Text fz="xs" c="dimmed">{t(`points.kinds.${p.kind}`)}{p.unit ? ` · ${p.unit}` : ''}</Text></div>
-              {can(P.metersRecord) && p.isActive && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(p)}>{t('measurements.add')}</Button>}
+              {can(P.metersRecord) && p.isActive && <Button {...helpFirst(pi, 'asset.measurements.add')} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(p)}>{t('measurements.add')}</Button>}
             </Group>
             {series.length > 1
-              ? <LineChart h={220} data={series} dataKey="date" {...axes} series={[{ name: 'value', label: p.unit ?? t('checklist.value'), color: CHART_HIGHLIGHT }]} {...chartTheme} referenceLines={levels} curveType="linear" withDots />
+              ? <LineChart {...helpFirst(pi, 'asset.measurements.chart')} h={220} data={series} dataKey="date" {...axes} series={[{ name: 'value', label: p.unit ?? t('checklist.value'), color: CHART_HIGHLIGHT }]} {...chartTheme} referenceLines={levels} curveType="linear" withDots />
               : <Text fz="sm" c="dimmed">{t('measurements.needTwo')}</Text>}
             {p.readings.length > 0 && (
               <Table verticalSpacing={4} fz="sm"><Table.Tbody>
@@ -72,10 +73,10 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
       })}
       <Modal opened={!!adding} onClose={() => setAdding(null)} title={adding ? `${t('measurements.add')} · ${adding.code}` : ''}>
         <Stack>
-          <NumberInput label={t('checklist.value')} suffix={adding?.unit ? ` ${adding.unit}` : undefined} decimalScale={adding?.decimals ?? 2} value={value}
+          <NumberInput data-help="asset.measurements.value" label={t('checklist.value')} suffix={adding?.unit ? ` ${adding.unit}` : undefined} decimalScale={adding?.decimals ?? 2} value={value}
             onChange={(x) => setValue(typeof x === 'number' ? x : '')} data-autofocus />
           <Textarea label={t('common.notes')} autosize value={note} onChange={(e) => setNote(e.currentTarget.value)} maxLength={1000} />
-          <Group justify="flex-end"><Button variant="default" onClick={() => setAdding(null)}>{t('common.cancel')}</Button><Button disabled={value === ''} onClick={save}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={() => setAdding(null)}>{t('common.cancel')}</Button><Button data-help="asset.measurements.save" disabled={value === ''} onClick={save}>{t('common.save')}</Button></Group>
         </Stack>
       </Modal>
     </Stack>

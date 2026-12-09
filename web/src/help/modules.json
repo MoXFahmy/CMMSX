@@ -2,62 +2,62 @@
   {
     "key": "locations", "icon": "IconMapPin",
     "title": { "en": "[[nav.locations]]", "ar": "[[nav.locations]]" },
-    "text": { "en": "Your sites, buildings and areas. Open a place to see its assets and its work.", "ar": "مواقعك ومبانيك ومناطقها. افتح أي مكان لترى أصوله وأعماله." }
+    "text": { "en": "Your sites, buildings and areas. Add a place, then open it to see its assets and its work.", "ar": "مواقعك ومبانيك ومناطقك. أضف مكانًا ثم افتحه لترى أصوله وأعماله." }
   },
   {
     "key": "assets", "icon": "IconBox",
     "title": { "en": "[[nav.assets]]", "ar": "[[nav.assets]]" },
-    "text": { "en": "The equipment you maintain. See each asset's details, history, parts and meters.", "ar": "المعدات التي تصونها. اطّلع على بيانات كل أصل وسجله وقطعه وعداداته." }
+    "text": { "en": "The equipment you maintain. Add assets, then see each one's history, parts, files and measurements.", "ar": "المعدات التي تصونها. أضف الأصول ثم اطّلع على سجل كل أصل وقطعه وملفاته وقياساته." }
   },
   {
     "key": "work-requests", "icon": "IconClipboardText",
     "title": { "en": "[[nav.workRequests]]", "ar": "[[nav.workRequests]]" },
-    "text": { "en": "Problems that anyone reports. Review each request and turn it into a work order.", "ar": "الأعطال التي يبلّغ عنها أي شخص. راجع كل طلب وحوّله إلى أمر عمل." }
+    "text": { "en": "Problems that anyone reports. Approve each request and make a work order from it.", "ar": "المشكلات التي يبلّغ عنها أي شخص. اعتمد كل طلب وأنشئ منه أمر عمل." }
   },
   {
     "key": "work-orders", "icon": "IconTool",
     "title": { "en": "[[nav.workOrders]]", "ar": "[[nav.workOrders]]" },
-    "text": { "en": "The jobs to do. Create work orders, assign them, follow them and close them.", "ar": "الأعمال المطلوبة. أنشئ أوامر العمل، وكلّف بها، وتابعها حتى تُغلق." }
+    "text": { "en": "The jobs to do. Create a work order, assign people, record parts, labour and costs, then complete it.", "ar": "الأعمال المطلوبة. أنشئ أمر عمل وأسنده، وسجّل القطع والساعات والتكاليف، ثم أكمله." }
   },
   {
     "key": "work-groups", "icon": "IconStack2",
     "title": { "en": "[[nav.workGroups]]", "ar": "[[nav.workGroups]]" },
-    "text": { "en": "Work that a group PM makes together: one work order per asset, handled as one job.", "ar": "أعمال تُنشئها خطة صيانة جماعية معًا: أمر عمل لكل أصل، وتُدار كمهمة واحدة." }
+    "text": { "en": "Work orders grouped for a shutdown. Create a work group and follow its progress.", "ar": "أوامر عمل مجمّعة لإيقاف التشغيل. أنشئ مجموعة عمل وتابع تقدمها." }
   },
   {
     "key": "planning", "icon": "IconCalendarWeek",
     "title": { "en": "[[nav.planning]]", "ar": "[[nav.planning]]" },
-    "text": { "en": "Who does what, day by day. Move jobs between days and people.", "ar": "توزيع العمل على الأفراد يومًا بيوم. انقل الأعمال بين الأيام والأفراد." }
+    "text": { "en": "Who does what, day by day. Plan work on the board, give a job to a crew or select jobs on the map.", "ar": "من يفعل ماذا يومًا بيوم. خطّط العمل على اللوحة، وأسند عملًا إلى طاقم أو اختر أعمالًا على الخريطة." }
   },
   {
     "key": "availability", "icon": "IconBeach",
     "title": { "en": "[[nav.availability]]", "ar": "[[nav.availability]]" },
-    "text": { "en": "Time away and extra time for each person or team. Planning counts it in their hours.", "ar": "أوقات الغياب والوقت الإضافي لكل شخص أو فريق، ويحسبها التخطيط ضمن ساعاتهم." }
+    "text": { "en": "Time away and extra shifts for each person or team. Planning counts them in their hours.", "ar": "الغياب والنوبات الإضافية لكل فرد أو فريق، ويحسبها التخطيط ضمن ساعاتهم." }
   },
   {
     "key": "timesheet", "icon": "IconClockHour4",
     "title": { "en": "[[nav.timesheet]]", "ar": "[[nav.timesheet]]" },
-    "text": { "en": "The hours logged on work orders, one person and one day at a time. Check them and correct them.", "ar": "الساعات المسجلة على أوامر العمل، لشخص واحد في يوم واحد. راجعها وصحّحها." }
+    "text": { "en": "The hours logged on work orders, one person and one day at a time. Check and correct them.", "ar": "الساعات المسجلة على أوامر العمل، لفرد واحد في يوم واحد. راجعها وصحّحها." }
   },
   {
     "key": "pm", "icon": "IconCalendarRepeat",
     "title": { "en": "[[nav.preventive]]", "ar": "[[nav.preventive]]" },
-    "text": { "en": "Planned maintenance schedules, checklists and meters. CMX makes the work orders when they are due.", "ar": "جداول الصيانة المخططة وقوائم الفحص والعدادات. ينشئ CMX أوامر العمل عند موعدها." }
+    "text": { "en": "Preventive maintenance: work templates and schedules by date or meter. CMX makes the work orders when they are due.", "ar": "الصيانة الوقائية: قوالب العمل والجداول حسب التاريخ أو العداد. ينشئ CMX أوامر العمل عند موعدها." }
   },
   {
     "key": "contracts", "icon": "IconFileCertificate",
     "title": { "en": "[[nav.contracts]]", "ar": "[[nav.contracts]]" },
-    "text": { "en": "Service contracts with suppliers: what they cover, when they renew and their alerts.", "ar": "عقود الخدمة مع الموردين: ما تغطيه، وموعد تجديدها، وتنبيهاتها." }
+    "text": { "en": "Service contracts with suppliers. Record a contract and follow its end date.", "ar": "عقود الخدمة مع الموردين. سجّل العقد وتابع تاريخ انتهائه." }
   },
   {
     "key": "inventory", "icon": "IconPackage",
     "title": { "en": "[[nav.inventory]]", "ar": "[[nav.inventory]]" },
-    "text": { "en": "Parts and stores. See the stock, then issue, receive, count and move parts.", "ar": "القطع والمخازن. اطّلع على الرصيد، ثم اصرف القطع واستلمها وجردها وانقلها." }
+    "text": { "en": "Parts and stores. Receive, issue, pick, count and move stock, and lend tools.", "ar": "القطع والمخازن. استلم المخزون واصرفه وجهّزه واجرده وانقله، وأعِر الأدوات." }
   },
   {
     "key": "purchasing", "icon": "IconShoppingCart",
     "title": { "en": "[[nav.purchasing]]", "ar": "[[nav.purchasing]]" },
-    "text": { "en": "Purchase requests and orders. Buy parts and services from your suppliers.", "ar": "طلبات الشراء وأوامره. اشترِ القطع والخدمات من مورديك." }
+    "text": { "en": "Purchase requests and orders, from request to receipt. Manage your suppliers here too.", "ar": "طلبات الشراء وأوامره، من الطلب إلى الاستلام. وأدر مورديك من هنا أيضًا." }
   },
   {
     "key": "approvals", "icon": "IconSignature",
@@ -67,57 +67,56 @@
   {
     "key": "reports", "icon": "IconChartBar",
     "title": { "en": "[[nav.reports]]", "ar": "[[nav.reports]]" },
-    "text": { "en": "Ready-made reports on work, assets, stock and costs. Filter them, print them or export them.", "ar": "تقارير جاهزة عن الأعمال والأصول والمخزون والتكاليف. صفِّها أو اطبعها أو صدّرها." }
+    "text": { "en": "Find the right report, run it and export it. Send it by e-mail on a schedule.", "ar": "اعثر على التقرير المناسب وشغّله وصدّره. وأرسله بالبريد الإلكتروني حسب جدول." }
   },
   {
     "key": "dashboards", "icon": "IconLayoutGrid",
     "title": { "en": "[[nav.dashboards]]", "ar": "[[nav.dashboards]]" },
-    "text": { "en": "Boards of cards, charts, work queues and links. Keep them for yourself or share them.", "ar": "لوحات من البطاقات والرسوم وقوائم العمل والروابط. احتفظ بها لنفسك أو شاركها." }
+    "text": { "en": "Your home page and dashboards. Add cards, move them and resize them.", "ar": "صفحتك الرئيسية ولوحات المتابعة. أضف البطاقات ورتّبها وغيّر عرضها." }
   },
   {
     "key": "budgets", "icon": "IconCoin",
     "title": { "en": "[[nav.budgets]]", "ar": "[[nav.budgets]]" },
-    "text": { "en": "One amount per cost centre per month. Compare the budget with what you spent.", "ar": "مبلغ لكل مركز تكلفة في كل شهر. قارن الموازنة بما أنفقته فعلًا." }
+    "text": { "en": "Budgets and cost centres, one amount per month. Compare the budget with what you spent.", "ar": "الموازنات ومراكز التكلفة، مبلغ لكل شهر. قارن الموازنة بما أنفقته." }
   },
   {
     "key": "people", "icon": "IconUsers",
     "title": { "en": "[[nav.people]]", "ar": "[[nav.people]]" },
-    "text": { "en": "Technicians, contractors and their trades. Link each person to the user they sign in with.", "ar": "الفنيون والمقاولون وتخصصاتهم. اربط كل شخص بالمستخدم الذي يسجّل الدخول به." }
+    "text": { "en": "Technicians, contractors and teams. Record each person's trades, rate and qualifications.", "ar": "الفنيون والمقاولون والفرق. سجّل تخصصات كل فرد وأجره ومؤهلاته." }
   },
   {
     "key": "failure-modes", "icon": "IconAlertTriangle",
     "title": { "en": "Failure modes", "ar": "أنماط الفشل" },
-    "text": { "en": "What can go wrong on each kind of asset, how bad it is and what to do about it.", "ar": "ما قد يتعطل في كل نوع من الأصول، ومدى خطورته، وما يجب فعله حياله." },
+    "text": { "en": "What can go wrong on each kind of asset and how risky it is. Turn the answers into work templates and PMs.", "ar": "ما قد يتعطل في كل نوع من الأصول ومدى مخاطرته. حوّل الإجابات إلى قوالب عمل وصيانة وقائية." },
     "anyOf": ["assets.view"]
   },
   {
     "key": "asset-health", "icon": "IconHeartbeat",
     "title": { "en": "Asset health", "ar": "صحة الأصول" },
-    "text": { "en": "Where the risk sits across your assets, and which ones need attention first.", "ar": "أين تتركز المخاطر بين أصولك، وأيها يحتاج إلى الاهتمام أولًا." },
+    "text": { "en": "Health scores and their reasons. See which assets need attention first.", "ar": "درجات صحة الأصول وأسبابها. اعرف أي الأصول يحتاج إلى الاهتمام أولًا." },
     "anyOf": ["assets.view"]
   },
   {
     "key": "permits", "icon": "IconShieldLock",
     "title": { "en": "Permits and isolation", "ar": "التصاريح والعزل" },
-    "text": { "en": "Permits to work and isolation. Make the job safe before anyone starts.", "ar": "تصاريح العمل والعزل. اجعل العمل آمنًا قبل أن يبدأ أي شخص." },
+    "text": { "en": "Permits to work, from request to close. Locks and isolation make the job safe before anyone starts.", "ar": "تصاريح العمل من الطلب حتى الإغلاق. والأقفال والعزل تجعل العمل آمنًا قبل أن يبدأ أي شخص." },
     "anyOf": ["workorders.view"]
   },
   {
     "key": "maps", "icon": "IconMap",
     "title": { "en": "Map", "ar": "الخريطة" },
-    "text": { "en": "Your sites, assets and jobs on a map. Find what is near you.", "ar": "مواقعك وأصولك وأعمالك على الخريطة. اعثر على ما هو قريب منك." },
+    "text": { "en": "See locations, assets and work on the map. Place an asset or import positions.", "ar": "اعرض الأماكن والأصول والأعمال على الخريطة. وحدّد موضع أصل أو استورد المواضع." },
     "anyOf": ["assets.view", "workorders.view"]
   },
   {
     "key": "settings", "icon": "IconSettings",
     "title": { "en": "Settings", "ar": "الإعدادات" },
-    "text": { "en": "Set up the organization: users, roles, lists, numbering and more.", "ar": "إعداد المؤسسة: المستخدمون والأدوار والقوائم والترقيم وغيرها." },
-    "anyOf": ["settings.manage"]
+    "text": { "en": "Set up your organization: users, roles, lists, notifications, security and more.", "ar": "إعداد مؤسستك: المستخدمون والأدوار والقوائم والإشعارات والأمان وغيرها." }
   },
   {
     "key": "account", "icon": "IconUserCircle",
     "title": { "en": "Your account", "ar": "حسابك" },
-    "text": { "en": "Your own sign-in: your password, two-step sign-in and the e-mails you get.", "ar": "بيانات دخولك أنت: كلمة المرور، والدخول بخطوتين، والرسائل التي تصلك." }
+    "text": { "en": "Your own sign-in: your password, two-step sign-in and devices, plus your language and light or dark mode.", "ar": "بيانات دخولك أنت: كلمة المرور والدخول بخطوتين والأجهزة، مع اللغة والوضع الفاتح أو الداكن." }
   },
   {
     "key": "tech", "icon": "IconDeviceMobile",
@@ -127,6 +126,6 @@
   {
     "key": "help", "icon": "IconHelp",
     "title": { "en": "Help", "ar": "المساعدة" },
-    "text": { "en": "Guides for the screens of CMX. Start here, search them and see what's new.", "ar": "أدلة لشاشات CMX. ابدأ من هنا، وابحث فيها، وتعرّف على الجديد." }
+    "text": { "en": "Start here for your role. Find help, search it and see what's new.", "ar": "ابدأ من هنا حسب دورك. اعثر على المساعدة وابحث فيها وتعرّف على الجديد." }
   }
 ]

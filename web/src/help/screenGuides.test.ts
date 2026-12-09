@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readHelpSources, toContent } from '../build/helpContent';
 import { byId, drawerGuides, guidesForPath } from './screenGuides';
 import type { Guide, Kind } from './types';
 
@@ -72,5 +74,41 @@ describe('"This screen" (D25, Review Focus 2)', () => {
 
   it('orders guides by id with one comparator', () => {
     expect([{ id: 'b' }, { id: 'c' }, { id: 'a' }, { id: 'b' }].sort(byId).map((g) => g.id)).toEqual(['a', 'b', 'b', 'c']);
+  });
+});
+
+describe('This screen over the real guides', () => {
+  const real = toContent(readHelpSources(fileURLToPath(new URL('.', import.meta.url))).sources, 'en').guides;
+  const realIds = (pathname: string) => guidesForPath(real, pathname).map((g) => g.id);
+
+  it.each([
+    ['/work-orders/new', '/work-orders/123', 'wo-tasks'],
+    ['/inventory/parts/new', '/inventory/parts/123', 'inv-receive'],
+    ['/pm/schedules/new', '/pm/schedules/123', 'pm-overview'],
+  ])('keeps %s apart from %s', (newPath, idPath, witness) => {
+    expect(guidesForPath(real, newPath).length, `the guides on ${newPath}`).toBeGreaterThan(0);
+    for (const g of guidesForPath(real, newPath)) expect(g.routes, `${g.id} on ${newPath}`).toContain(newPath);
+    expect(realIds(idPath)).toContain(witness);
+    expect(realIds(newPath)).not.toContain(witness);
+  });
+
+  it('shows the named guides on their screens', () => {
+    expect(realIds('/settings/organization')).toContain('adm-organization');
+    expect(realIds('/settings/devices')).toContain('adm-security');
+    expect(realIds('/')).toEqual(expect.arrayContaining(['home-overview', 'acct-language']));
+    expect(realIds('/map')).toEqual(expect.arrayContaining(['map-view', 'plan-map']));
+  });
+
+  it('shows each desktop guide on each of its own routes', () => {
+    const missed: string[] = [];
+    const desktop = real.filter((x) => x.device === 'desktop');
+    expect(desktop.length).toBeGreaterThanOrEqual(120);
+    for (const g of desktop) {
+      for (const route of g.routes) {
+        const path = route.replace(/:[^/]+/g, '123');
+        if (!realIds(path).includes(g.id)) missed.push(`${g.id} on ${route}`);
+      }
+    }
+    expect(missed).toEqual([]);
   });
 });

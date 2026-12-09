@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "permit-request",
+  "kind": "task",
+  "device": "desktop",
+  "module": "permits",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.execute"],
+  "title": { "en": "Request a permit", "ar": "اطلب تصريحًا" },
+  "summary": {
+    "en": "Ask for a permit to work on the work order before risky work starts. The job can't start until the permit is issued.",
+    "ar": "اطلب تصريح عمل من أمر العمل قبل أن يبدأ العمل الخطر. ولا يبدأ العمل حتى يصدر التصريح."
+  },
+  "keywords": {
+    "en": ["request permit", "ask for permit", "permit to work", "ptw", "work permit", "electrical permit", "hot work permit", "permit holder", "permit type", "safety tab"],
+    "ar": ["طلب تصريح", "اطلب تصريحًا", "تصريح العمل", "تصريح عمل", "تصريح كهربائي", "تصريح أعمال ساخنة", "حامل التصريح", "نوع التصريح", "تبويب السلامة", "التصاريح"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.safety", "note": "warning",
+      "text": { "en": "On the work order, select **[[safety.plan.tab]]**.",
+                "ar": "في أمر العمل، اختر تبويب **[[safety.plan.tab]]**." } },
+    { "shot": "tab", "anchor": "wo.safety.request-permit", "note": "warning",
+      "text": { "en": "Press **[[safety.wo.requestPermit]]** in **[[safety.wo.permits]]**.",
+                "ar": "اضغط زر **[[safety.wo.requestPermit]]** في قسم **[[safety.wo.permits]]**." } },
+    { "shot": "filled", "anchor": "permit.request.type", "note": "warning",
+      "text": { "en": "Select the **[[safety.wo.permitType]]** the work needs, such as electrical work or hot work.",
+                "ar": "في حقل **[[safety.wo.permitType]]**، اختر النوع الذي يحتاجه العمل، مثل الأعمال الكهربائية أو الأعمال الساخنة." } },
+    { "shot": "filled", "anchor": "permit.request.description", "note": "warning",
+      "text": { "en": "Fill in **[[safety.wo.permitDescription]]**: the job and the equipment it covers.",
+                "ar": "املأ حقل **[[safety.wo.permitDescription]]** بالعمل والمعدّة التي يشملها." } },
+    { "shot": "filled", "anchor": "permit.request.holder", "note": "warning",
+      "text": { "en": "Under **[[safety.wo.holder]]**, select the **[[safety.wo.holderEmployee]]** who will hold it. Their name fills in below.",
+                "ar": "ضمن قسم **[[safety.wo.holder]]**، اختر في حقل **[[safety.wo.holderEmployee]]** الشخص الذي سيحمله. ويُملأ اسمه في الأسفل." } },
+    { "shot": "filled", "anchor": "permit.request.save", "note": "warning",
+      "text": { "en": "Press **[[safety.wo.requestPermit]]** to send the request.",
+                "ar": "اضغط زر **[[safety.wo.requestPermit]]** لإرسال الطلب." } },
+    { "shot": "sent", "anchor": "wo.safety.permits", "note": "warning",
+      "text": { "en": "The permit shows here as **[[permitStatus.Requested]]**. Work can't start until it is issued.",
+                "ar": "يظهر التصريح هنا بحالة **[[permitStatus.Requested]]**. ولا يبدأ العمل حتى يصدر." } }
+  ],
+  "related": ["permit-issue", "wo-safety", "permit-overview", "tech-permit"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "permit-request-wo", "type": "permit-request-type", "holder": "permit-request-holder" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "safety"], ["wait", "wo.safety.request-permit"]] },
+      { "id": "filled", "do": [
+        ["open", "wo.safety.request-permit"], ["wait", "permit.request.type"],
+        ["select", "permit.request.type", "ELEC · {type}"],
+        ["fill", "permit.request.description", { "en": "Replace the seal on P-101", "ar": "تغيير حشوة المضخة P-101" }],
+        ["select", "permit.request.holder", "{holder}"]
+      ], "crop": "modal" },
+      { "id": "sent", "do": [["click", "permit.request.save"], ["gone", "permit.request.save"], ["scroll", "wo.safety.permits"]] }
+    ]
+  }
+}

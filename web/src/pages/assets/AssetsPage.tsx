@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionIcon, Anchor, Badge, Box, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Box, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip, type CheckboxProps } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,7 @@ import { SpecFilter } from './SpecFilter';
 import { parseSpecParam, type SpecFilterTerm } from './specFilter';
 import { canCompare, COMPARE_MAX } from './compare';
 import { BulkAssessModal } from './BulkAssess';
+import { helpFirst } from '@/help/shell/anchor';
 
 const PAGE_SIZES = [25, 50, 100];
 
@@ -100,7 +101,7 @@ export function AssetsPage() {
 
   const allColumns: ListColumn<AssetListItem>[] = [
     { accessor: 'assetNumber', title: t('assets.number'), sortable: true, width: 130,
-      render: (a) => <Anchor component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{a.assetNumber}</CodeText></Anchor> },
+      render: (a, i) => <Anchor {...helpFirst(i, 'asset.list.first')} component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{a.assetNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.name'), sortable: true, width: 260, render: (a) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{a.name}</Text>{a.parentAssetNumber && <Text fz="xs" c="dimmed">↳ {a.parentAssetNumber}</Text>}</Stack> },
     { accessor: 'category', title: t('assets.category'), sortable: true, noWrap: true, width: 210, export: [{ key: 'categoryName' }],
       render: (a) => a.categoryName ? <Badge variant="dot" color={a.categoryColor ?? 'gray'} style={{ maxWidth: 'none' }} styles={{ label: { textTransform: 'none', fontWeight: 500, overflow: 'visible' } }}>{a.categoryName}</Badge> : '—' },
@@ -160,11 +161,11 @@ export function AssetsPage() {
       <PageHeader title={terms.assets} subtitle={t('assets.subtitle')}
         actions={<>
           <TranslateButton list="assets" refresh={[['assets']]} />
-          {can(P.assetsCreate) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/assets/new">{t('assets.new')}</Button>}
+          {can(P.assetsCreate) && <Button data-help="asset.list.new" leftSection={<IconPlus size={16} />} component={Link} to="/assets/new">{t('assets.new')}</Button>}
         </>} />
       <Card p="sm" mb="md">
-        <Group gap="xs" align="flex-end" wrap="wrap">
-          <TextInput placeholder={t('assets.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
+        <Group data-help="asset.list.filters" gap="xs" align="flex-end" wrap="wrap">
+          <TextInput data-help="asset.list.search" placeholder={t('assets.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
           <Box w={{ base: '100%', xs: 190 }}>{place.site}</Box>
           <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
           <Select placeholder={t('assets.category')} data={(cats ?? []).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} value={p('categoryId') || null} clearable searchable w={{ base: '100%', xs: 190 }}
@@ -181,7 +182,7 @@ export function AssetsPage() {
           <Select placeholder={t('assetGroups.one')} data={groupData(groups, null, p('assetGroupId') || null)} value={p('assetGroupId') || null} clearable searchable
             w={{ base: '100%', xs: 190 }} onChange={(v) => set({ assetGroupId: v })} />
           <Switch label={t('assets.topLevelOnly')} checked={p('topLevelOnly') === 'true'} onChange={(e) => set({ topLevelOnly: e.currentTarget.checked ? 'true' : null })} mb={8} />
-          <Switch label={t('downtime.downNow')} color="red" checked={p('downNow') === 'true'} onChange={(e) => set({ downNow: e.currentTarget.checked ? 'true' : null })} mb={8} />
+          <Switch data-help="asset.list.down-now" label={t('downtime.downNow')} color="red" checked={p('downNow') === 'true'} onChange={(e) => set({ downNow: e.currentTarget.checked ? 'true' : null })} mb={8} />
           <Switch label={t('units.showSpares')} checked={p('spareUnits') === 'true'} onChange={(e) => set({ spareUnits: e.currentTarget.checked ? 'true' : null })} mb={8} />
           <Group gap={6} ms="auto">
             {activeFilters > 0 && <Tooltip label={t('common.clear')}><ActionIcon variant="default" size="lg" aria-label={t('common.clear')} onClick={() => lp.replaceAll('')}><IconFilterOff size={16} /></ActionIcon></Tooltip>}
@@ -204,12 +205,12 @@ export function AssetsPage() {
               <Menu.Item onClick={() => setGroupFor('add')}>{t('assetGroups.addTo')}</Menu.Item>
               <Menu.Item onClick={() => setGroupFor('remove')}>{t('assetGroups.removeFrom')}</Menu.Item>
             </Menu.Dropdown></Menu>
-          <Button size="xs" variant="white" leftSection={<IconQrcode size={14} />} onClick={() => openLabels('asset', selected.map((s) => s.id))}>{t('labels.printLabels')}</Button>
+          <Button data-help="asset.list.labels" size="xs" variant="white" leftSection={<IconQrcode size={14} />} onClick={() => openLabels('asset', selected.map((s) => s.id))}>{t('labels.printLabels')}</Button>
         </>}
         {/* 0.32.0: Compare is read-only, so anyone who can see the list can use it; the button says why it is off. */}
         <Tooltip label={compare.ok ? t('assets.compareHint') : t(`assets.compareNo.${compare.reason}`, { max: COMPARE_MAX })} multiline maw={260}>
           <span style={{ display: 'inline-flex' }}>
-            <Button size="xs" variant="white" leftSection={<IconArrowsDiff size={14} />} disabled={!compare.ok}
+            <Button data-help="asset.list.compare" size="xs" variant="white" leftSection={<IconArrowsDiff size={14} />} disabled={!compare.ok}
               onClick={() => navigate(`/assets/compare?ids=${selected.map((s) => s.id).join(',')}`)}>{t('assets.compare')}</Button>
           </span>
         </Tooltip>
@@ -233,6 +234,8 @@ export function AssetsPage() {
           recordsPerPageOptions={PAGE_SIZES} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
           sortStatus={sort} onSortStatusChange={lp.setSort}
           selectedRecords={selected} onSelectedRecordsChange={setSelected}
+          allRecordsSelectionCheckboxProps={{ 'aria-label': 'Select all records', 'data-help': 'asset.list.select-all' } as CheckboxProps}
+          getRecordSelectionCheckboxProps={(_, i) => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'asset.list.select-first') } as CheckboxProps)}
           rowClassName={() => 'clickable-row'} onRowClick={({ record }) => navigate(`/assets/${record.id}`)}
           paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}
         />

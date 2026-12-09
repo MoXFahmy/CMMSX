@@ -58,7 +58,7 @@ export function CostCentresSettings({ editable }: { editable: boolean }) {
         <div><Title order={5}>{t('costCentres.title')}</Title><Text fz="sm" c="dimmed">{t('costCentres.hint')}</Text></div>
         {editable && <Group gap="xs">
           <Button size="xs" variant="default" leftSection={<IconHistory size={14} />} onClick={fill.open} disabled={rows.length === 0}>{t('costCentres.fillIn')}</Button>
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('costCentres.new')}</Button>
+          <Button data-help="settings.cost-centres.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('costCentres.new')}</Button>
         </Group>}
       </Group>
       <Table.ScrollContainer minWidth={520}>
@@ -83,14 +83,14 @@ export function CostCentresSettings({ editable }: { editable: boolean }) {
       </Table.ScrollContainer>
       <Modal opened={opened} onClose={m.close} title={editing ? t('costCentres.edit') : t('costCentres.new')}>
         <form onSubmit={submit}><Stack>
-          <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-          <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
-          <Select label={t('costCentres.parent')} placeholder={t('costCentres.topLevel')} clearable searchable data={parentOpts} {...form.getInputProps('parentId')}
+          <TextInput data-help="settings.cost-centres.code" label={t('common.code')} required {...form.getInputProps('code')} />
+          <TextInput data-help="settings.cost-centres.name" label={t('common.name')} required {...form.getInputProps('name')} />
+          <Select data-help="settings.cost-centres.parent" label={t('costCentres.parent')} placeholder={t('costCentres.topLevel')} clearable searchable data={parentOpts} {...form.getInputProps('parentId')}
             comboboxProps={{ width: 'max-content', position: 'bottom-start' }} nothingFoundMessage={t('common.noRecords')} />
           <Select label={terms.site} placeholder={t('costCentres.allSites')} description={t('costCentres.siteHint')} clearable
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
           <Switch label={t('common.active')} description={t('costCentres.inactiveHint')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.cost-centres.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
       <FillInModal opened={fillOpened} onClose={fill.close} />

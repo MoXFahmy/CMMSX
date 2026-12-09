@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "adm-security",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/security", "/settings/devices"],
+  "permissions": ["settings.manage", "users.manage"],
+  "title": { "en": "Password rules, two-step sign-in and sign-in limits", "ar": "قواعد كلمات المرور وتسجيل الدخول بخطوتين وحدود تسجيل الدخول" },
+  "summary": {
+    "en": "Check how well your organization is protected. Set password rules, who must use two-step sign-in, and how long people stay signed in.",
+    "ar": "راجع مستوى حماية مؤسستك. وحدّد قواعد كلمات المرور، ومن يجب أن يستخدم تسجيل الدخول بخطوتين، والمدة التي يبقى فيها الأشخاص مسجّلين الدخول."
+  },
+  "keywords": {
+    "en": ["security", "password", "password rules", "two-step", "2fa", "mfa", "sign-in length", "session", "timeout", "devices", "lost phone", "sign out"],
+    "ar": ["الأمان", "كلمة المرور", "قواعد كلمات المرور", "تسجيل الدخول بخطوتين", "التحقق الثنائي", "المصادقة", "مدة تسجيل الدخول", "الجلسة", "انتهاء الجلسة", "الأجهزة", "هاتف مفقود", "تسجيل الخروج"]
+  },
+  "steps": [
+    { "shot": "overview", "anchor": "settings.security.overview",
+      "text": { "en": "In **[[nav.settings]]** › **[[security.title]]**, check the **[[securityOverview.tabOverview]]**. It shows who uses two-step sign-in and who your administrators are.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[security.title]]**، راجع تبويب **[[securityOverview.tabOverview]]**. فهو يعرض من يستخدم تسجيل الدخول بخطوتين، ومن هم المديرون." } },
+    { "shot": "two-step", "anchor": "settings.security.two-step",
+      "text": { "en": "On the **[[securityOverview.tabRules]]** tab, under **[[twoStep.title]]**, tick each group that must use it, then press **[[twoStep.save]]**.",
+                "ar": "في تبويب **[[securityOverview.tabRules]]**، وفي قسم **[[twoStep.title]]**، حدّد كل مجموعة يجب أن تستخدمه، ثم اضغط زر **[[twoStep.save]]**." } },
+    { "shot": "sessions", "anchor": "settings.security.sessions", "note": "info",
+      "text": { "en": "Under **[[sessions.title]]**, select how long people stay signed in. Each choice is saved as soon as you select it.",
+                "ar": "في قسم **[[sessions.title]]**، اختر المدة التي يبقى فيها الأشخاص مسجّلين الدخول. ويُحفظ كل اختيار فور اختياره." } },
+    { "shot": "password", "anchor": "settings.security.password",
+      "text": { "en": "Under **[[security.passwords]]**, fill in the **[[security.minLength]]**, **[[security.expiryDays]]** and **[[security.history]]**.",
+                "ar": "في قسم **[[security.passwords]]**، املأ حقل **[[security.minLength]]** وحقل **[[security.expiryDays]]** وحقل **[[security.history]]**." } },
+    { "shot": "save", "anchor": "settings.security.save",
+      "text": { "en": "Press **[[common.save]]**. It saves the **[[security.passwords]]**, **[[security.sessions]]** and **[[security.activityLog]]** cards above it.",
+                "ar": "اضغط زر **[[common.save]]**. فهو يحفظ قسم **[[security.passwords]]** وقسم **[[security.sessions]]** وقسم **[[security.activityLog]]** الواقعة فوقه." } },
+    { "shot": "devices", "anchor": "settings.devices.list",
+      "text": { "en": "In **[[nav.settings]]** › **[[phones.title]]**, check each phone and browser signed in, and when it was last used.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[phones.title]]**، راجع كل هاتف ومتصفح مسجّل الدخول، ومتى استُخدم آخر مرة." } },
+    { "shot": "sign-out", "anchor": "settings.devices.sign-out",
+      "text": { "en": "For a lost or shared phone, press **[[devices.signOut]]** on its row. The phone is signed out at its next connection.",
+                "ar": "لهاتف مفقود أو مشترك، اضغط زر **[[devices.signOut]]** في صفه. ويُسجَّل خروج الهاتف عند اتصاله التالي." } }
+  ],
+  "related": ["acct-security", "tech-two-step", "adm-users", "adm-activity"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/security",
+    "shots": [
+      { "id": "overview", "do": [["goto", "/settings/security"], ["wait", "settings.security.overview"]] },
+      { "id": "two-step", "do": [["tab", "rules"], ["wait", "settings.security.two-step"], ["scroll", "settings.security.two-step"]] },
+      { "id": "sessions", "do": [["scroll", "settings.security.sessions"]] },
+      { "id": "password", "do": [["scroll", "settings.security.password"]] },
+      { "id": "save", "do": [["scroll", "settings.security.save"]] },
+      { "id": "devices", "do": [["goto", "/settings/devices"], ["wait", "settings.devices.list"]] },
+      { "id": "sign-out", "do": [["scroll", "settings.devices.sign-out"]] }
+    ]
+  }
+}

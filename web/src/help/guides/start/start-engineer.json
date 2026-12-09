@@ -41,7 +41,7 @@
       "text": { "en": "Press **?** at the top of any screen for the guides to that screen.",
                 "ar": "اضغط **?** أعلى أي شاشة لتظهر لك أدلة تلك الشاشة." } }
   ],
-  "related": ["help-use-help"],
+  "related": ["help-use-help", "home-overview", "wo-overview"],
   "capture": {
     "user": "engineer",
     "start": "/",

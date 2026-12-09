@@ -45,7 +45,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
       <Group justify="space-between" p="md">
         <Text c="dimmed" fz="sm" maw={620}>{t('qual.crew.hint')}</Text>
         {editable && <Group gap="xs"><TranslateButton list="crew-types" refresh={[['crew-types']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.crew.new')}</Button></Group>}
+          <Button data-help="ppl.crew-types.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.crew.new')}</Button></Group>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
@@ -61,8 +61,8 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
       {editable && <Modal opened={opened} onClose={m.close} title={editing ? t('qual.crew.edit') : t('qual.crew.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="ppl.crew-type.code" label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.crew-type.name" label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={100} {...form.getInputProps('nameAr')} />
           <QualificationSelect label={t('qual.crew.qualifications')} value={form.values.qualificationIds} onChange={(ids) => form.setFieldValue('qualificationIds', ids)} error={form.errors.qualificationIds} />
@@ -76,7 +76,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
             {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(qualificationName(editing), async () => {
               try { await del(`/crew-types/${editing.id}`); await refresh(); m.close(); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.crew-type.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Group>
         </Stack></form>
       </Modal>}

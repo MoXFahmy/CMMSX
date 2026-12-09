@@ -38,7 +38,7 @@ export function SessionsRule({ editable }: { editable: boolean }) {
   };
   const hint = (text: string, key: string) => <>{text}{changed(key) && <><br />{changed(key)}</>}</>;
   return (
-    <Card><Stack>
+    <Card data-help="settings.security.sessions"><Stack>
       <Title order={5}>{t('sessions.title')}</Title>
       <Text c="dimmed" fz="sm">{t('sessions.intro')}</Text>
       <Select w={320} label={t('sessions.idle')} description={hint(t('sessions.idleHint'), 'security.idleMinutes')} data={idle} allowDeselect={false}

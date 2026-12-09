@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "wo-print",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Print a work order", "ar": "اطبع أمر العمل" },
+  "summary": {
+    "en": "Print a job card for a technician who works from paper. It lists the tasks, with space for results and signatures.",
+    "ar": "اطبع بطاقة عمل للفني الذي يعمل من الورق. وتسرد البطاقة المهام، مع مساحة للنتائج والتوقيعات."
+  },
+  "keywords": {
+    "en": ["print", "job card", "print work order", "paper", "printout", "signature", "work sheet", "print layout"],
+    "ar": ["طباعة", "بطاقة العمل", "طباعة أمر العمل", "ورق", "نسخة مطبوعة", "توقيع", "ورقة العمل", "تخطيط الطباعة"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "wo.page.print",
+      "text": { "en": "On the work order, press **[[wo.printJobCard]]**, the printer icon at the top.",
+                "ar": "في أمر العمل، اضغط **[[wo.printJobCard]]**، وهي أيقونة الطابعة في الأعلى." } },
+    { "shot": "sheet", "anchor": "wo.print.page",
+      "text": { "en": "The job card opens in a new tab. It lists the details and tasks, with space for each **[[jobCard.result]]**.",
+                "ar": "تُفتح بطاقة العمل في تبويب جديد. وفيها البيانات والمهام، مع مساحة لكل **[[jobCard.result]]**." } },
+    { "shot": null, "noShot": "The browser's own print window is not part of the app, so it is not pictured.",
+      "text": { "en": "Your browser's print window opens by itself. Select the printer, then print.",
+                "ar": "تُفتح نافذة الطباعة في المتصفح تلقائيًا. اختر الطابعة، ثم اطبع." } },
+    { "shot": null, "noShot": "Print layouts are set in the settings, which only administrators open.", "note": "info",
+      "text": { "en": "An administrator sets what the card shows, in **[[nav.settings]]** › **[[print.title]]**.",
+                "ar": "يحدد المسؤول ما تعرضه البطاقة من **[[nav.settings]]** › **[[print.title]]**." } }
+  ],
+  "related": ["wo-overview", "wo-tasks", "wo-complete"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-print-wo" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "page", "do": [["goto", "/work-orders/{wo}"], ["wait", "wo.page.print"]] },
+      { "id": "sheet", "do": [["goto", "/work-orders/{wo}/print"], ["wait", "wo.print.page"]], "crop": "page" }
+    ]
+  }
+}

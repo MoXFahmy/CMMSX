@@ -12,6 +12,7 @@ import { LIST_PALETTE, LIST_PREFIX, LIST_VALUES } from '@/components/listLabels'
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { notifyError, notifySuccess } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 
 const LISTS: { key: ListKey; title: string }[] = [
   { key: 'workType', title: 'lists.workTypes' }, { key: 'priority', title: 'lists.priorities' },
@@ -82,10 +83,10 @@ export function ListsSettings({ editable }: { editable: boolean }) {
       <Group justify="space-between" wrap="wrap">
         <div><Title order={5}>{t('lists.title')}</Title><Text fz="sm" c="dimmed">{t('lists.hint')}</Text>
           {lastChanged && <Text fz="xs" c="dimmed">{lastChanged}</Text>}</div>
-        {editable && <Button loading={saving} onClick={save}>{t('common.save')}</Button>}
+        {editable && <Button data-help="settings.lists.save" loading={saving} onClick={save}>{t('common.save')}</Button>}
       </Group>
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
-        {LISTS.map(({ key, title }) => (
+        {LISTS.map(({ key, title }, li) => (
           <Card key={key}>
             <Title order={6} mb="xs">{t(title)}</Title>
             <Table.ScrollContainer minWidth={560}>
@@ -96,7 +97,7 @@ export function ListsSettings({ editable }: { editable: boolean }) {
                 </Table.Tr></Table.Thead>
                 <Table.Tbody>
                   {draft[key].map((r, i) => (
-                    <Table.Tr key={r.value}>
+                    <Table.Tr key={r.value} {...helpFirst(li === 0 ? i : 1, 'settings.lists.first')}>
                       <Table.Td><Text fz="sm" c="dimmed">{builtIn(key, r.value, 'en')}</Text></Table.Td>
                       <Table.Td><TextInput size="xs" maxLength={50} placeholder={builtIn(key, r.value, 'en')} value={r.name ?? ''} disabled={!editable}
                         onChange={(e) => change(key, r.value, { name: e.currentTarget.value })} aria-label={t('lists.nameEn')} /></Table.Td>

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "permit-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "permits",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/permits"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Permits to work: from request to close", "ar": "تصاريح العمل: من الطلب حتى الإغلاق" },
+  "summary": {
+    "en": "A permit to work controls risky jobs such as hot work or work at height. The job can't start until its permit is issued.",
+    "ar": "ينظّم تصريح العمل الأعمال الخطرة مثل الأعمال الساخنة أو العمل على ارتفاع. ولا يبدأ العمل حتى يصدر تصريحه."
+  },
+  "keywords": {
+    "en": ["permit", "permits", "permit to work", "ptw", "work permit", "hot work", "work at height", "isolation", "permit status", "approve permit", "issue permit", "safety"],
+    "ar": ["تصريح", "التصاريح", "تصريح عمل", "تصريح العمل", "أعمال ساخنة", "العمل على ارتفاع", "العزل", "حالة التصريح", "اعتماد التصريح", "إصدار التصريح", "السلامة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "permit.list.first", "note": "warning",
+      "text": { "en": "Select a permit's number to open it. It moves from **[[permitStatus.Requested]]** to **[[permitStatus.Approved]]**, **[[permitStatus.Issued]]** and **[[permitStatus.Closed]]**.",
+                "ar": "اختر رقم التصريح لفتحه. وتنتقل حالة التصريح من **[[permitStatus.Requested]]** إلى **[[permitStatus.Approved]]** ثم **[[permitStatus.Issued]]** ثم **[[permitStatus.Closed]]**." } },
+    { "shot": "list", "anchor": "permit.list.filters", "note": "warning",
+      "text": { "en": "Narrow the list by **[[common.status]]** or **[[permits.type]]**, or by date in **[[permits.dates]]**.",
+                "ar": "ضيّق القائمة حسب **[[common.status]]** أو **[[permits.type]]**، أو حدّد الفترة في حقل **[[permits.dates]]**." } },
+    { "shot": null, "noShot": "The request is made on a work order, which the guide Request a permit pictures.", "note": "warning",
+      "text": { "en": "A permit is asked for on a work order's **[[safety.plan.tab]]** tab. Some types then need approval.",
+                "ar": "يُطلب التصريح من تبويب **[[safety.plan.tab]]** في أمر العمل. وتحتاج بعض الأنواع بعد ذلك إلى اعتماد." } },
+    { "shot": null, "noShot": "Isolation is done on site, so this screen has nothing to picture for it.", "note": "warning",
+      "text": { "en": "A permit is issued only once the isolation is in place and checked. Work can't start before that.",
+                "ar": "لا يصدر التصريح إلا بعد تركيب العزل والتحقق منه. ولا يبدأ العمل قبل ذلك." } },
+    { "shot": null, "noShot": "Suspended is a status, not a control, so it has no picture of its own.", "note": "warning",
+      "text": { "en": "**[[permitStatus.Suspended]]** means the work under it has stopped. It goes on only after the permit is issued again.",
+                "ar": "تعني الحالة **[[permitStatus.Suspended]]** أن العمل المرتبط بالتصريح قد توقف. ولا يُستأنف إلا بعد إصدار التصريح من جديد." } },
+    { "shot": "list", "anchor": "permit.list.board", "note": "warning",
+      "text": { "en": "Press **[[permits.boardLink]]** to see the live permits by site and area.",
+                "ar": "اضغط زر **[[permits.boardLink]]** لعرض التصاريح القائمة حسب الموقع والمنطقة." } }
+  ],
+  "related": ["permit-request", "permit-issue", "permit-suspend", "permit-board", "wo-safety"],
+  "capture": {
+    "user": "engineer",
+    "start": "/permits",
+    "shots": [
+      { "id": "list", "do": [["goto", "/permits"], ["wait", "permit.list.first"]] }
+    ]
+  }
+}

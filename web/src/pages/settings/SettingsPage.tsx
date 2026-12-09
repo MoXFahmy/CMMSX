@@ -12,6 +12,7 @@ import { ApiKeysSettings } from './ApiKeysSettings';
 import { DevicesSettings } from './DevicesSettings';
 import { MapsSettings } from './MapsSettings';
 import { organizationBody, takeSaved } from './organizationBody';
+import { settingsTabRedirect } from './settingsTab';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
 import { useEffect, useRef, useState } from 'react';
@@ -20,7 +21,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { useForm, type UseFormReturnType } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChecklistsCard } from '@/pages/assets/AssetChecklists';
 import { DataTable } from 'mantine-datatable';
@@ -66,6 +67,7 @@ import { DataExportSettings } from './DataExportSettings';
 import { seatsLine, type Seats } from './seats';
 import { SpecFieldInputs, specFieldBody } from './SpecFieldInputs';
 import { SpecStarterDialog } from './SpecStarterDialog';
+import { helpFirst } from '@/help/shell/anchor';
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -109,12 +111,14 @@ export function SettingsPage() {
     { value: 'import', label: t('settings.import'), show: can(P.settingsManage) },
     { value: 'ai-usage', label: t('ai.usageTab'), show: can(P.settingsManage) },
   ].filter((x) => x.show);
+  const redirect = settingsTabRedirect(sub, tabs.map((x) => x.value));
+  if (redirect) return <Navigate to={redirect} replace />;
   const current = tabs.some((x) => x.value === sub) ? sub! : 'organization';
   return (
     <>
       <PageHeader title={t('settings.title')} />
       <Tabs value={current} onChange={(v) => navigate(`/settings/${v}`)} keepMounted={false}>
-        <Tabs.List mb="lg">{tabs.map((x) => <Tabs.Tab key={x.value} value={x.value}>{x.label}</Tabs.Tab>)}</Tabs.List>
+        <Tabs.List data-help="settings.tabs" mb="lg">{tabs.map((x) => <Tabs.Tab key={x.value} value={x.value}>{x.label}</Tabs.Tab>)}</Tabs.List>
         <Tabs.Panel value="organization"><OrganizationSettings /></Tabs.Panel>
         <Tabs.Panel value="categories"><CategorySettings /></Tabs.Panel>
         <Tabs.Panel value="fields"><FieldSettings /></Tabs.Panel>
@@ -198,12 +202,12 @@ function OrganizationSettings() {
         <Card><Stack>
           <Title order={5}>{t('settings.organization')}</Title>
           {lastChanged && <Text c="dimmed" fz="xs" data-testid="settings-last-changed">{lastChanged}</Text>}
-          <TextInput label={t('auth.organizationName')} disabled={!editable} {...form.getInputProps('name')} />
+          <TextInput data-help="settings.org.name" label={t('auth.organizationName')} disabled={!editable} {...form.getInputProps('name')} />
           <LogoSetting editable={editable} version={data.settings.logoVersion ?? null} onChange={async () => { await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); }} />
           <SimpleGrid cols={2}>
-            <TextInput label={t('settings.currency')} description={t('settings.currencyHint')} maxLength={3} disabled={!editable} {...form.getInputProps('settings.currency')} />
-            <Select label={t('locations.timeZone')} disabled={!editable} searchable data={timeZones(form.values.settings.timeZone)} {...form.getInputProps('settings.timeZone')} />
-            <Select label={t('settings.defaultLanguage')} description={t('settings.defaultLanguageHint')} disabled={!editable} allowDeselect={false}
+            <TextInput data-help="settings.org.currency" label={t('settings.currency')} description={t('settings.currencyHint')} maxLength={3} disabled={!editable} {...form.getInputProps('settings.currency')} />
+            <Select data-help="settings.org.time-zone" label={t('locations.timeZone')} disabled={!editable} searchable data={timeZones(form.values.settings.timeZone)} {...form.getInputProps('settings.timeZone')} />
+            <Select data-help="settings.org.language" label={t('settings.defaultLanguage')} description={t('settings.defaultLanguageHint')} disabled={!editable} allowDeselect={false}
               data={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))} {...form.getInputProps('settings.defaultLanguage')} />
             <Input.Wrapper label={t('settings.mainsFrequency')} description={t('settings.mainsFrequencyHint')}>
               <SegmentedControl fullWidth mt={4} disabled={!editable} data={[{ value: '50', label: t('settings.hz50') }, { value: '60', label: t('settings.hz60') }]}
@@ -217,7 +221,7 @@ function OrganizationSettings() {
         </Stack></Card>
         <Card><Stack>
           <Title order={5}>{t('settings.numbering')}</Title>
-          <Switch label={t('settings.autoNumber')} disabled={!editable} {...form.getInputProps('settings.autoNumberAssets', { type: 'checkbox' })} />
+          <Switch data-help="settings.org.numbering" label={t('settings.autoNumber')} disabled={!editable} {...form.getInputProps('settings.autoNumberAssets', { type: 'checkbox' })} />
           <SimpleGrid cols={2}>
             <TextInput label={t('settings.prefix')} disabled={!editable} {...form.getInputProps('settings.assetNumberPrefix')} />
             <NumberInput label={t('settings.padding')} min={1} max={12} disabled={!editable} {...form.getInputProps('settings.assetNumberPadding')} />
@@ -278,7 +282,7 @@ function OrganizationSettings() {
           </SimpleGrid>
         </Stack></Card>
         <AiSettings form={form} editable={editable} />
-        {editable && <Group justify="flex-end"><Button type="submit" loading={form.submitting}>{t('common.saveChanges')}</Button></Group>}
+        {editable && <Group justify="flex-end"><Button data-help="settings.org.save" type="submit" loading={form.submitting}>{t('common.saveChanges')}</Button></Group>}
         {editable && (
           <Card><Group justify="space-between" wrap="nowrap">
             <div><Title order={5}>{t('settings.sampleData')}</Title><Text c="dimmed" fz="sm">{t('settings.sampleDataHint')}</Text></div>
@@ -335,10 +339,10 @@ function CategorySettings() {
   });
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('settings.categories')}</Title><Group gap="xs"><TranslateButton list="categories" refresh={[['categories']]} />{editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newCategory')}</Button>}</Group></Group>
+      <Group justify="space-between" p="md"><Title order={5}>{t('settings.categories')}</Title><Group gap="xs"><TranslateButton list="categories" refresh={[['categories']]} />{editable && <Button data-help="settings.categories.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newCategory')}</Button>}</Group></Group>
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} columns={[
         { accessor: 'code', title: t('common.code'), width: 120 },
-        { accessor: 'name', title: t('common.name'), render: (c) => <Group gap={8}><span style={{ width: 10, height: 10, borderRadius: 5, background: c.color ?? '#adb5bd', display: 'inline-block' }} />{c.name}</Group> },
+        { accessor: 'name', title: t('common.name'), render: (c, i) => <Group {...helpFirst(i, 'settings.categories.first')} gap={8}><span style={{ width: 10, height: 10, borderRadius: 5, background: c.color ?? '#adb5bd', display: 'inline-block' }} />{c.name}</Group> },
         { accessor: 'nameAr', title: t('bilingual.nameAr'), render: (c) => <Text fz="sm" dir="rtl">{c.nameAr}</Text> },
         { accessor: 'assetCount', title: t('settings.assets'), textAlign: 'right', width: 100 },
         { accessor: 'isActive', title: t('common.status'), width: 110, render: (c) => <ActiveChip active={!!c.isActive} /> },
@@ -350,14 +354,14 @@ function CategorySettings() {
       ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('common.edit') : t('settings.newCategory')}>
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <SimpleGrid cols={3}><TextInput data-help="settings.categories.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="settings.categories.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />
           <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
           <ColorInput label={t('settings.color')} {...form.getInputProps('color')} />
           <NumberInput label={t('settings.downtimeCostPerHour')} description={t('settings.downtimeCostHint')} min={0} decimalScale={2} {...form.getInputProps('downtimeCostPerHour')} />
           <NumberInput label={t('settings.expectedLife')} description={t('settings.expectedLifeHint')} min={0.5} max={100} decimalScale={1} {...form.getInputProps('expectedLifeYears')} />
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.categories.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
         {editing && <Stack mt="md"><ChecklistsCard categoryId={editing.id} canEdit={editable} /></Stack>}
       </Modal>
@@ -390,7 +394,7 @@ function FieldSettings() {
   const catName = (id: string) => cats?.find((c) => c.id === id)?.name ?? '?';
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('settings.customFields')}</Title><Group gap="xs"><Button size="xs" variant="default" onClick={tpl.open}>{t('settings.addTemplate')}</Button><Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newField')}</Button></Group></Group>
+      <Group justify="space-between" p="md"><Title order={5}>{t('settings.customFields')}</Title><Group gap="xs"><Button size="xs" variant="default" onClick={tpl.open}>{t('settings.addTemplate')}</Button><Button data-help="settings.fields.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newField')}</Button></Group></Group>
       <SpecStarterDialog opened={templateOpened} onClose={tpl.close} />
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} columns={[
         { accessor: 'sortOrder', title: '#', width: 50 },
@@ -407,7 +411,7 @@ function FieldSettings() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('common.edit') : t('settings.newField')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={2}>
-            <TextInput label={t('settings.label')} required {...form.getInputProps('label')} />
+            <TextInput data-help="settings.fields.label" label={t('settings.label')} required {...form.getInputProps('label')} />
             <TextInput label={t('settings.key')} disabled={!!editing} placeholder="auto" {...form.getInputProps('key')} />
             <Select label={t('settings.fieldType')} data={FIELD_TYPES.map((x) => ({ value: x, label: t(`settings.fieldTypes.${x}`) }))} {...form.getInputProps('dataType')} />
             <NumberInput label={t('settings.sortOrder')} {...form.getInputProps('sortOrder')} />
@@ -416,7 +420,7 @@ function FieldSettings() {
           <MultiSelect label={t('settings.categories')} description={t('settings.categoriesHint')} data={(cats ?? []).map((c) => ({ value: c.id, label: c.name }))} searchable clearable {...form.getInputProps('categoryIds')} />
           <SpecFieldInputs form={form} dataType={form.values.dataType} />
           <Group><Checkbox label={t('settings.requiredField')} {...form.getInputProps('isRequired', { type: 'checkbox' })} /><Checkbox label={t('settings.showInList')} {...form.getInputProps('showInList', { type: 'checkbox' })} /></Group>
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.fields.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>
@@ -499,12 +503,12 @@ function UserSettings() {
       <Group justify="space-between" p="md"><Title order={5}>{t('settings.users')}</Title>
         <Group gap="xs">
           <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setServiceAccount(null)}>{t('serviceAccounts.new')}</Button>
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newUser')}</Button>
+          <Button data-help="settings.users.invite" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newUser')}</Button>
         </Group>
       </Group>
       {seats && <Text fz="sm" c="dimmed" px="md" pb="xs" data-testid="seats-line">{seatsLine(seats, t)}</Text>}
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} columns={[
-        { accessor: 'fullName', title: t('common.name'), render: (u) => <Stack gap={0}><Text fz="sm" fw={500}>{u.fullName}</Text>
+        { accessor: 'fullName', title: t('common.name'), render: (u, i) => <Stack {...helpFirst(i, 'settings.users.first')} gap={0}><Text fz="sm" fw={500}>{u.fullName}</Text>
           {u.isServiceAccount ? <Badge size="xs" variant="light" color="violet" w="fit-content">{t('serviceAccounts.badge')}</Badge> : <Text fz="xs" c="dimmed">{u.email}</Text>}</Stack> },
         { accessor: 'jobTitle', title: t('settings.jobTitle') },
         { accessor: 'roles', title: t('settings.rolesLabel'), render: (u) => <Group gap={4}>{u.roles.map((r) => <Badge key={r.roleId} variant="default">{r.name}</Badge>)}</Group> },
@@ -542,14 +546,14 @@ function UserSettings() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('settings.editUser') : t('settings.newUser')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={2}>
-            <TextInput label={t('common.name')} required {...form.getInputProps('fullName')} />
-            <TextInput label={t('auth.email')} required type="email" {...form.getInputProps('email')} />
+            <TextInput data-help="settings.users.name" label={t('common.name')} required {...form.getInputProps('fullName')} />
+            <TextInput data-help="settings.users.email" label={t('auth.email')} required type="email" {...form.getInputProps('email')} />
             <TextInput label={t('settings.jobTitle')} {...form.getInputProps('jobTitle')} />
             <TextInput label={t('settings.phone')} {...form.getInputProps('phone')} />
           </SimpleGrid>
-          <MultiSelect label={t('settings.rolesLabel')} required data={(roles ?? []).map((r) => ({ value: r.id, label: r.name }))} {...form.getInputProps('roleIds')} />
+          <MultiSelect data-help="settings.users.role" label={t('settings.rolesLabel')} required data={(roles ?? []).map((r) => ({ value: r.id, label: r.name }))} {...form.getInputProps('roleIds')} />
           <NumberInput label={t('settings.approvalLimit')} description={t('settings.approvalLimitHint')} min={0} thousandSeparator {...form.getInputProps('purchaseApprovalLimit')} />
-          <MultiSelect label={terms.sites} description={t('access.userSitesHint', { sites: terms.sites.toLowerCase() })} searchable clearable disabled={form.values.locationIds.length > 0}
+          <MultiSelect data-help="settings.users.sites" label={terms.sites} description={t('access.userSitesHint', { sites: terms.sites.toLowerCase() })} searchable clearable disabled={form.values.locationIds.length > 0}
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteIds')} />
           <MultiSelect label={t('access.userBranches')} description={t('access.userBranchesHint')} searchable clearable
             // A place deleted since it was given still shows, so it can be taken off.
@@ -558,7 +562,7 @@ function UserSettings() {
           {!editing && <Switch label={t('settings.inviteSwitch')} description={t('settings.inviteHint')} {...form.getInputProps('invite', { type: 'checkbox' })} />}
           {!editing && !form.values.invite && <PasswordInput label={t('settings.initialPassword')} required {...form.getInputProps('password')} />}
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.users.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
       <Modal opened={!!pwUser} onClose={() => setPwUser(null)} title={`${t('settings.resetPassword')} · ${pwUser?.fullName ?? ''}`}>

@@ -13,6 +13,7 @@ import { fromNow, notifyError, notifySuccess } from '@/components/utils';
 import { pick } from '@/components/bilingual';
 import { StatusChip } from '@/components/StatusChip';
 import { toneOfColor } from '@/components/tones';
+import { helpFirst } from '@/help/shell/anchor';
 
 type Step = WorkOrderStep;
 
@@ -53,13 +54,13 @@ export function ChecklistPanel({ w, canExec, canEdit = false, onChange }: { w: W
         <Group mb="md" gap="sm">
           <Progress value={(done / steps.length) * 100} style={{ flex: 1 }} color={steps.some(failed) ? 'red' : 'teal'} />
           <Text fz="sm" c="dimmed">{t('wo.tasksDone', { done, total: steps.length })}</Text>
-          {canExec && w.assets.length === 0 && plainOpen(steps) && <Button size="xs" variant="light" leftSection={<IconChecks size={14} />} onClick={() => void allOk()}>{t('checklist.allOk')}</Button>}
+          {canExec && w.assets.length === 0 && plainOpen(steps) && <Button data-help="wo.tasks.all-ok" size="xs" variant="light" leftSection={<IconChecks size={14} />} onClick={() => void allOk()}>{t('checklist.allOk')}</Button>}
         </Group>
       )}
       {blockedAtStart && <Alert mb="sm" color="orange" icon={<IconLock size={16} />} title={t('checklist.safetyFirst')}>{t('checklist.safetyFirstBody')}</Alert>}
       <Stack gap={6}>
         {steps.length === 0 && <Text c="dimmed" fz="sm">{t('wo.noTasks')}</Text>}
-        {groups.map((g) => {
+        {groups.map((g, gi) => {
           const progress = roundProgress(g.steps);
           return (
             <Stack key={g.asset?.id ?? 'other'} gap={0}>
@@ -72,24 +73,24 @@ export function ChecklistPanel({ w, canExec, canEdit = false, onChange }: { w: W
                   </Group>
                 </Group>
               )}
-              {[...g.steps].sort((a, b) => Number(b.beforeStart) - Number(a.beforeStart) || a.sequence - b.sequence).map((x) => (
-                <StepRow key={x.id} w={w} x={x} canExec={canExec} canEdit={canEdit} locked={!x.beforeStart && safetyOpen(x.assetId).length > 0} onChange={onChange} />
+              {[...g.steps].sort((a, b) => Number(b.beforeStart) - Number(a.beforeStart) || a.sequence - b.sequence).map((x, i) => (
+                <StepRow key={x.id} helpProps={helpFirst(gi === 0 ? i : 1, 'wo.tasks.first')} w={w} x={x} canExec={canExec} canEdit={canEdit} locked={!x.beforeStart && safetyOpen(x.assetId).length > 0} onChange={onChange} />
               ))}
             </Stack>
           );
         })}
       </Stack>
       {canExec && (
-        <Group mt="md" gap="xs"><TextInput style={{ flex: 1 }} placeholder={t('wo.addTask')} value={text} onChange={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
+        <Group mt="md" gap="xs"><TextInput data-help="wo.tasks.add" style={{ flex: 1 }} placeholder={t('wo.addTask')} value={text} onChange={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
           <TextInput style={{ flex: 1 }} dir="rtl" placeholder={t('bilingual.stepAr')} aria-label={t('bilingual.stepAr')} value={textAr} onChange={(e) => setTextAr(e.currentTarget.value)} />
-          <Button leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>
+          <Button data-help="wo.tasks.create" leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>
       )}
     </Card>
   );
 }
 
 /** One step: the answer its type asks for, remarks, photos and its follow-up. */
-function StepRow({ w, x, canExec, canEdit, locked, onChange }: { w: WorkOrderDetail; x: Step; canExec: boolean; canEdit: boolean; locked: boolean; onChange: () => Promise<void> }) {
+function StepRow({ w, x, canExec, canEdit, locked, onChange, helpProps }: { helpProps?: { 'data-help'?: string }; w: WorkOrderDetail; x: Step; canExec: boolean; canEdit: boolean; locked: boolean; onChange: () => Promise<void> }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const point = w.points?.find((p) => p.id === x.measurementPointId);
@@ -129,7 +130,7 @@ function StepRow({ w, x, canExec, canEdit, locked, onChange }: { w: WorkOrderDet
   const preview = point && x.value !== null && x.value !== undefined ? levelOf(point, x.value) : null;
   const level = x.level ?? preview;
   return (
-    <Stack gap={4} p={6} style={{ borderBottom: '1px solid var(--mantine-color-default-border)', opacity: locked ? 0.6 : 1 }}>
+    <Stack {...helpProps} gap={4} p={6} style={{ borderBottom: '1px solid var(--mantine-color-default-border)', opacity: locked ? 0.6 : 1 }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
           {x.beforeStart && <Tooltip label={t('steps.beforeStart')}><IconShieldCheck size={16} color="var(--mantine-color-orange-6)" /></Tooltip>}

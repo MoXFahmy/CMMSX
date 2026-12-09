@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "asset-measurements",
+  "kind": "task",
+  "device": "desktop",
+  "module": "assets",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/assets/:id"],
+  "permissions": ["meters.record"],
+  "title": { "en": "Record and chart measurements", "ar": "سجّل القياسات واعرضها في رسم بياني" },
+  "summary": {
+    "en": "Add a reading to an asset's measurement point, such as vibration. See the trend against its alert levels.",
+    "ar": "أضف قراءة إلى نقطة قياس في الأصل، مثل الاهتزاز. واعرض اتجاه القراءات مقارنةً بمستويات التنبيه."
+  },
+  "keywords": {
+    "en": ["measurement", "reading", "measurement point", "vibration", "temperature", "condition monitoring", "trend", "chart", "alert level", "alarm level"],
+    "ar": ["قياس", "قراءة", "نقطة القياس", "اهتزاز", "درجة الحرارة", "مراقبة الحالة", "الاتجاه", "رسم بياني", "مستوى التنبيه", "مستوى الإنذار"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "asset.tab.measurements",
+      "text": { "en": "Open the asset and select **[[measurements.tab]]**.",
+                "ar": "افتح الأصل واختر **[[measurements.tab]]**." } },
+    { "shot": "tab", "anchor": "asset.measurements.chart",
+      "text": { "en": "Each point's chart shows its readings, with lines at **[[points.level.alertHigh]]** and **[[points.level.alarmHigh]]**.",
+                "ar": "يعرض رسم كل نقطة قراءاتها، مع خطين عند **[[points.level.alertHigh]]** و**[[points.level.alarmHigh]]**." } },
+    { "shot": "tab", "anchor": "asset.measurements.add",
+      "text": { "en": "Press **[[measurements.add]]** on the point you measured.",
+                "ar": "اضغط **[[measurements.add]]** في النقطة التي قستها." } },
+    { "shot": "form", "anchor": "asset.measurements.value", "note": "info",
+      "text": { "en": "Type the **[[checklist.value]]**. A reading past one of the levels is marked in the point's list.",
+                "ar": "اكتب **[[checklist.value]]**. وتُعلَّم القراءة التي تتجاوز أحد المستويات في قائمة النقطة." } },
+    { "shot": "form", "anchor": "asset.measurements.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "asset.measurements.chart",
+      "text": { "en": "The new reading joins the chart and the list below it.",
+                "ar": "تظهر القراءة الجديدة في الرسم وفي القائمة أسفله." } }
+  ],
+  "related": ["asset-overview", "tech-meter", "asset-downtime"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "asset-measurements-asset", "point": "asset-measurements-point" },
+    "start": "/assets/{asset}",
+    "shots": [
+      { "id": "tab", "do": [["tab", "measurements"]] },
+      { "id": "form", "do": [["click", "asset.measurements.add"], ["fill", "asset.measurements.value", "4.2"]], "crop": "modal" },
+      { "id": "saved", "do": [["click", "asset.measurements.save"], ["gone", "asset.measurements.save"]] }
+    ]
+  }
+}

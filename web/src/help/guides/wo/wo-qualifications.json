@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "wo-qualifications",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.edit", "people.view"],
+  "title": { "en": "Require qualifications and check who can do the job", "ar": "اشترط المؤهلات وتحقق ممن يستطيع أداء العمل" },
+  "summary": {
+    "en": "Add the qualifications a job needs, then see who on the job lacks one.",
+    "ar": "أضف المؤهلات التي يحتاجها أمر العمل، ثم اعرف من ينقصه مؤهل منها."
+  },
+  "keywords": {
+    "en": ["qualification", "qualifications", "licence", "license", "certificate", "skills", "required qualification", "missing qualification", "electrical licence", "competence"],
+    "ar": ["مؤهل", "المؤهلات", "رخصة", "ترخيص", "شهادة", "مهارات", "مؤهل مطلوب", "مؤهل ناقص", "رخصة كهربائية", "الكفاءة"]
+  },
+  "steps": [
+    { "shot": "need", "anchor": "wo.form.qualifications",
+      "text": { "en": "On the work order, select a qualification in **[[qual.wo.add]]**, under **[[qual.wo.needed]]**.",
+                "ar": "في أمر العمل، اختر مؤهلًا من **[[qual.wo.add]]** ضمن **[[qual.wo.needed]]**." } },
+    { "shot": "set",
+      "text": { "en": "It is saved at once and marked **[[qual.wo.warnOnly]]**: anyone without it can still work on the job.",
+                "ar": "يُحفظ المؤهل فورًا ويظهر بجانبه **[[qual.wo.warnOnly]]**، أي أن من ينقصه يستطيع العمل على أمر العمل." } },
+    { "shot": "chips", "anchor": "wo.qualifications.chips",
+      "text": { "en": "Under **[[wo.assignees]]**, anyone without it shows **[[qual.wo.chipWarn]]**. Rest the pointer on the chip to see why.",
+                "ar": "ضمن **[[wo.assignees]]**، تظهر **[[qual.wo.chipWarn]]** بجانب كل من ينقصه المؤهل. أبقِ المؤشر على العلامة لترى السبب." } },
+    { "shot": null, "noShot": "A permit type's qualifications come from the permit settings, which this job does not use.", "note": "info",
+      "text": { "en": "A permit type's qualifications are marked **[[qual.wo.required]]**. Anyone without one shows **[[qual.wo.chipBlock]]**.",
+                "ar": "تظهر مؤهلات نوع التصريح بعلامة **[[qual.wo.required]]**. ويظهر **[[qual.wo.chipBlock]]** بجانب كل من ينقصه أحدها." } }
+  ],
+  "related": ["wo-assign", "tech-my-qualifications", "wo-safety"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-qualifications-wo", "need": "wo-qualifications-need" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "need", "do": [["goto", "/work-orders/{wo}"], ["scroll", "wo.form.qualifications"]] },
+      { "id": "set", "do": [["select", "wo.form.qualifications", "ELIC · {need}"]] },
+      { "id": "chips", "do": [["scroll", "wo.qualifications.chips"]] }
+    ]
+  }
+}

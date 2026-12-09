@@ -25,7 +25,6 @@ export function MyToolsPage() {
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
       <Title order={4} data-help="tech.tools.mine">{t('tech.tools.mine')}</Title>
-      {/* The list, or the line saying it is empty: after the last tool is returned, the guide points at that line (picture fix 1). */}
       <Stack data-help="tech.tools.list">
         {tools.length === 0 && <Text c="dimmed">{t('tech.tools.noneMine')}</Text>}
         {tools.map((x, n) => (

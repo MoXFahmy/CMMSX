@@ -136,7 +136,7 @@ function Picker({ onClose, start, mode, points, onPick, siteId }: PickOnMapDialo
   return (
     <Stack gap="sm">
       <Text fz="sm" c="dimmed">{mode === 'line' ? t('map.lineHint') : t('map.pinHint')}</Text>
-      <MapView styleUrl={me?.maps?.styleUrl ?? null} sources={sources} onMap={setMap} h={HEIGHT} />
+      <MapView helpProps={{ 'data-help': 'map.pick.canvas' }} styleUrl={me?.maps?.styleUrl ?? null} sources={sources} onMap={setMap} h={HEIGHT} />
       {libFailed && <Text fz="xs" c="red" role="alert">{t('map.loadFailed')}</Text>}
       <Group justify="space-between">
         {mode === 'line' ? (
@@ -148,7 +148,7 @@ function Picker({ onClose, start, mode, points, onPick, siteId }: PickOnMapDialo
         ) : <span />}
         <Group gap="xs">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={mode === 'point' ? !pin : pts.length < 2} onClick={done}>{mode === 'line' ? t('map.useLine') : t('map.usePosition')}</Button>
+          <Button data-help="map.pick.save" disabled={mode === 'point' ? !pin : pts.length < 2} onClick={done}>{mode === 'line' ? t('map.useLine') : t('map.usePosition')}</Button>
         </Group>
       </Group>
     </Stack>

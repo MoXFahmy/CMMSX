@@ -28,7 +28,7 @@ export function TemplateTools({ value, onChange, editable, currency, error }: { 
   const choices = toolPartChoices(units, value.map((l) => l.partId));
   if (!editable && value.length === 0) return null;
   return (
-    <Card><Stack gap={4}>
+    <Card data-help="pm.template.tools"><Stack gap={4}>
       <Title order={5}>{t('qual.tpl.tools')}{value.some((l) => l.rate !== null) && ` · ${fmtMoney(total, currency)}`}</Title>
       <Text fz="xs" c="dimmed">{t('qual.tpl.toolsHint')}</Text>
       {value.length === 0 ? <Text fz="sm" c="dimmed">{t('qual.tpl.noTools')}</Text> : (

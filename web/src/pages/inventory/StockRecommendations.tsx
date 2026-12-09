@@ -19,6 +19,7 @@ import {
   LIST_PAGE_SIZE, STOCK_CLASSES, STOCK_KINDS, STOCK_SORTS, activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, oneDecimal, whyLines,
   type StockDetail, type StockExplanation, type StockFour, type StockList, type StockRow, type StockTotals,
 } from './stockLevels';
+import { helpFirst } from '@/help/shell/anchor';
 
 const KIND_TONE: Record<string, string> = { Regular: 'blue', Sporadic: 'cyan', CriticalInsurance: 'red', New: 'gray', NotEnoughHistory: 'gray', SlowMoving: 'orange', Obsolete: 'orange', NoUse: 'orange' };
 const CHANGE_TONE = { up: 'teal', down: 'blue', same: 'gray', stop: 'orange' } as const;
@@ -54,9 +55,9 @@ export function ProposeBar({ canManage, selected, onSelected, onAll, onRecalcula
   if (!canManage) return null;
   return (
     <Group gap="xs" wrap="wrap">
-      <Button disabled={selected === 0} onClick={onSelected}>{t('stock.proposeSelected', { count: selected })}</Button>
+      <Button data-help="inv.levels.propose" disabled={selected === 0} onClick={onSelected}>{t('stock.proposeSelected', { count: selected })}</Button>
       <Button variant="default" onClick={onAll}>{t('stock.proposeAll')}</Button>
-      <Button variant="default" leftSection={<IconRefresh size={16} />} loading={busy} onClick={onRecalculate}>{t('stock.recalculate')}</Button>
+      <Button data-help="inv.levels.recalculate" variant="default" leftSection={<IconRefresh size={16} />} loading={busy} onClick={onRecalculate}>{t('stock.recalculate')}</Button>
     </Group>
   );
 }
@@ -71,7 +72,7 @@ export function RecommendationsTable({ rows, selected, onToggle, onToggleAll, on
   const pickable = rows.filter((r) => !noNumbers(r));
   const all = pickable.length > 0 && pickable.every((r) => selected.has(r.id));
   return (
-    <Card p={0} withBorder>
+    <Card data-help="inv.levels.table" p={0} withBorder>
       <Table.ScrollContainer minWidth={1100}>
         <Table verticalSpacing="xs" fz="sm" highlightOnHover>
           <Table.Thead>
@@ -89,14 +90,14 @@ export function RecommendationsTable({ rows, selected, onToggle, onToggleAll, on
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((r) => {
+            {rows.map((r, i) => {
               const change = changeLabel(r.current, r.recommended);
               return (
                 <Table.Tr key={r.id} data-kind={r.kind} bg={selected.has(r.id) ? 'var(--mantine-primary-color-light)' : undefined} style={{ cursor: 'pointer' }} onClick={() => onOpen(r)}>
                   <Table.Td onClick={(e) => e.stopPropagation()}>
                     {!noNumbers(r) && <Checkbox aria-label={t('stock.select', { part: r.partNumber })} checked={selected.has(r.id)} onChange={() => onToggle(r.id)} />}
                   </Table.Td>
-                  <Table.Td><Text fw={600} fz="sm">{r.partNumber}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{r.partName}</Text></Table.Td>
+                  <Table.Td><Text {...helpFirst(i, 'inv.levels.first')} fw={600} fz="sm">{r.partNumber}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{r.partName}</Text></Table.Td>
                   <Table.Td><Text fz="sm">{r.storeName}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Table.Td>
                   <Table.Td><Badge variant="light" color={KIND_TONE[r.kind] ?? 'gray'}>{kindLabel(r.kind, t)}</Badge></Table.Td>
                   <Table.Td ta="end">{fmtQty(r.monthlyUse)}</Table.Td>
@@ -179,7 +180,7 @@ export function StockDetailView({ detail, aiOn: showExplain, explanation, explai
 
       {showExplain && !noNumbers(detail) && (
         <Stack gap="xs">
-          <Group><Button variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={explaining} onClick={onExplain}>{t('stock.explain')}</Button></Group>
+          <Group><Button data-help="inv.levels.explain" variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={explaining} onClick={onExplain}>{t('stock.explain')}</Button></Group>
           {explanation && (
             <Alert color="violet" variant="light" icon={<IconSparkles size={16} />}>
               <Text fz="sm">{explanation.text}</Text>

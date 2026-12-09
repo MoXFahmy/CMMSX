@@ -35,7 +35,7 @@ export function ContractSettings({ editable }: { editable: boolean }) {
       <Group align="flex-end">
         <MultiSelect style={{ flex: 1 }} searchable clearable disabled={!editable} data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} value={ids} onChange={setIds}
           aria-label={t('contracts.alertRecipients')} />
-        {editable && <Button loading={busy} onClick={saveIt}>{t('common.save')}</Button>}
+        {editable && <Button data-help="settings.contracts.save" loading={busy} onClick={saveIt}>{t('common.save')}</Button>}
       </Group>
     </Card>
   );

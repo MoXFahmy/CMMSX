@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { IconArrowDown, IconArrowUp, IconChartBar, IconChartLine, IconDeviceFloppy, IconLayoutDashboard, IconLink, IconListDetails, IconPencil, IconPinned, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MAX_NAME, MAX_WIDGETS, moveWidget, newWidget, problemOf, WIDGET_TYPES, type WidgetType, type WidgetView } from './dashboards';
 import { shareRoles } from '@/pages/reports/savedReports';
+import { helpFirst } from '@/help/shell/anchor';
 import { WidgetForm } from './WidgetForm';
 
 const TYPE_ICON: Record<WidgetType, typeof IconLink> = {
@@ -49,7 +50,7 @@ export function DashboardEditor({ draft, onChange, onSave, onCancel, saving, err
         <Stack gap="sm">
           <TextInput label={t('dashboards.name')} required maxLength={MAX_NAME} value={draft.name} onChange={(e) => onChange({ ...draft, name: e.currentTarget.value })} />
           {canShare && (
-            <MultiSelect label={t('dashboards.shareWith')} description={t('dashboards.shareHint')} searchable clearable data={(roles ?? []).map((r) => ({ value: r.id, label: r.name }))}
+            <MultiSelect data-help="dash.form.share" label={t('dashboards.shareWith')} description={t('dashboards.shareHint')} searchable clearable data={(roles ?? []).map((r) => ({ value: r.id, label: r.name }))}
               value={draft.sharedRoleIds} onChange={(v) => onChange({ ...draft, sharedRoleIds: v })} />
           )}
         </Stack>
@@ -72,12 +73,12 @@ export function DashboardEditor({ draft, onChange, onSave, onCancel, saving, err
               <Group gap={2} wrap="nowrap">
                 {w.available && <Tooltip label={t('common.edit')}><ActionIcon variant="subtle" onClick={() => setForm({ widget: w, adding: false })} aria-label={t('common.edit')}><IconPencil size={16} /></ActionIcon></Tooltip>}
                 <Tooltip label={t(w.width === 'full' ? 'dashboards.makeHalf' : 'dashboards.makeFull')}>
-                  <Button variant="subtle" size="compact-sm" onClick={() => setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, width: w.width === 'full' ? 'half' : 'full' } : x)))}>
+                  <Button {...helpFirst(i, 'dash.edit.width')} variant="subtle" size="compact-sm" onClick={() => setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, width: w.width === 'full' ? 'half' : 'full' } : x)))}>
                     {t(w.width === 'full' ? 'dashboards.makeHalf' : 'dashboards.makeFull')}
                   </Button>
                 </Tooltip>
                 <Tooltip label={t('roles.home.up')}><ActionIcon variant="subtle" disabled={i === 0} onClick={() => setWidgets(moveWidget(widgets, i, -1))} aria-label={t('roles.home.up')}><IconArrowUp size={16} /></ActionIcon></Tooltip>
-                <Tooltip label={t('roles.home.down')}><ActionIcon variant="subtle" disabled={i === widgets.length - 1} onClick={() => setWidgets(moveWidget(widgets, i, 1))} aria-label={t('roles.home.down')}><IconArrowDown size={16} /></ActionIcon></Tooltip>
+                <Tooltip label={t('roles.home.down')}><ActionIcon {...helpFirst(i, 'dash.edit.move')} variant="subtle" disabled={i === widgets.length - 1} onClick={() => setWidgets(moveWidget(widgets, i, 1))} aria-label={t('roles.home.down')}><IconArrowDown size={16} /></ActionIcon></Tooltip>
                 <Tooltip label={t('common.delete')}><ActionIcon variant="subtle" color="red" onClick={() => setWidgets(widgets.filter((x) => x.id !== w.id))} aria-label={t('common.delete')}><IconTrash size={16} /></ActionIcon></Tooltip>
               </Group>
             </Group>
@@ -85,21 +86,22 @@ export function DashboardEditor({ draft, onChange, onSave, onCancel, saving, err
         );
       })}
       <Group justify="space-between" wrap="wrap">
-        <Button variant="light" leftSection={<IconPlus size={16} />} disabled={widgets.length >= MAX_WIDGETS} onClick={() => setPicking(true)}>{t('dashboards.addWidget')}</Button>
+        <Button data-help="dash.edit.add" variant="light" leftSection={<IconPlus size={16} />} disabled={widgets.length >= MAX_WIDGETS} onClick={() => setPicking(true)}>{t('dashboards.addWidget')}</Button>
         <Text fz="xs" c="dimmed">{t('dashboards.widgetCount', { n: widgets.length, max: MAX_WIDGETS })}</Text>
       </Group>
       {error && <Alert color="red">{error}</Alert>}
       {problem && problem.key !== 'dashboards.err.name' && <Alert color="orange" variant="light">{problem.place ? `${t('dashboards.widgetN', { n: problem.place })}: ` : ''}{t(problem.key)}</Alert>}
       <Group>
-        <Button leftSection={<IconDeviceFloppy size={16} />} onClick={onSave} loading={saving} disabled={!!problem}>{t('common.save')}</Button>
+        <Button data-help="dash.edit.done" leftSection={<IconDeviceFloppy size={16} />} onClick={onSave} loading={saving} disabled={!!problem}>{t('common.save')}</Button>
         <Button variant="default" onClick={onCancel}>{t('common.cancel')}</Button>
       </Group>
       <Modal opened={picking} onClose={() => setPicking(false)} title={t('dashboards.pickType')} size="lg">
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid data-help="dash.widget.type" cols={{ base: 1, sm: 2 }}>
           {WIDGET_TYPES.map((type) => {
             const Icon = TYPE_ICON[type];
+            // The guide dash-cards (0.46.0) picks KPI trends: the grid has no options to select by label, so that one button has its own anchor.
             return (
-              <UnstyledButton key={type} p="md" onClick={() => { setPicking(false); setForm({ widget: newWidget(type, widgets.map((x) => x.id)), adding: true }); }}
+              <UnstyledButton key={type} {...(type === 'kpi-trend' ? { 'data-help': 'dash.widget.kpi-trend' } : {})} p="md" onClick={() => { setPicking(false); setForm({ widget: newWidget(type, widgets.map((x) => x.id)), adding: true }); }}
                 style={{ border: '1px solid var(--cmx-line)', borderRadius: 'var(--mantine-radius-md)' }}>
                 <Group gap="sm" wrap="nowrap" align="flex-start">
                   <Icon size={22} style={{ flexShrink: 0 }} />

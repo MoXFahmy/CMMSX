@@ -12,9 +12,11 @@ import { groupPicked } from './downtime';
  * Searchable part selector (number, description or barcode). Reports the chosen part so callers can default unit and price.
  * With an asset (planning or issuing parts for its work), the asset's own spare parts come first, with the quantity from its list.
  */
-export function PartPicker({ value, onChange, label, placeholder, storeId, assetId, initial, error, required, withStock = true, w }: {
+export function PartPicker({ value, onChange, label, placeholder, storeId, assetId, initial, error, required, withStock = true, w, helpProps }: {
   value: string | null; onChange: (id: string | null, part: PartLookup | null) => void; label?: string; placeholder?: string; storeId?: string | null;
   assetId?: string | null; initial?: { id: string; partNumber: string; name: string } | null; error?: React.ReactNode; required?: boolean; withStock?: boolean; w?: number | string;
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
+  helpProps?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -35,7 +37,7 @@ export function PartPicker({ value, onChange, label, placeholder, storeId, asset
     ];
   }, [data, initial, withStock, t]);
   return (
-    <Select label={label} placeholder={placeholder} data={options} value={value} required={required} w={w}
+    <Select {...helpProps} label={label} placeholder={placeholder} data={options} value={value} required={required} w={w}
       onChange={(v) => onChange(v, (data ?? []).find((p) => p.id === v) ?? null)} searchable clearable
       searchValue={search} onSearchChange={setSearch} filter={({ options: o }) => o} error={error} nothingFoundMessage="—" />
   );

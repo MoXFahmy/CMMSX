@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "ppl-add",
+  "kind": "task",
+  "device": "desktop",
+  "module": "people",
+  "roles": ["admin", "engineer"],
+  "since": "0.46.0",
+  "routes": ["/people"],
+  "permissions": ["people.manage"],
+  "title": { "en": "Add a person, their trades and rate", "ar": "أضف فردًا بتخصصاته وأجره" },
+  "summary": {
+    "en": "Add a technician, engineer or contractor with their trades, sites and hourly rate. Then you can give them jobs and cost their hours.",
+    "ar": "أضف فنيًا أو مهندسًا أو مقاولًا بتخصصاته ومواقعه وأجر ساعته. ثم يمكنك إسناد الأعمال إليه وحساب تكلفة ساعاته."
+  },
+  "keywords": {
+    "en": ["person", "people", "new person", "technician", "employee", "employee number", "trade", "site", "hourly rate", "overtime", "linked login", "contractor"],
+    "ar": ["فرد", "الأفراد", "فرد جديد", "فني", "موظف", "رقم الموظف", "تخصص", "موقع", "أجر الساعة", "عمل إضافي", "الحساب المرتبط", "مقاول"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "people.list.new",
+      "text": { "en": "On **[[people.title]]**, press **[[people.new]]**.",
+                "ar": "في صفحة **[[people.title]]**، اضغط زر **[[people.new]]**." } },
+    { "shot": "form", "anchor": "ppl.form.code",
+      "text": { "en": "Fill in the **[[people.code]]** and the **[[common.name]]**.",
+                "ar": "املأ حقلي **[[people.code]]** و**[[common.name]]**." } },
+    { "shot": "form", "anchor": "ppl.form.trades",
+      "text": { "en": "Select the **[[people.trades]]** they work in, such as welding.",
+                "ar": "اختر من قائمة **[[people.trades]]** ما يعمل فيه، مثل اللحام." } },
+    { "shot": "form", "anchor": "ppl.form.sites",
+      "text": { "en": "Select their **[[people.sites]]**, or leave it empty if they work at all sites.",
+                "ar": "اختر من قائمة **[[people.sites]]** مواقع عمله، أو اتركها فارغة إن كان يعمل في كل المواقع." } },
+    { "shot": "form", "anchor": "ppl.form.rate",
+      "text": { "en": "Fill in the **[[people.hourlyRate]]**. CMX uses it to cost the hours logged on jobs.",
+                "ar": "املأ حقل **[[people.hourlyRate]]**. ويستخدمه CMX لحساب تكلفة الساعات المسجلة على الأعمال." } },
+    { "shot": "bottom", "anchor": "people.form.login", "note": "info",
+      "text": { "en": "To let them see their own jobs, select their user in **[[people.login]]**. Only people who manage users see this field.",
+                "ar": "ليرى أعماله بنفسه، اختر حسابه من قائمة **[[people.login]]**. ولا يظهر هذا الحقل إلا لمن يدير المستخدمين." } },
+    { "shot": "bottom", "anchor": "ppl.form.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } }
+  ],
+  "related": ["ppl-teams", "ppl-qualifications", "plan-availability", "wo-labor", "adm-users"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "trade": "ppl-add-trade" },
+    "start": "/people",
+    "shots": [
+      { "id": "list", "do": [["goto", "/people"], ["wait", "people.list.new"]] },
+      { "id": "form", "crop": "modal", "do": [
+        ["open", "people.list.new"],
+        ["wait", "ppl.form.code"],
+        ["fill", "ppl.form.code", "P-031"],
+        ["fill", "ppl.form.name", { "en": "Omar Adel", "ar": "عمر عادل" }],
+        ["select", "ppl.form.trades", "{trade}"],
+        ["fill", "ppl.form.rate", "95"]
+      ] },
+      { "id": "bottom", "crop": "modal", "do": [["scroll", "ppl.form.save"]] }
+    ]
+  }
+}

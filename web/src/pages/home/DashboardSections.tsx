@@ -315,7 +315,7 @@ export function ClassicDashboard({ top }: { top?: ReactNode }) {
         </>
       )}
       <Box mb="lg"><AssetSummary data={data} /></Box>
-      <Grid mb="lg">
+      <Grid data-help="home.sections" mb="lg">
         <Grid.Col span={{ base: 12, md: 5 }}><AssetsByStatus data={data} /></Grid.Col>
         <Grid.Col span={{ base: 12, md: 7 }}><AssetsByCategory data={data} /></Grid.Col>
       </Grid>

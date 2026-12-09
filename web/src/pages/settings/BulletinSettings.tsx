@@ -57,7 +57,7 @@ export function BulletinSettings() {
     <Card>
       <Group justify="space-between" mb="xs" wrap="wrap">
         <div><Title order={5}>{t('bulletin.title')}</Title><Text fz="sm" c="dimmed">{t('bulletin.hint')}</Text></div>
-        <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('bulletin.new')}</Button>
+        <Button data-help="settings.bulletin.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('bulletin.new')}</Button>
       </Group>
       <Table.ScrollContainer minWidth={640}>
         <Table striped>
@@ -105,19 +105,19 @@ export function BulletinSettings() {
       {pages > 1 && <Group justify="center" mt="md"><Pagination total={pages} value={page} onChange={setPage} size="sm" /></Group>}
       <Modal opened={opened} onClose={m.close} title={editing ? t('bulletin.edit') : t('bulletin.new')} size="lg">
         <form onSubmit={submit}><Stack>
-          <TextInput label={t('bulletin.postTitle')} required maxLength={120} {...form.getInputProps('title')} />
-          <Textarea label={t('bulletin.body')} description={t('bulletin.bodyHint')} required autosize minRows={4} maxRows={12} maxLength={2000}
+          <TextInput data-help="settings.bulletin.title" label={t('bulletin.postTitle')} required maxLength={120} {...form.getInputProps('title')} />
+          <Textarea data-help="settings.bulletin.body" label={t('bulletin.body')} description={t('bulletin.bodyHint')} required autosize minRows={4} maxRows={12} maxLength={2000}
             rightSection={<Text fz="xs" c="dimmed" style={{ alignSelf: 'flex-end', padding: 4 }}>{form.values.body.length}/2000</Text>} {...form.getInputProps('body')} />
           <Select label={terms.site} placeholder={t('bulletin.everyone')} description={t('bulletin.siteHint')} clearable
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
-          <MultiSelect label={t('bulletin.roles')} placeholder={t('bulletin.allRoles')} description={t('bulletin.rolesHint')} searchable clearable
+          <MultiSelect data-help="settings.bulletin.roles" label={t('bulletin.roles')} placeholder={t('bulletin.allRoles')} description={t('bulletin.rolesHint')} searchable clearable
             data={roleOptions} {...form.getInputProps('roleIds')} />
           <Group grow align="flex-start">
             <DateTimePicker label={t('bulletin.starts')} valueFormat={dateTimeFormat()} {...form.getInputProps('startsAt')} />
             <DateTimePicker label={t('bulletin.ends')} placeholder={t('bulletin.noEnd')} valueFormat={dateTimeFormat()} clearable {...form.getInputProps('endsAt')} />
           </Group>
           <Switch label={t('bulletin.pin')} description={t('bulletin.pinHint')} {...form.getInputProps('pinned', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.bulletin.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

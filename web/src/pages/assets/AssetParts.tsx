@@ -54,12 +54,12 @@ export function AssetPartsTab({ assetId }: { assetId: string }) {
         <div><Title order={5}>{t('assetParts.title')}</Title><Text fz="sm" c="dimmed">{t('assetParts.hint')}</Text></div>
         {can(P.assetsEdit) && !draft && (
           <Group gap="xs">
-            <Button size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={() => setCopyOpen(true)}>{t('assetParts.copyFrom')}</Button>
-            <Button size="xs" leftSection={<IconEdit size={14} />} onClick={edit}>{t('assetParts.edit')}</Button>
+            <Button data-help="asset.parts.copy-from" size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={() => setCopyOpen(true)}>{t('assetParts.copyFrom')}</Button>
+            <Button data-help="asset.parts.edit" size="xs" leftSection={<IconEdit size={14} />} onClick={edit}>{t('assetParts.edit')}</Button>
           </Group>
         )}
         {draft && <Group gap="xs"><Button size="xs" variant="default" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
-          <Button size="xs" loading={busy} onClick={save}>{t('common.save')}</Button></Group>}
+          <Button data-help="asset.parts.save" size="xs" loading={busy} onClick={save}>{t('common.save')}</Button></Group>}
       </Group>
       {!draft && (data?.length ?? 0) === 0 && <Text c="dimmed" fz="sm" px="md" pb="md">{t('assetParts.empty')}</Text>}
       {(draft || (data?.length ?? 0) > 0) && (

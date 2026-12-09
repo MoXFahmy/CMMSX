@@ -27,10 +27,10 @@ export function SafetySettings() {
   const [tab, setTab] = useState<string | null>('types');
   return (
     <Tabs value={tab} onChange={setTab} keepMounted={false}>
-      <Tabs.List mb="md">
-        <Tabs.Tab value="types">{t('safety.tabs.types')}</Tabs.Tab>
-        <Tabs.Tab value="hazards">{t('safety.tabs.hazards')}</Tabs.Tab>
-        <Tabs.Tab value="points">{t('safety.tabs.points')}</Tabs.Tab>
+      <Tabs.List data-help="settings.safety.tabs" mb="md">
+        <Tabs.Tab data-help="settings.safety.tab-types" value="types">{t('safety.tabs.types')}</Tabs.Tab>
+        <Tabs.Tab data-help="settings.safety.tab-hazards" value="hazards">{t('safety.tabs.hazards')}</Tabs.Tab>
+        <Tabs.Tab data-help="settings.safety.tab-points" value="points">{t('safety.tabs.points')}</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="types"><PermitTypesTab editable={editable} /></Tabs.Panel>
       <Tabs.Panel value="hazards"><HazardsTab editable={editable} /></Tabs.Panel>
@@ -54,7 +54,7 @@ function PermitTypesTab({ editable }: { editable: boolean }) {
         {editable && <Group gap="xs">
           <StandardListButton />
           <TranslateButton list="permit-types" refresh={[['permit-types']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} disabled={rows.length >= MAX_TYPES} onClick={() => setEditing('new')}>{t('safety.types.new')}</Button>
+          <Button data-help="settings.safety.type-new" size="xs" leftSection={<IconPlus size={14} />} disabled={rows.length >= MAX_TYPES} onClick={() => setEditing('new')}>{t('safety.types.new')}</Button>
         </Group>}
       </Group>
       <Table.ScrollContainer minWidth={620}>

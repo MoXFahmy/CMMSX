@@ -44,13 +44,15 @@ export function useAssigneeOptions({ siteId, tradeId, check, chosen = [] }: { si
   return { options, checking: !!body && checking };
 }
 
-export function EmployeePicker({ value, onChange, label, siteId, tradeId, error, check }: {
+export function EmployeePicker({ value, onChange, label, siteId, tradeId, error, check, helpProps }: {
   value: string[]; onChange: (v: string[]) => void; label: string; siteId?: string | null; tradeId?: string | null; error?: React.ReactNode; check?: AssigneeCheck | null;
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.46.0). */
+  helpProps?: { 'data-help'?: string };
 }) {
   const { options } = useAssigneeOptions({ siteId, tradeId, check, chosen: value });
   const reasons = useMemo(() => new Map(options.map((o) => [o.value, o.description])), [options]);
   return (
-    <MultiSelect label={label} data={options.map(({ value: v, label: l, disabled }) => ({ value: v, label: l, disabled }))} value={value} onChange={onChange} searchable clearable error={error} nothingFoundMessage="—"
+    <MultiSelect {...helpProps} label={label} data={options.map(({ value: v, label: l, disabled }) => ({ value: v, label: l, disabled }))} value={value} onChange={onChange} searchable clearable error={error} nothingFoundMessage="—"
       renderOption={check ? ({ option }) => (
         <Stack gap={0}>
           <Text fz="sm">{option.label}</Text>

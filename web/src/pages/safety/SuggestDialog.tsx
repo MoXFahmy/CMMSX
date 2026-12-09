@@ -38,7 +38,7 @@ export function SuggestChoices({ suggestion, ticked, onToggle }: { suggestion: S
   ];
   if (rows.length === 0) return <Text c="dimmed">{t('safety.suggest.nothing')}</Text>;
   return (
-    <Stack gap="md">
+    <Stack gap="md" data-help="asset.safety.suggestions">
       {sections.map((s) => {
         const own = rows.filter((r) => r.kind === s.kind);
         if (own.length === 0) return null;

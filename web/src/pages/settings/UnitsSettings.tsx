@@ -46,7 +46,7 @@ export function UnitsSettings({ editable }: { editable: boolean }) {
     <Card>
       <Group justify="space-between" mb="xs" wrap="wrap">
         <div><Title order={5}>{t('units.title')}</Title><Text fz="sm" c="dimmed">{t('units.hint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('units.new')}</Button>}
+        {editable && <Button data-help="settings.units.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('units.new')}</Button>}
       </Group>
       <Table striped>
         <Table.Thead><Table.Tr><Table.Th>{t('units.symbol')}</Table.Th><Table.Th>{t('lists.nameEn')}</Table.Th><Table.Th>{t('lists.nameAr')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -67,11 +67,11 @@ export function UnitsSettings({ editable }: { editable: boolean }) {
       </Table>
       <Modal opened={opened} onClose={m.close} title={editing.id ? t('units.edit') : t('units.new')}>
         <Stack>
-          <TextInput label={t('units.symbol')} required maxLength={30} value={editing.symbol} onChange={(e) => setEditing({ ...editing, symbol: e.currentTarget.value })} data-autofocus />
-          <TextInput label={t('lists.nameEn')} maxLength={100} placeholder={editing.symbol} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
-          <TextInput label={t('lists.nameAr')} maxLength={100} dir="rtl" value={editing.nameAr} onChange={(e) => setEditing({ ...editing, nameAr: e.currentTarget.value })} />
+          <TextInput data-help="settings.units.symbol" label={t('units.symbol')} required maxLength={30} value={editing.symbol} onChange={(e) => setEditing({ ...editing, symbol: e.currentTarget.value })} data-autofocus />
+          <TextInput data-help="settings.units.name" label={t('lists.nameEn')} maxLength={100} placeholder={editing.symbol} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
+          <TextInput data-help="settings.units.name-ar" label={t('lists.nameAr')} maxLength={100} dir="rtl" value={editing.nameAr} onChange={(e) => setEditing({ ...editing, nameAr: e.currentTarget.value })} />
           <Switch label={t('common.active')} checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.currentTarget.checked })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button loading={busy} disabled={!editing.symbol.trim()} onClick={save}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.units.save" loading={busy} disabled={!editing.symbol.trim()} onClick={save}>{t('common.save')}</Button></Group>
         </Stack>
       </Modal>
     </Card>

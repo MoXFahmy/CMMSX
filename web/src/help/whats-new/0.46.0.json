@@ -1,0 +1,78 @@
+{
+  "version": "0.46.0",
+  "date": "2026-12-09",
+  "items": [
+    {
+      "roles": ["engineer", "storekeeper", "admin"],
+      "title": { "en": "Help on every desktop screen", "ar": "مساعدة في كل شاشة على الحاسوب" },
+      "text": {
+        "en": "Press ? at the top of a desktop screen and it finds the guides for the screen you are on. Help and guides in your user menu opens all of help.",
+        "ar": "اضغط ? أعلى أي شاشة على الحاسوب لتظهر لك أدلة الشاشة التي أنت فيها. ويفتح «المساعدة والأدلة» في قائمة المستخدم المساعدة كاملةً."
+      },
+      "guide": "home-overview"
+    },
+    {
+      "roles": ["engineer"],
+      "title": { "en": "Work orders, step by step", "ar": "أوامر العمل خطوةً بخطوة" },
+      "text": {
+        "en": "Guides take you through a work order: create it, assign it, plan the parts, record the hours and close it.",
+        "ar": "ترافقك الأدلة في أمر العمل من بدايته حتى إغلاقه: أنشئه، وأسنده، وخطّط قطع الغيار، وسجّل الساعات، ثم أغلقه."
+      },
+      "guide": "wo-overview"
+    },
+    {
+      "roles": ["engineer"],
+      "title": { "en": "Preventive maintenance made clear", "ar": "الصيانة الوقائية بوضوح" },
+      "text": {
+        "en": "Learn how to set up templates, schedule by date or by meter reading, and generate the work orders that fall due.",
+        "ar": "تعرّف كيف تُعدّ القوالب، وتجدول بالتاريخ أو بقراءة العداد، وتولّد أوامر العمل المستحقة."
+      },
+      "guide": "pm-overview"
+    },
+    {
+      "roles": ["engineer"],
+      "title": { "en": "Permits to work", "ar": "تصاريح العمل" },
+      "text": {
+        "en": "See how to request a permit, issue it, suspend it when work stops, and close it when the job is done.",
+        "ar": "اعرف كيف تطلب التصريح، وتُصدره، وتعلّقه عند توقف العمل، وتغلقه عند انتهاء المهمة."
+      },
+      "guide": "permit-overview"
+    },
+    {
+      "roles": ["storekeeper"],
+      "title": { "en": "Stores, from receiving to counting", "ar": "المخازن، من الاستلام إلى الجرد" },
+      "text": {
+        "en": "Guides cover parts, receiving, issuing, stock counts and kits, so you can keep stock accurate one task at a time.",
+        "ar": "تشرح الأدلة القطع، والاستلام، والصرف، وجرد المخزون، والأطقم، لتُبقي أرصدة المخزون دقيقة مهمةً بعد مهمة."
+      },
+      "guide": "inv-overview"
+    },
+    {
+      "roles": ["storekeeper", "engineer"],
+      "title": { "en": "Purchasing, request to receipt", "ar": "المشتريات، من الطلب إلى الاستلام" },
+      "text": {
+        "en": "Follow a purchase from the request, through the order, to the receipt of the goods.",
+        "ar": "تابع الشراء من الطلب، مرورًا بأمر الشراء، حتى استلام البضاعة."
+      },
+      "guide": "pur-overview"
+    },
+    {
+      "roles": ["engineer", "storekeeper", "admin"],
+      "title": { "en": "Reports and budgets", "ar": "التقارير والميزانيات" },
+      "text": {
+        "en": "Find the report you need, run it, schedule it to arrive on its own and export it. Budgets have their own guide.",
+        "ar": "اعثر على التقرير الذي تريده، وشغّله، وجدوِل وصوله تلقائيًا، وصدّره. وللميزانيات دليلها الخاص."
+      },
+      "guide": "rep-overview"
+    },
+    {
+      "roles": ["admin"],
+      "title": { "en": "Administration guides", "ar": "أدلة الإدارة" },
+      "text": {
+        "en": "Set up the organization, users and roles, tighten security, and import your data. Start with the organization guide.",
+        "ar": "أعدّ المؤسسة والمستخدمين والأدوار، وشدّد الأمان، واستورد بياناتك. ابدأ بدليل المؤسسة."
+      },
+      "guide": "adm-organization"
+    }
+  ]
+}

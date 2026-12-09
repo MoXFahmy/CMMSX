@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "adm-organization",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.46.0",
+  "routes": ["/settings/organization"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Set up your organization", "ar": "إعداد مؤسستك" },
+  "summary": {
+    "en": "Set your organization's name, currency, time zone and default language. Switch maps on or off for everyone.",
+    "ar": "حدد اسم مؤسستك وعملتها ومنطقتها الزمنية ولغتها الافتراضية. وفعّل الخرائط أو أوقفها للجميع."
+  },
+  "keywords": {
+    "en": ["organization", "organisation", "company name", "currency", "time zone", "language", "default language", "maps", "settings", "setup", "company settings"],
+    "ar": ["المؤسسة", "اسم الشركة", "العملة", "المنطقة الزمنية", "اللغة", "اللغة الافتراضية", "الخرائط", "الإعدادات", "الإعداد", "إعدادات الشركة"]
+  },
+  "steps": [
+    { "shot": "org", "anchor": "settings.org.name",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.organization]]**, fill in the **[[auth.organizationName]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.organization]]**، املأ حقل **[[auth.organizationName]]**." } },
+    { "shot": "fields", "anchor": "settings.org.currency", "note": "info",
+      "text": { "en": "Fill in the **[[settings.currency]]** code before anyone records costs. Changing it later doesn't convert amounts already entered.",
+                "ar": "املأ حقل **[[settings.currency]]** برمز العملة قبل أن يسجل أحد أي تكاليف. فتغييره لاحقًا لا يحوّل المبالغ المسجلة من قبل." } },
+    { "shot": "fields", "anchor": "settings.org.time-zone",
+      "text": { "en": "Select your **[[locations.timeZone]]**. CMX uses it to tell what today is, for due dates and reports.",
+                "ar": "اختر من قائمة **[[locations.timeZone]]** منطقتك. ويعتمد عليها CMX في معرفة تاريخ اليوم، لمواعيد الاستحقاق والتقارير." } },
+    { "shot": "fields", "anchor": "settings.org.language",
+      "text": { "en": "Select the **[[settings.defaultLanguage]]** for people who haven't set their own, and for e-mails to suppliers.",
+                "ar": "اختر من قائمة **[[settings.defaultLanguage]]** لغة من لم يحدد لغته بنفسه، ولغة الرسائل المرسلة إلى الموردين." } },
+    { "shot": "save", "anchor": "settings.org.save",
+      "text": { "en": "Press **[[common.saveChanges]]** at the end of the form.",
+                "ar": "اضغط زر **[[common.saveChanges]]** في آخر النموذج." } },
+    { "shot": "maps", "anchor": "settings.maps.on",
+      "text": { "en": "Turn **[[mapsSettings.show]]** on or off for everyone. The **[[mapsSettings.title]]** card below has its own **[[common.save]]** button.",
+                "ar": "فعّل خيار **[[mapsSettings.show]]** أو أوقفه للجميع. ولبطاقة **[[mapsSettings.title]]** أسفل النموذج زر **[[common.save]]** خاص بها." } },
+    { "shot": "org", "anchor": "settings.tabs",
+      "text": { "en": "Select another tab at the top for the other settings, such as **[[settings.users]]** or **[[settings.notifications]]**.",
+                "ar": "اختر تبويبًا آخر في الأعلى لبقية الإعدادات، مثل تبويب **[[settings.users]]** أو تبويب **[[settings.notifications]]**." } }
+  ],
+  "related": ["adm-users", "adm-lists", "adm-notifications", "map-place"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/organization",
+    "shots": [
+      { "id": "org", "do": [["goto", "/settings/organization"], ["wait", "settings.org.name"]] },
+      { "id": "fields", "do": [["scroll", "settings.org.language"]] },
+      { "id": "save", "do": [["scroll", "settings.org.save"]] },
+      { "id": "maps", "do": [["scroll", "settings.maps.on"]] }
+    ]
+  }
+}

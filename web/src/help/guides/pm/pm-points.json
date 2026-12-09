@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "pm-points",
+  "kind": "task",
+  "device": "desktop",
+  "module": "pm",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/pm/points", "/pm/meters"],
+  "permissions": ["pm.manage", "meters.record"],
+  "title": { "en": "Set measurement points and correct meter readings", "ar": "اضبط نقاط القياس وصحّح قراءات العدادات" },
+  "summary": {
+    "en": "Add a measurement point with the values it can take, and log meter readings without saving typing mistakes.",
+    "ar": "أضف نقطة قياس بالقيم التي يمكن أن تأخذها، وسجّل قراءات العدادات دون حفظ أخطاء الكتابة."
+  },
+  "keywords": {
+    "en": ["measurement point", "measurement points", "temperature", "vibration", "condition monitoring", "valid range", "meter reading", "log reading", "wrong reading", "meter reset", "replaced meter"],
+    "ar": ["نقطة قياس", "نقاط القياس", "درجة الحرارة", "الاهتزاز", "مراقبة الحالة", "النطاق المسموح", "قراءة العداد", "تسجيل قراءة", "قراءة خاطئة", "إعادة ضبط العداد", "عداد مستبدل"]
+  },
+  "steps": [
+    { "shot": "points", "anchor": "pm.points.new",
+      "text": { "en": "On **[[pm.points]]**, press **[[points.new]]**.",
+                "ar": "في تبويب **[[pm.points]]**، اضغط زر **[[points.new]]**." } },
+    { "shot": "form", "anchor": "pm.points.code",
+      "text": { "en": "Fill in **[[pm.code]]** and **[[common.name]]**, then select **[[points.kind]]** and **[[points.unit]]**.",
+                "ar": "املأ حقلي **[[pm.code]]** و**[[common.name]]**، ثم اختر النوع من قائمة **[[points.kind]]** والوحدة من قائمة **[[points.unit]]**." } },
+    { "shot": "form", "anchor": "pm.points.limits",
+      "text": { "en": "Set **[[points.validMin]]** and **[[points.validMax]]**. A value outside them is refused as a typing mistake.",
+                "ar": "اضبط حقلي **[[points.validMin]]** و**[[points.validMax]]**. وتُرفض أي قيمة خارجهما على أنها خطأ كتابة." } },
+    { "shot": "ready", "anchor": "pm.points.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "meters", "anchor": "pm.meters.log",
+      "text": { "en": "To log a meter reading, select **[[pm.meters]]**, then press **[[pm.logReading]]** on the meter's row.",
+                "ar": "لتسجيل قراءة عداد، اختر تبويب **[[pm.meters]]**، ثم اضغط زر **[[pm.logReading]]** في صف العداد." } },
+    { "shot": "reading", "anchor": "pm.meters.reading",
+      "text": { "en": "Type the new **[[pm.reading]]**. The **[[pm.current]]** shows above it, to compare.",
+                "ar": "اكتب القراءة الجديدة في حقل **[[pm.reading]]**. وتظهر قيمة **[[pm.current]]** أعلاه للمقارنة." } },
+    { "shot": "reading", "anchor": "pm.meters.confirm", "note": "warning",
+      "text": { "en": "Press **[[pm.logReading]]**. A reading below the current one turns the button into **[[pm.confirmReading]]**. Press it only for a reset or replaced meter; otherwise, correct the number.",
+                "ar": "اضغط زر **[[pm.logReading]]**. وإن كانت القراءة أقل من الحالية، يتحول الزر إلى زر **[[pm.confirmReading]]**. فلا تضغطه إلا لعداد أُعيد ضبطه أو استُبدل، وإلا فصحّح الرقم." } }
+  ],
+  "related": ["pm-meter", "tech-meter", "pm-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "meter": "pm-points-meter" },
+    "start": "/pm/points",
+    "shots": [
+      { "id": "points", "do": [["goto", "/pm/points"], ["wait", "pm.points.new"]] },
+      { "id": "form", "do": [
+        ["open", "pm.points.new"],
+        ["fill", "pm.points.code", "BRG-TEMP"],
+        ["fill", "pm.points.name", { "en": "Bearing temperature", "ar": "حرارة الكرسي" }],
+        ["fill", "pm.points.valid-min", "0"],
+        ["fill", "pm.points.valid-max", "150"]
+      ], "crop": "modal" },
+      { "id": "ready", "do": [["scroll", "pm.points.save"]], "crop": "modal" },
+      { "id": "meters", "do": [["goto", "/pm/meters"], ["wait", "pm.meters.log"]] },
+      { "id": "reading", "do": [["open", "pm.meters.log"], ["fill", "pm.meters.reading", "2071"]], "crop": "page" }
+    ]
+  }
+}

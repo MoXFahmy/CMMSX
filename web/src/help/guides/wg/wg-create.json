@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "wg-create",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-groups",
+  "roles": ["engineer"],
+  "since": "0.46.0",
+  "routes": ["/work-groups", "/pm/schedules/new"],
+  "permissions": ["pm.manage", "workorders.view"],
+  "title": { "en": "Group work orders for a shutdown", "ar": "اجمع أوامر العمل الخاصة بإيقاف التشغيل" },
+  "summary": {
+    "en": "Run a shutdown as one PM over several assets. Each visit makes a work group: one work order per asset.",
+    "ar": "نفّذ الإيقاف كخطة صيانة وقائية واحدة على عدة أصول. وتنشئ كل زيارة مجموعة عمل: أمر عمل لكل أصل."
+  },
+  "keywords": {
+    "en": ["work group", "work groups", "shutdown", "turnaround", "outage", "group pm", "several assets", "asset group", "one work order per asset", "planned shutdown"],
+    "ar": ["مجموعة عمل", "مجموعات العمل", "إيقاف", "إيقاف التشغيل", "عمرة", "صيانة وقائية جماعية", "عدة أصول", "مجموعة الأصول", "أمر عمل لكل أصل", "إيقاف مخطط"]
+  },
+  "steps": [
+    { "shot": "pm", "anchor": "pm.schedules.new",
+      "text": { "en": "On **[[pm.title]]**, press **[[pm.newSchedule]]**. A shutdown is one schedule over all its assets.",
+                "ar": "في **[[pm.title]]**، اضغط **[[pm.newSchedule]]**. فالإيقاف جدول واحد يشمل كل أصوله." } },
+    { "shot": "form", "anchor": "pm.form.assets",
+      "text": { "en": "Under **[[pm.target]]**, select **[[assetGroups.one]]**, then select the group to shut down.",
+                "ar": "ضمن **[[pm.target]]**، اختر **[[assetGroups.one]]**، ثم اختر المجموعة التي ستُوقف أصولها." } },
+    { "shot": "form", "anchor": "pm.form.multi-mode",
+      "text": { "en": "Select **[[pm12.group]]** to make one work order per asset, followed together as one work group. **[[pm12.round]]** makes a single work order with a checklist per asset.",
+                "ar": "اختر **[[pm12.group]]** لإنشاء أمر عمل لكل أصل، تُتابَع كلها معًا كمجموعة عمل واحدة. أما **[[pm12.round]]** فتنشئ أمر عمل واحدًا بقائمة فحص لكل أصل." } },
+    { "shot": null, "noShot": "This guide does not save a schedule, so the group it makes is not pictured here.",
+      "text": { "en": "Fill in the rest of the schedule, then press **[[common.create]]**. Each visit then makes a new work group, with one work order per asset.",
+                "ar": "املأ بقية الجدول، ثم اضغط **[[common.create]]**. وبعدها تنشئ كل زيارة مجموعة عمل جديدة، بأمر عمل لكل أصل." } },
+    { "shot": "list", "anchor": "wg.list.first",
+      "text": { "en": "On **[[groups.title]]**, each row shows how many work orders are **[[groups.progress]]**. Select a group to follow it.",
+                "ar": "في **[[groups.title]]**، يعرض كل صف في عمود **[[groups.progress]]** عدد أوامر العمل المنتهية. اختر مجموعة لمتابعتها." } }
+  ],
+  "related": ["wg-track", "wo-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "group": "wg-track-group" },
+    "start": "/pm",
+    "shots": [
+      { "id": "pm", "do": [["goto", "/pm"], ["wait", "pm.schedules.new"]] },
+      { "id": "form", "do": [["goto", "/pm/schedules/new"], ["tab", "group"], ["tab", "Group"], ["scroll", "pm.form.multi-mode"]] },
+      { "id": "list", "do": [["goto", "/work-groups"], ["wait", "wg.list.first"]] }
+    ]
+  }
+}
