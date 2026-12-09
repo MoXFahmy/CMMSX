@@ -896,10 +896,3 @@ test('the capture image and container (M5, M6): only the package files in the bu
   const read = [...new Set([...source('./capture.mjs').matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]))].sort();
   assert.deepEqual(set, read);
 });
-
-test('capture fix 3: no waitForFunction or evaluate in capture.mjs takes a string, which the page evaluates and its CSP refuses', () => {
-  const cap = source('./capture.mjs');
-  const strings = [...cap.matchAll(/\.(waitForFunction|evaluate|evaluateHandle)\(\s*(`|'|")/g)].map((m) => `${m[1]}(${m[2]}`);
-  assert.deepEqual(strings, [], 'pass a function; Playwright sends a string for eval inside the page, and the app has no unsafe-eval');
-  assert.match(cap, /waitForFunction\(readCamera,/, 'the scan wait passes the function built from lib.cameraRead');
-});

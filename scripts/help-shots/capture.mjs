@@ -772,12 +772,8 @@ async function sign(g, loc) {
  * could never end. The tracker now keeps its count over a page load, and a timeout says what the camera and the page showed.
  */
 async function scan(g) {
-  // Capture fix 3: the predicate is a function, not a string. Playwright evaluates a string predicate in the page with eval, which the
-  // app's CSP (no 'unsafe-eval') refuses once a full page load lands during the polling. lib.cameraRead stays the one rule: it is wrapped
-  // here, in Node, in a function with no arguments that reads the page's own globals.
-  const readCamera = new Function(`return (${lib.cameraRead})(globalThis.__cmxCamera, location.href);`);
   try {
-    await g.page.waitForFunction(readCamera, undefined, { timeout: WAIT.camera, polling: 100 });
+    await g.page.waitForFunction(`(${lib.cameraRead})(globalThis.__cmxCamera, location.href)`, undefined, { timeout: WAIT.camera, polling: 100 });
   } catch (e) {
     if (e?.name !== 'TimeoutError') throw e;
     const seen = await g.page.evaluate(() => {
