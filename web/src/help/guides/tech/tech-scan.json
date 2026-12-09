@@ -42,7 +42,7 @@
     "start": "/tech",
     "shots": [
       { "id": "camera", "do": [["goto", "/tech/scan"], ["wait", "tech.scan.camera"]] },
-      { "id": "place", "do": [["click", "tech.scan.camera"], ["scan", "http://localhost:8080/q/asset/{asset}"], ["wait", "tech.place.report"]] },
+      { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["wait", "tech.place.report"], ["click", "tech.nav.scan"], ["wait", "tech.scan.camera"], ["click", "tech.scan.camera"], ["scan", "http://localhost:8080/q/asset/{asset}"], ["wait", "tech.place.report"]] },
       { "id": "typed", "do": [["goto", "/tech/scan"], ["fill", "tech.scan.code", "{number}"]] }
     ]
   }
