@@ -497,10 +497,30 @@ const PATHS: Record<PathRole, string[]> = {
     'tech-request-parts', 'tech-parts-ready', 'tech-find-part', 'tech-units', 'tech-count', 'tech-scan', 'tech-report', 'tech-nameplate', 'tech-my-day',
     'tech-safety-steps', 'tech-permit', 'tech-lock-apply', 'tech-lock-check', 'tech-lock-remove', 'tech-my-qualifications', 'tech-tool-out', 'tech-tool-return',
     'tech-crew-hours', 'tech-map', 'tech-gps'],
-  engineer: ['start-engineer', 'help-use-help'],
-  storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help',
-    'tech-find-part', 'tech-receive', 'tech-count'],
-  admin: ['start-admin', 'help-use-help'],
+  engineer: [
+    'start-engineer', 'help-use-help', 'home-overview', 'wo-overview', 'wo-create', 'wo-assign', 'wo-find', 'wo-complete', 'req-review', 'plan-board',
+    'pm-overview', 'pm-template', 'pm-time', 'pm-generate', 'asset-overview', 'health-read', 'permit-overview', 'permit-request', 'permit-issue',
+    'rep-overview', 'rep-run', 'loc-overview', 'loc-add', 'asset-add', 'asset-edit-move', 'asset-components', 'asset-specs', 'asset-measurements',
+    'asset-downtime', 'asset-history', 'asset-parts-files', 'asset-compare', 'asset-labels', 'asset-safety', 'req-overview', 'req-submit', 'req-follow',
+    'wo-tasks', 'wo-parts', 'wo-labor', 'wo-contractors', 'wo-costs', 'wo-hold', 'wo-print', 'wo-safety', 'wo-qualifications', 'wo-tools', 'wg-create',
+    'wg-track', 'plan-crew', 'plan-map', 'plan-availability', 'plan-timesheet', 'pm-meter', 'pm-groups', 'pm-calendars', 'pm-forecast', 'pm-review',
+    'pm-points', 'con-add', 'inv-levels', 'pur-overview', 'pur-request', 'pur-approve', 'rep-schedule', 'rep-kpis', 'rep-safety-people', 'dash-make',
+    'dash-cards', 'ppl-add', 'ppl-teams', 'ppl-qualifications', 'fmea-overview', 'fmea-rate', 'fmea-ai', 'fmea-template', 'fmea-manual',
+    'permit-suspend', 'permit-board', 'permit-print', 'map-view', 'map-place', 'adm-bulletin', 'acct-security', 'acct-language'
+  ],
+  storekeeper: [
+    'start-storekeeper', 'inv-overview', 'inv-part', 'inv-receive', 'inv-issue', 'inv-pick', 'inv-count', 'inv-cycle', 'inv-stock-take', 'inv-levels',
+    'pur-overview', 'pur-request', 'pur-proposal', 'pur-order', 'pur-send', 'pur-receive', 'inv-units', 'inv-tools', 'inv-undo', 'inv-transfer',
+    'inv-shortages', 'inv-kits', 'pur-suppliers', 'rep-overview', 'home-overview', 'acct-security', 'acct-language', 'tech-sign-in', 'tech-two-step',
+    'tech-language', 'tech-offline', 'tech-help', 'tech-find-part', 'tech-receive', 'tech-count'
+  ],
+  admin: [
+    'start-admin', 'help-use-help', 'adm-organization', 'adm-users', 'adm-roles', 'adm-categories', 'adm-codes', 'adm-request-types', 'adm-lists',
+    'adm-notifications', 'adm-import', 'adm-security', 'adm-activity', 'adm-bulletin', 'adm-print', 'adm-api-keys', 'adm-data', 'adm-ai', 'adm-tuning',
+    'adm-permits', 'adm-qualifications', 'loc-overview', 'loc-add', 'asset-labels', 'plan-availability', 'pm-calendars', 'con-add', 'inv-stores',
+    'pur-suppliers', 'pur-levels', 'pur-approve', 'rep-overview', 'rep-schedule', 'home-overview', 'rep-budgets', 'ppl-add', 'ppl-teams',
+    'ppl-qualifications', 'map-place', 'acct-security', 'acct-language'
+  ],
 };
 
 const files = import.meta.glob<GuideFile>('./guides/**/*.json', { eager: true, import: 'default' });
@@ -608,6 +628,25 @@ describe('the guide catalogue (D41)', () => {
 
   it('holds the role paths in path order', () => {
     expect(paths).toEqual(PATHS);
+  });
+
+  it('lists every desktop guide in the path of each role it holds, and no guide of another role (Task 19, E15)', () => {
+    for (const role of ['engineer', 'storekeeper', 'admin'] as const) {
+      const path = PATHS[role];
+      const help2 = CATALOGUE.filter((r) => r.n >= 50 && r.roles.includes(role)).map((r) => r.id);
+      expect({ role, missing: help2.filter((id) => !path.includes(id)) }).toEqual({ role, missing: [] });
+      const strangers = path.filter((id) => !/^(start|help|tech)-/.test(id) && !guides.get(id)?.guide.roles.includes(role));
+      expect({ role, strangers }).toEqual({ role, strangers: [] });
+      expect({ role, repeats: path.filter((id, i) => path.indexOf(id) !== i) }).toEqual({ role, repeats: [] });
+    }
+    expect(PATHS.technician).toHaveLength(44);
+    expect(PATHS.technician[0]).toBe('start-technician');
+    expect(PATHS.technician.every((id) => id.startsWith('start-') || id.startsWith('tech-'))).toBe(true);
+  });
+
+  it('gives every module at least one guide (Task 19)', () => {
+    const used = new Set([...guides.values()].map((g) => g.guide.module));
+    expect(moduleList.map((m) => m.key).filter((key) => !used.has(key))).toEqual([]);
   });
 
   it('lists the 25 modules: the menu\'s in menu order, then the extras, each with a menu icon', () => {
