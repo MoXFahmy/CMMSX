@@ -95,7 +95,7 @@ export function RoleSettings() {
       ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('settings.editRole') : t('settings.newRole')} size="xl">
         <form onSubmit={submit}><Stack>
-          <TextInput label={t('common.name')} required disabled={editing?.isSystem} {...form.getInputProps('name')} />
+          <TextInput data-help="settings.roles.name" label={t('common.name')} required disabled={editing?.isSystem} {...form.getInputProps('name')} />
           <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
           <Tabs defaultValue="permissions" keepMounted={false}>
             <Tabs.List data-help="settings.roles.tabs" mb="sm">
@@ -111,7 +111,7 @@ export function RoleSettings() {
                     <Table.Tr key={g}>
                       <Table.Td w={140} fw={600} fz="sm" style={{ verticalAlign: 'top' }}>{g}</Table.Td>
                       <Table.Td><Stack gap={6}>{(perms ?? []).filter((p) => p.group === g).map((p) => (
-                        <Checkbox key={p.code} label={p.name} checked={editing?.isSystem || form.values.permissions.includes(p.code)} disabled={editing?.isSystem} onChange={() => togglePerm(p.code)} />
+                        <Checkbox key={p.code} {...helpFirst(p.code === 'workorders.view' ? 0 : 1, 'settings.roles.wo-view')} {...helpFirst(p.code === 'workorders.edit' ? 0 : 1, 'settings.roles.wo-edit')} label={p.name} checked={editing?.isSystem || form.values.permissions.includes(p.code)} disabled={editing?.isSystem} onChange={() => togglePerm(p.code)} />
                       ))}</Stack></Table.Td>
                     </Table.Tr>
                   ))}

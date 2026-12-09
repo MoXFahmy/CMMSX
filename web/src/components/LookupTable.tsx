@@ -75,7 +75,7 @@ export function LookupTable({ path, title, newLabel, editable, withColor, kinds,
       ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('common.edit') : newLabel}>
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <SimpleGrid cols={3}><TextInput data-help="settings.lookup.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="settings.lookup.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           {bilingual && <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />}
           {withColor && <ColorInput label={t('settings.color')} {...form.getInputProps('color')} />}
           {kinds && <Select label={t('availability.kind')} data={kinds} allowDeselect={false} {...form.getInputProps('kind')} />}

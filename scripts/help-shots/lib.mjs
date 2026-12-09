@@ -45,9 +45,17 @@ export const STORE_KEEPER_ROLE = { en: 'Store keeper', ar: 'أمين المخز�
  * looks the address up before it knows the organization.
  */
 export function emailFor(user, org) {
+  return `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@${domainFor(org)}`;
+}
+
+/**
+ * The organization's own mail domain, `demo-suit-<n>.example` (Task 17): a `fill` writes it as `{domain}`, so a user a guide invites
+ * (adm-users' `new.planner@{domain}`) is new in each of the four organizations, as user e-mail is unique across them (see emailFor).
+ */
+export function domainFor(org) {
   const n = ORGS.indexOf(org) + 1;
   if (n === 0) throw new Error(`${org} is not a capture organization.`);
-  return `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@demo-suit-${n}.example`;
+  return `demo-suit-${n}.example`;
 }
 
 /** E13: what the desktop store guides need (Help 2, 0.44.0), on top of what the phone's receive and count routes need. */

@@ -529,6 +529,17 @@ test('emailFor (carry-over 1, P21): a neutral address per organization, no worke
   assert.throws(() => lib.emailFor('admin', 'en-9'), { message: 'en-9 is not a capture organization.' });
 });
 
+test('domainFor (Task 17): each organization\'s mail domain, the one emailFor uses, filled into a fill as {domain}', () => {
+  assert.deepEqual(lib.ORGS.map((org) => lib.domainFor(org)), ['demo-suit-1.example', 'demo-suit-2.example', 'demo-suit-3.example', 'demo-suit-4.example']);
+  for (const org of lib.ORGS) assert.ok(lib.emailFor('engineer', org).endsWith(`@${lib.domainFor(org)}`), `${org}: emailFor uses domainFor`);
+  assert.throws(() => lib.domainFor('en-9'), { message: 'en-9 is not a capture organization.' });
+  // A fill's {domain} is the guide's own organization's (adm-users invites new.planner@{domain}, new in each of the four).
+  assert.equal(lib.fillPath('new.planner@{domain}', { domain: lib.domainFor('ar-2') }), 'new.planner@demo-suit-4.example');
+  const capture = source('./capture.mjs');
+  assert.match(capture, /email: g\.account\.email, password: g\.account\.pw, domain: lib\.domainFor\(g\.org\) \}/);
+  assert.match(capture, /const g = \{ guide, lang: setup\.lang, org: setup\.org,/);
+});
+
 test('organizationSettings (E42): the settings PUT after the sample data turns cycle counting on and keeps the rest', () => {
   const current = {
     name: 'Demo Suit',

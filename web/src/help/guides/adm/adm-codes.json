@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "adm-codes",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/symptoms", "/settings/failure-codes", "/settings/remedies"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Symptoms, causes and remedies", "ar": "الأعراض والأسباب والمعالجات" },
+  "summary": {
+    "en": "Keep the lists of what went wrong, why and what fixed it. People select from them when they complete a job.",
+    "ar": "أعدّ قوائم ما حدث من عطل وسببه وما أصلحه، والتي يختار منها الفنيون عند إكمال العمل."
+  },
+  "keywords": {
+    "en": ["symptom", "cause", "failure code", "remedy", "fix", "root cause", "problem code", "breakdown reason", "codes", "failure analysis"],
+    "ar": ["عرض", "سبب", "رمز العطل", "معالجة", "إصلاح", "السبب الجذري", "رمز المشكلة", "سبب الأعطال", "الرموز", "تحليل الأعطال"]
+  },
+  "steps": [
+    { "shot": "symptoms", "anchor": "settings.lookup.new",
+      "text": { "en": "Symptoms are what people see go wrong. In **[[nav.settings]]** › **[[settings.symptoms]]**, press **[[settings.newSymptom]]**.",
+                "ar": "الأعراض هي ما يراه الناس من خلل. من صفحة **[[nav.settings]]**، تبويب **[[settings.symptoms]]**، اضغط زر **[[settings.newSymptom]]**." } },
+    { "shot": "symptom", "anchor": "settings.lookup.save",
+      "text": { "en": "Fill in a short **[[common.code]]** and the **[[common.name]]**, then press **[[common.save]]**.",
+                "ar": "املأ حقل **[[common.code]]** برمز قصير وحقل **[[common.name]]**، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "causes", "anchor": "settings.causes.new",
+      "text": { "en": "Causes say why it failed. Select **[[settings.causes]]**, then press **[[settings.newCause]]**.",
+                "ar": "الأسباب توضح لماذا حدث العطل. اختر تبويب **[[settings.causes]]**، ثم اضغط زر **[[settings.newCause]]**." } },
+    { "shot": "cause", "anchor": "settings.causes.save",
+      "text": { "en": "Fill in its **[[common.code]]** and **[[common.name]]**, then press **[[common.save]]**.",
+                "ar": "املأ حقلَي **[[common.code]]** و**[[common.name]]**، ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "remedies", "anchor": "settings.lookup.new", "note": "info",
+      "text": { "en": "In **[[settings.remedies]]**, press **[[settings.newRemedy]]** to add what fixed it. People select all three when they complete a job.",
+                "ar": "في تبويب **[[settings.remedies]]**، اضغط زر **[[settings.newRemedy]]** لإضافة ما أصلح العطل. ويختار الفنيون الثلاثة عند إكمال العمل." } }
+  ],
+  "related": ["wo-complete", "adm-request-types"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/symptoms",
+    "shots": [
+      { "id": "symptoms", "do": [["goto", "/settings/symptoms"], ["wait", "settings.lookup.new"]] },
+      { "id": "symptom", "crop": "modal", "do": [
+        ["open", "settings.lookup.new"],
+        ["wait", "settings.lookup.code"],
+        ["fill", "settings.lookup.code", "SY-VIB"],
+        ["fill", "settings.lookup.name", { "en": "Vibration at start", "ar": "اهتزاز عند التشغيل" }]
+      ] },
+      { "id": "causes", "do": [
+        ["click", "settings.lookup.save"],
+        ["gone", "settings.lookup.save"],
+        ["goto", "/settings/failure-codes"],
+        ["wait", "settings.causes.new"]
+      ] },
+      { "id": "cause", "crop": "modal", "do": [
+        ["open", "settings.causes.new"],
+        ["wait", "settings.lookup.code"],
+        ["fill", "settings.lookup.code", "FC-CPL"],
+        ["fill", "settings.lookup.name", { "en": "Worn coupling", "ar": "تآكل الوصلة" }]
+      ] },
+      { "id": "remedies", "do": [
+        ["click", "settings.causes.save"],
+        ["gone", "settings.causes.save"],
+        ["goto", "/settings/remedies"],
+        ["wait", "settings.lookup.new"]
+      ] }
+    ]
+  }
+}

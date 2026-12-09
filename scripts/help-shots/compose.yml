@@ -59,9 +59,16 @@ services:
       Export__AutoRun: "false"
       # Client deletions (ClientDeletionWorker.cs:52).
       Deletion__AutoRun: "false"
-      # The 4CSQL import scheduler and the background import worker (LegacyImportScheduler.cs:58, ImportWorker.cs:22).
+      # The 4CSQL import scheduler (LegacyImportScheduler.cs:58).
       Import__SchedulerAutoRun: "false"
-      Import__RunInBackground: "false"
+      # The background import worker stays on (Task 17): it runs only the checks and imports someone queued (ImportWorker.cs:22,
+      # ImportJobs.QueueAsync), never on its own, and adm-import's "Check file" is one: a check queues a job that only this worker runs.
+      # Its hourly trim removes the files of imports finished over 30 days ago, which a run never has. Import is never pressed.
+      Import__RunInBackground: "true"
+      # E-mail is allowed for every organization, as on the live server (MAIL_ALLOWED_ORGS=*), so Settings > Notifications shows its switch
+      # and test button enabled (Task 17, adm-notifications; EmailOutbox.AllowedFor). Each organization's own switch stays off, so this sends
+      # nothing more: only the system messages that already go to mailpit (sign-up, invitations). Send test is never pressed.
+      Email__AllowedOrganizations: "*"
       # Scheduled reports start a day after the app starts, long after the run ends (ReportScheduleWorker.cs:35; default 90 s).
       Reports__ScheduleStartDelaySeconds: "86400"
 

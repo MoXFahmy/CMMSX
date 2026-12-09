@@ -405,6 +405,49 @@ const CATALOGUE: Row[] = [
     n: 153, id: 'ppl-qualifications', area: 'ppl', kind: 'task', device: 'desktop', module: 'people', roles: ['engineer', 'admin'],
     routes: ['/people'], permissions: ['people.manage'], user: 'admin',
   },
+  // Task 17 (G12, 105–114): administration, part 1. adm-codes is the admin's only (the engineer has no settings.manage); adm-bulletin is
+  // the engineer's too (Maintenance Manager holds bulletin.manage, TenantProvisioning.cs:17); adm-lists also needs assets.edit, which
+  // brands and asset groups check (BrandEndpoints.cs:36, AssetGroupEndpoints.cs:52).
+  {
+    n: 154, id: 'adm-organization', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/organization'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 155, id: 'adm-users', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/users'],
+    permissions: ['users.manage'], user: 'admin',
+  },
+  {
+    n: 156, id: 'adm-roles', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/roles'],
+    permissions: ['users.manage'], user: 'admin',
+  },
+  {
+    n: 157, id: 'adm-categories', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/categories', '/settings/fields'], permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 158, id: 'adm-codes', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/symptoms', '/settings/failure-codes', '/settings/remedies'], permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 159, id: 'adm-request-types', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/request-types', '/settings/cancel-reasons'], permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 160, id: 'adm-lists', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'],
+    routes: ['/settings/lists', '/settings/brands', '/settings/asset-groups'], permissions: ['settings.manage', 'assets.edit'], user: 'admin',
+  },
+  {
+    n: 161, id: 'adm-notifications', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/notifications'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
+  {
+    n: 162, id: 'adm-bulletin', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin', 'engineer'], routes: ['/settings/bulletin'],
+    permissions: ['bulletin.manage'], user: 'admin',
+  },
+  {
+    n: 163, id: 'adm-import', area: 'adm', kind: 'task', device: 'desktop', module: 'settings', roles: ['admin'], routes: ['/settings/import'],
+    permissions: ['settings.manage'], user: 'admin',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
@@ -493,6 +536,19 @@ describe('the guide catalogue (D41)', () => {
     const pdf = shots('files/pump-manual.pdf');
     expect(existsSync(pdf), 'scripts/help-shots/files/pump-manual.pdf is missing').toBe(true);
     expect(readFileSync(pdf).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
+  it('finds adm-import\'s capture script and its three-asset sheet with latitude and longitude (Task 17, E10, E11, E27)', () => {
+    const shots = (p: string) => fileURLToPath(new URL(`../../../scripts/help-shots/${p}`, import.meta.url));
+    const script = guides.get('adm-import')?.guide.capture.script;
+    expect(script).toBe('scenarios/adm-import.mjs');
+    expect(existsSync(shots(script!)), `scripts/help-shots/${script} is missing`).toBe(true);
+    const csv = shots('files/adm-import-assets.csv');
+    expect(existsSync(csv), 'scripts/help-shots/files/adm-import-assets.csv is missing').toBe(true);
+    const [header, ...rows] = readFileSync(csv, 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '');
+    const columns = header.split(',').map((c) => c.trim().toLowerCase());
+    expect(columns).toEqual(expect.arrayContaining(['latitude', 'longitude']));
+    expect(rows).toHaveLength(3);
   });
 
   it('keeps guides 6 to 49 on the phone and offline, and leaves offline off the first five', () => {

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "adm-roles",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/roles"],
+  "permissions": ["users.manage"],
+  "title": { "en": "Make a role and choose its permissions", "ar": "أنشئ دورًا واختر صلاحياته" },
+  "summary": {
+    "en": "Make a role for a job and tick what it may do. Set the home page, menu and columns its people see.",
+    "ar": "أنشئ دورًا لوظيفة، وحدد ما يُسمح له به، واضبط الصفحة الرئيسية والقائمة والأعمدة التي يراها أصحابه."
+  },
+  "keywords": {
+    "en": ["role", "roles", "permissions", "access", "rights", "job title", "new role", "home page", "menu", "columns", "supervisor"],
+    "ar": ["دور", "الأدوار", "الصلاحيات", "الوصول", "الحقوق", "المسمى الوظيفي", "دور جديد", "الصفحة الرئيسية", "القائمة", "الأعمدة", "مشرف"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.roles.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.roles]]**, press **[[settings.newRole]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.roles]]**، اضغط زر **[[settings.newRole]]**." } },
+    { "shot": "new", "anchor": "settings.roles.name",
+      "text": { "en": "Fill in the role's **[[common.name]]**, such as a job title.",
+                "ar": "املأ حقل **[[common.name]]** باسم الدور، مثل المسمى الوظيفي." } },
+    { "shot": "perms", "anchor": "settings.roles.wo-view",
+      "text": { "en": "In **[[settings.permissions]]**, tick what people with this role may do, such as viewing and editing work orders.",
+                "ar": "في تبويب **[[settings.permissions]]**، حدد ما يُسمح لأصحاب هذا الدور بفعله، مثل عرض أوامر العمل وتعديلها." } },
+    { "shot": "home", "anchor": "settings.roles.tabs",
+      "text": { "en": "Select the **[[roles.tabs.home]]**, **[[roles.tabs.menu]]** or **[[roles.tabs.columns]]** tab to set what this role sees.",
+                "ar": "اختر تبويب **[[roles.tabs.home]]** أو **[[roles.tabs.menu]]** أو **[[roles.tabs.columns]]** لتضبط ما يراه هذا الدور." } },
+    { "shot": "home", "anchor": "settings.roles.home",
+      "text": { "en": "Add cards from **[[roles.home.addCard]]**. Without cards, people with this role see the standard dashboard.",
+                "ar": "أضف البطاقات من قائمة **[[roles.home.addCard]]**. ومن دون بطاقات، يرى أصحاب هذا الدور لوحة المعلومات المعتادة." } },
+    { "shot": "home", "anchor": "settings.roles.save", "note": "info",
+      "text": { "en": "Press **[[common.save]]**. Then give the role to people in **[[settings.users]]**.",
+                "ar": "اضغط زر **[[common.save]]**. ثم امنح الدور للأشخاص من تبويب **[[settings.users]]**." } }
+  ],
+  "related": ["adm-users", "home-overview"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/roles",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/roles"], ["wait", "settings.roles.new"]] },
+      { "id": "new", "crop": "modal", "do": [
+        ["open", "settings.roles.new"],
+        ["wait", "settings.roles.name"],
+        ["fill", "settings.roles.name", { "en": "Shift supervisor", "ar": "مشرف الوردية" }]
+      ] },
+      { "id": "perms", "crop": "modal", "do": [
+        ["check", "settings.roles.wo-view"],
+        ["check", "settings.roles.wo-edit"],
+        ["scroll", "settings.roles.wo-view"]
+      ] },
+      { "id": "home", "crop": "modal", "do": [["tab", "home"], ["wait", "settings.roles.home"], ["scroll", "settings.roles.tabs"]] }
+    ]
+  }
+}

@@ -75,8 +75,8 @@ export function AssetGroupsSettings({ editable }: { editable: boolean }) {
       </Table.ScrollContainer>
       <Modal opened={opened} onClose={m.close} title={editing.id ? t('assetGroups.edit') : t('assetGroups.new')}>
         <Stack>
-          <TextInput label={t('common.code')} required maxLength={50} value={editing.code} onChange={(e) => setEditing({ ...editing, code: e.currentTarget.value })} data-autofocus />
-          <TextInput label={t('common.name')} required maxLength={200} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
+          <TextInput data-help="settings.asset-groups.code" label={t('common.code')} required maxLength={50} value={editing.code} onChange={(e) => setEditing({ ...editing, code: e.currentTarget.value })} data-autofocus />
+          <TextInput data-help="settings.asset-groups.name" label={t('common.name')} required maxLength={200} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           <Select label={terms.site} placeholder={t('costCentres.allSites')} description={t('assetGroups.siteHint')} clearable
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={editing.siteId} onChange={(v) => setEditing({ ...editing, siteId: v })} />
           <Switch label={t('common.active')} checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.currentTarget.checked })} />

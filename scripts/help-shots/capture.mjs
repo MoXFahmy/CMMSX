@@ -644,9 +644,12 @@ async function fillField(loc, value, label, template = '') {
 
 // ---- a guide
 
-/** E41: `{name}` from the guide's fixtures (and `{email}`, `{password}` for fill), then the language, then `[[key]]` labels. */
+/**
+ * E41: `{name}` from the guide's fixtures (and `{email}`, `{password}` and the organization's `{domain}` for fill), then the language, then
+ * `[[key]]` labels.
+ */
 function actionText(g, text, withAccount) {
-  const v = withAccount ? { ...g.values, email: g.account.email, password: g.account.pw } : g.values;
+  const v = withAccount ? { ...g.values, email: g.account.email, password: g.account.pw, domain: lib.domainFor(g.org) } : g.values;
   const filled = typeof text === 'string' ? lib.fillPath(text, v, g.guide.id) : { en: lib.fillPath(text.en, v, g.guide.id), ar: lib.fillPath(text.ar, v, g.guide.id) };
   return lib.resolveText(filled, g.lang, LOCALES[g.lang], g.guide.id);
 }
@@ -1125,7 +1128,7 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
   }
   session.label = `${setup.org} ${guide.id}`;
   const account = setup.users[capture.user === 'none' ? 'technician' : capture.user];
-  const g = { guide, lang: setup.lang, device, page: session.page, context: session.context, session, values, account };
+  const g = { guide, lang: setup.lang, org: setup.org, device, page: session.page, context: session.context, session, values, account };
   let done = false;
   try {
     session.state.offline = false;

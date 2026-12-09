@@ -354,7 +354,7 @@ function CategorySettings() {
       ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('common.edit') : t('settings.newCategory')}>
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <SimpleGrid cols={3}><TextInput data-help="settings.categories.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="settings.categories.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />
           <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
           <ColorInput label={t('settings.color')} {...form.getInputProps('color')} />
@@ -546,7 +546,7 @@ function UserSettings() {
       <Modal opened={opened} onClose={m.close} title={editing ? t('settings.editUser') : t('settings.newUser')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={2}>
-            <TextInput label={t('common.name')} required {...form.getInputProps('fullName')} />
+            <TextInput data-help="settings.users.name" label={t('common.name')} required {...form.getInputProps('fullName')} />
             <TextInput data-help="settings.users.email" label={t('auth.email')} required type="email" {...form.getInputProps('email')} />
             <TextInput label={t('settings.jobTitle')} {...form.getInputProps('jobTitle')} />
             <TextInput label={t('settings.phone')} {...form.getInputProps('phone')} />

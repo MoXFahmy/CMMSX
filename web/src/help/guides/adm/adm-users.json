@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "adm-users",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/users"],
+  "permissions": ["users.manage"],
+  "title": { "en": "Invite users, give roles and limit their sites", "ar": "ادعُ المستخدمين وامنحهم الأدوار وحدد مواقعهم" },
+  "summary": {
+    "en": "Invite a person by e-mail, give them roles and limit the sites they see. They set their own password.",
+    "ar": "ادعُ شخصًا عبر البريد الإلكتروني، وامنحه أدوارًا، وحدد المواقع التي يراها. ويختار كلمة مروره بنفسه."
+  },
+  "keywords": {
+    "en": ["user", "users", "invite", "invitation", "new user", "login", "account", "role", "access", "sites", "password", "permissions"],
+    "ar": ["مستخدم", "المستخدمون", "دعوة", "مستخدم جديد", "تسجيل الدخول", "حساب", "دور", "صلاحيات", "المواقع", "كلمة المرور", "الوصول"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.users.invite",
+      "text": { "en": "In **[[nav.settings]]** › **[[settings.users]]**, press **[[settings.newUser]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[settings.users]]**، اضغط زر **[[settings.newUser]]**." } },
+    { "shot": "form", "anchor": "settings.users.email",
+      "text": { "en": "Fill in their **[[common.name]]** and **[[auth.email]]**. CMX e-mails them a link to set their own password.",
+                "ar": "املأ حقلَي **[[common.name]]** و**[[auth.email]]**. ويرسل CMX إليه رابطًا ليختار كلمة مروره بنفسه." } },
+    { "shot": "form", "anchor": "settings.users.role",
+      "text": { "en": "Select one or more **[[settings.rolesLabel]]**. Their roles decide what they can see and do.",
+                "ar": "اختر دورًا أو أكثر من قائمة **[[settings.rolesLabel]]**. فأدواره تحدد ما يمكنه رؤيته وفعله." } },
+    { "shot": "form", "anchor": "settings.users.sites",
+      "text": { "en": "Select the **[[people.sites]]** they work at. Leave it empty to give them every site.",
+                "ar": "اختر من قائمة **[[people.sites]]** ما يعمل فيه منها. واتركها فارغة ليصل إلى كل المواقع." } },
+    { "shot": "save", "anchor": "settings.users.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "sent", "anchor": "settings.users.first",
+      "text": { "en": "They show as **[[settings.invited]]** until they set a password. To change their roles later, press **[[common.edit]]**, the pencil on their row.",
+                "ar": "تظهر حالته **[[settings.invited]]** حتى يختار كلمة مروره. ولتغيير أدواره لاحقًا، اضغط زر **[[common.edit]]**، وهو القلم في صفه." } }
+  ],
+  "related": ["adm-roles", "ppl-add", "acct-security"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "role": "adm-users-role" },
+    "start": "/settings/users",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/users"], ["wait", "settings.users.invite"]] },
+      { "id": "form", "crop": "modal", "do": [
+        ["open", "settings.users.invite"],
+        ["wait", "settings.users.email"],
+        ["fill", "settings.users.name", "Adel Mounir"],
+        ["fill", "settings.users.email", "new.planner@{domain}"],
+        ["select", "settings.users.role", "{role}"],
+        ["press", "Tab"],
+        ["select", "settings.users.sites", "Cairo Production Plant"],
+        ["press", "Tab"]
+      ] },
+      { "id": "save", "crop": "modal", "do": [["scroll", "settings.users.save"]] },
+      { "id": "sent", "do": [["click", "settings.users.save"], ["gone", "settings.users.save"], ["wait", "settings.users.first"]] }
+    ]
+  }
+}

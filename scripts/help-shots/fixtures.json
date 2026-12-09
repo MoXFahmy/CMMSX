@@ -2960,5 +2960,13 @@
     "where": { "code": "FA" },
     "pick": "first",
     "field": { "en": "name", "ar": "nameAr" }
+  },
+  "adm-users-role": {
+    "//": "The Maintenance Manager role (TenantProvisioning.cs DefaultRoles), selected in the invite form by its shown name. Seeded roles have English names only, so the Arabic picture shows it in English too.",
+    "lookup": "/api/roles",
+    "as": "admin",
+    "where": { "name": "Maintenance Manager" },
+    "pick": "first",
+    "field": "name"
   }
 }

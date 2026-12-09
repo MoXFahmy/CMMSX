@@ -40,7 +40,7 @@
       "text": { "en": "Press **[[common.save]]**.",
                 "ar": "اضغط زر **[[common.save]]**." } }
   ],
-  "related": ["ppl-teams", "ppl-qualifications", "plan-availability", "wo-labor"],
+  "related": ["ppl-teams", "ppl-qualifications", "plan-availability", "wo-labor", "adm-users"],
   "capture": {
     "user": "admin",
     "fixtures": { "trade": "ppl-add-trade" },

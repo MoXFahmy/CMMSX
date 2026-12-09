@@ -75,8 +75,8 @@ export function RequestTypesSettings({ editable }: { editable: boolean }) {
       <Modal opened={opened} onClose={m.close} title={editing ? editing.name : t('requestTypes.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <Group grow>
-            <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
+            <TextInput data-help="settings.request-types.code" label={t('common.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="settings.request-types.name" label={t('common.name')} required {...form.getInputProps('name')} />
             <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />
           </Group>
           <Group grow>

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "adm-import",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin"],
+  "since": "0.44.0",
+  "routes": ["/settings/import"],
+  "permissions": ["settings.manage"],
+  "title": { "en": "Import your data from spreadsheets", "ar": "استورد بياناتك من جداول البيانات" },
+  "summary": {
+    "en": "Load places, assets, parts and more from one Excel workbook or CSV file. Check it before anything is saved.",
+    "ar": "حمّل الأماكن والأصول والقطع وغيرها من مصنف Excel واحد أو ملف CSV، ثم افحصه قبل حفظ أي شيء."
+  },
+  "keywords": {
+    "en": ["import", "spreadsheet", "excel", "csv", "upload", "bulk", "template", "load data", "migrate", "assets list", "latitude", "longitude"],
+    "ar": ["استيراد", "جدول بيانات", "إكسل", "ملف مفصول بفواصل", "رفع", "دفعة واحدة", "قالب", "تحميل البيانات", "نقل البيانات", "قائمة الأصول", "خط العرض", "خط الطول"]
+  },
+  "steps": [
+    { "shot": "kind", "anchor": "settings.import.kind",
+      "text": { "en": "Select **[[settings.import]]** in **[[nav.settings]]**. One workbook has a sheet for each kind of record, and CMX loads places before assets and parts before stock.",
+                "ar": "اختر تبويب **[[settings.import]]** من صفحة **[[nav.settings]]**. ويضم المصنف الواحد ورقة لكل نوع من السجلات، ويحمّل CMX الأماكن قبل الأصول، والقطع قبل المخزون." } },
+    { "shot": "kind", "anchor": "settings.import.template",
+      "text": { "en": "Press **[[import.template]]** for a workbook with the right columns, latitude and longitude included.",
+                "ar": "اضغط زر **[[import.template]]** لتحصل على مصنف بالأعمدة الصحيحة، ومنها خط العرض وخط الطول." } },
+    { "shot": null, "noShot": "You fill in the spreadsheet on your own computer, outside CMX.", "note": "tip",
+      "text": { "en": "Fill in one row for each record. Every code must be unique, because a known code updates its record. Save a CSV under its sheet's name, such as Assets.csv.",
+                "ar": "املأ صفًا لكل سجل. ويجب أن يكون كل رمز فريدًا، لأن الرمز الموجود يحدّث سجله. واحفظ ملف CSV باسم ورقته، مثل Assets.csv." } },
+    { "shot": "file", "anchor": "settings.import.file",
+      "text": { "en": "Select your filled file in the box beside **[[import.check]]**.",
+                "ar": "اختر ملفك بعد تعبئته من الحقل المجاور لزر **[[import.check]]**." } },
+    { "shot": "checked", "anchor": "settings.import.check",
+      "text": { "en": "Press **[[import.check]]**. The preview lists the problem rows before anything is saved.",
+                "ar": "اضغط زر **[[import.check]]**. وتعرض المعاينة الصفوف التي بها مشكلات قبل حفظ أي شيء." } },
+    { "shot": "checked", "anchor": "settings.import.run",
+      "text": { "en": "Press **[[import.run]]** to save the rows. Blank cells keep their current values, and nothing is deleted.",
+                "ar": "اضغط زر **[[import.run]]** لحفظ الصفوف. وتحتفظ الخانات الفارغة بقيمها الحالية، ولا يُحذف شيء." } }
+  ],
+  "related": ["map-place", "loc-add", "asset-add"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/import",
+    "script": "scenarios/adm-import.mjs",
+    "shots": [
+      { "id": "kind", "do": [["wait", "settings.import.kind"]] },
+      { "id": "file", "do": [["wait", "settings.import.file"]] },
+      { "id": "checked", "do": [["wait", "settings.import.check"], ["scroll", "settings.import.run"]] }
+    ]
+  }
+}

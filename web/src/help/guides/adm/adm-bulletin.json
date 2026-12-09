@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "adm-bulletin",
+  "kind": "task",
+  "device": "desktop",
+  "module": "settings",
+  "roles": ["admin", "engineer"],
+  "since": "0.44.0",
+  "routes": ["/settings/bulletin"],
+  "permissions": ["bulletin.manage"],
+  "title": { "en": "Post a bulletin on everyone's home page", "ar": "انشر إعلانًا على الصفحة الرئيسية للجميع" },
+  "summary": {
+    "en": "Post a short notice, such as a plant shutdown, for everyone or for some roles and one site.",
+    "ar": "انشر إعلانًا قصيرًا، مثل إيقاف المصنع، للجميع أو لبعض الأدوار وموقع واحد."
+  },
+  "keywords": {
+    "en": ["bulletin", "notice", "announcement", "news", "message board", "post", "home page", "shutdown", "notice board", "pin"],
+    "ar": ["إعلان", "لوحة الإعلانات", "تنبيه", "أخبار", "منشور", "نشر", "الصفحة الرئيسية", "إيقاف", "رسالة للجميع", "تثبيت"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "settings.bulletin.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[bulletin.title]]**, press **[[bulletin.new]]**.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[bulletin.title]]**، اضغط زر **[[bulletin.new]]**." } },
+    { "shot": "form", "anchor": "settings.bulletin.title",
+      "text": { "en": "Fill in a short **[[bulletin.postTitle]]** that says what is happening.",
+                "ar": "املأ حقل **[[bulletin.postTitle]]** بعنوان قصير يوضح ما يحدث." } },
+    { "shot": "form", "anchor": "settings.bulletin.body",
+      "text": { "en": "Fill in the **[[bulletin.body]]**: when it happens and what people should do.",
+                "ar": "املأ حقل **[[bulletin.body]]**: متى يحدث وما المطلوب من الناس فعله." } },
+    { "shot": "form", "anchor": "settings.bulletin.roles",
+      "text": { "en": "Select the **[[bulletin.roles]]** who see it. Leave it empty to show it to every role.",
+                "ar": "اختر من قائمة **[[bulletin.roles]]** من يراه. واتركها فارغة ليظهر لكل الأدوار." } },
+    { "shot": "form",
+      "text": { "en": "To post for one site only, select it. Set **[[bulletin.starts]]** and **[[bulletin.ends]]** to limit when it shows.",
+                "ar": "للنشر لموقع واحد فقط، اختره. وحدد حقلَي **[[bulletin.starts]]** و**[[bulletin.ends]]** لتقييد وقت ظهوره." } },
+    { "shot": "save", "anchor": "settings.bulletin.save", "note": "info",
+      "text": { "en": "Press **[[common.save]]**. It shows in the **[[home.cards.bulletin]]** card of home pages that have one.",
+                "ar": "اضغط زر **[[common.save]]**. ويظهر في بطاقة **[[home.cards.bulletin]]** في الصفحات الرئيسية التي تضمها." } }
+  ],
+  "related": ["home-overview", "adm-roles"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/bulletin",
+    "shots": [
+      { "id": "list", "do": [["goto", "/settings/bulletin"], ["wait", "settings.bulletin.new"]] },
+      { "id": "form", "crop": "modal", "do": [
+        ["open", "settings.bulletin.new"],
+        ["wait", "settings.bulletin.title"],
+        ["fill", "settings.bulletin.title", { "en": "Plant shutdown on 20 May", "ar": "إيقاف المصنع يوم 20 مايو" }],
+        ["fill", "settings.bulletin.body", { "en": "No production from 06:00 to 18:00. Plan your PM work for this day.", "ar": "لا إنتاج من 06:00 إلى 18:00. خطط أعمال الصيانة الوقائية لهذا اليوم." }],
+        ["select", "settings.bulletin.roles", "Technician"],
+        ["press", "Tab"]
+      ] },
+      { "id": "save", "crop": "modal", "do": [["scroll", "settings.bulletin.save"]] }
+    ]
+  }
+}
