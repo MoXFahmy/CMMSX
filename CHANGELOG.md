@@ -4,6 +4,21 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.46.1] - 2026-12-09
+
+A fix release for the 4CSQL link. There is **no migration, and no new permission, setting, secret or stack parameter**; the import
+machine's task definition gets a new revision on deploy.
+
+### Fixed
+
+- The import machine starts again. Microsoft withdrew the SQL Server image tag `2022-CU28-ubuntu-22.04` that the machine used since
+  0.29.7, so every backup check, import, link test and shadow sync stopped with "CannotPullContainerError" before it began. The machine
+  now uses `2022-CU28-GDR1-ubuntu-22.04` (the same CU28 with Microsoft's security update).
+- Typing in the console's Live link form no longer blanks the page. Since 0.45.0 the second key in any of its fields threw an error
+  and the whole console disappeared, so no link could be saved. The form reads each typed value at once, and a test covers it.
+
+Help screenshots: unchanged from 0.46.0.
+
 ## [0.46.0] - 2026-12-09
 
 Help now covers **every desktop screen**. This release has the **123 desktop guides**, in English and Arabic, so the "?" finds guides on every

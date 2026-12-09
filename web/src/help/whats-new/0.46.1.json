@@ -1,0 +1,14 @@
+{
+  "version": "0.46.1",
+  "date": "2026-12-09",
+  "items": [
+    {
+      "roles": ["admin", "engineer"],
+      "title": { "en": "Copies from 4CSQL run again", "ar": "عادت عمليات النسخ من 4CSQL إلى العمل" },
+      "text": {
+        "en": "A change in Microsoft's SQL Server images stopped the machine that copies data from 4CSQL. Checks, imports and the nightly copy from 4CSQL work again.",
+        "ar": "أوقف تغييرٌ في صور SQL Server من Microsoft الجهازَ الذي ينسخ البيانات من 4CSQL. عادت عمليات الفحص والاستيراد والنسخ الليلي من 4CSQL إلى العمل."
+      }
+    }
+  ]
+}
