@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- The command line passes a log for its running commentary (LegacyImporter's internal RunAsync). -->
     <InternalsVisibleTo Include="FourC.Cmms.LegacyImport" />
+    <!-- The tests read the step stream with a small page. -->
+    <InternalsVisibleTo Include="FourC.Cmms.Tests" />
   </ItemGroup>
 
 </Project>

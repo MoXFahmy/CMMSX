@@ -153,6 +153,10 @@ Repository variables read by the deployment workflow:
 | `CMMS_CREATE_GUARDDUTY_US_EAST` | `true` | Create the GuardDuty detector in N. Virginia. `false` where the account already has one |
 | `CMMS_DB_MAJOR_ENGINE_VERSION` | `16.00` | Major version of the live SQL Server engine; must match the database (see below) |
 | `CMMS_IRELAND_DB_COPY` | `replication` | How the database reaches Ireland: `replication` (RDS cross-Region automated backups) or `hourly-snapshots` (the fallback, hourly copy kept 7 days) |
+| `CMMS_LEGACY_VPC_ID` | empty | VPC of a client's 4CSQL database server, for the nightly shadow sync (see *4CSQL shadow sync* below). All four `CMMS_LEGACY_*` variables or none |
+| `CMMS_LEGACY_VPC_CIDR` | empty | That VPC's address range, e.g. `172.31.0.0/16` (must not overlap the app's `10.60.0.0/16`) |
+| `CMMS_LEGACY_ROUTE_TABLE_ID` | empty | Route table of the subnet the 4CSQL server is in; it gets the route back to the app's network |
+| `CMMS_LEGACY_SQL_SG_ID` | empty | Security group of the 4CSQL server; it gets one inbound rule: port 1433 from the import machine |
 
 ## Security and backups (0.29.0)
 
@@ -410,6 +414,67 @@ While they run, check these, one at a time. Each is a way the first AWS run can 
   feel slower.
 
 If a check or import fails, the job's error is on the client's page; the CloudWatch streams say which stage.
+
+## 4CSQL shadow sync (0.45.0)
+
+From 0.45.0 the import machine can read a client's **live** 4CSQL database every night instead of a backup (see
+[LEGACY_MIGRATION.md](LEGACY_MIGRATION.md)). It reads over a VPC peering between the app's network and the network of the
+4CSQL database server, which is in the same AWS account and Region.
+
+### The four variables
+
+Set all four as repository variables (**Settings → Secrets and variables → Actions → Variables**), or none. With any of them
+empty nothing about the network changes, which is the default.
+
+| Variable | What it is |
+|---|---|
+| `CMMS_LEGACY_VPC_ID` | The 4CSQL server's VPC |
+| `CMMS_LEGACY_VPC_CIDR` | That VPC's address range |
+| `CMMS_LEGACY_ROUTE_TABLE_ID` | The route table of the subnet the server is in |
+| `CMMS_LEGACY_SQL_SG_ID` | The server's security group |
+
+When all four are set, the next deploy of the `cmms-app` stack creates four things (the stack's logical names in brackets):
+
+1. A VPC peering connection named `cmms-legacy` between the app's VPC and the 4CSQL VPC (`LegacyPeering`). Both VPCs are in the
+   same account and Region, so AWS accepts it at once, with no role and no step on the other side.
+2. A route to the 4CSQL range through the peering, in the app's public route table (`LegacyRoute`). The import machine runs in
+   the two public subnets, and both use that one table.
+3. The route back, to the app's `10.60.0.0/16`, in the 4CSQL server's route table (`LegacyReturnRoute`).
+4. One inbound rule on the 4CSQL server's security group: TCP 1433 from the import machine's security group only, described
+   "CMX import machine (shadow sync)" (`LegacySqlIngress`). Nothing else is opened, and the import machine itself still takes no
+   inbound connections.
+
+Nothing on the 4CSQL server's operating system or database changes. The rule and the route are removed again if the variables
+are cleared and the stack is deployed.
+
+### Permissions for the saved links
+
+A client's link details (server, port, database, login, password) are kept only in a Secrets Manager secret named
+`cmms/legacy-link/<organization id>`, never in the database, a log or an e-mail. The template gives:
+
+- the app (`TaskRole`): `secretsmanager:CreateSecret`, `PutSecretValue`, `DeleteSecret` and `DescribeSecret` on
+  `cmms/legacy-link/*` in the app's account and Region. It saves, replaces and deletes a link's secret and never reads one;
+- the import machine (`ImportTaskRole`): `secretsmanager:GetSecretValue` on the same names. It is the only reader.
+
+The secrets use the account's default `aws/secretsmanager` key, so no key permission is needed.
+
+### Values found on 8 December 2026
+
+The 4CSQL Database Server is an EC2 instance in this account's default VPC in the app's Region:
+
+| Variable | Value |
+|---|---|
+| `CMMS_LEGACY_VPC_ID` | `vpc-e19d0489` |
+| `CMMS_LEGACY_VPC_CIDR` | `172.31.0.0/16` |
+| `CMMS_LEGACY_ROUTE_TABLE_ID` | `rtb-153c767d` |
+| `CMMS_LEGACY_SQL_SG_ID` | `sg-00441677c9abf2f78` |
+
+Setting them is the owner's approved infrastructure change. They are already set in GitHub (never in code), so **the first
+deploy after 0.45.0 is merged and released creates the peering, the two routes and the inbound rule**. These are new
+network resources only; the app's service, the database and the other clients are not touched.
+
+To check after that deploy: the peering shows **Active** under *VPC → Peering connections*, and a test of a client's link from
+the console reaches the server. To undo, clear the four variables and deploy again.
 
 ## Maps (0.42.0)
 

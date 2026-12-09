@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Accordion, ActionIcon, Badge, Button, Card, Checkbox, ColorInput, Group, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { useForm } from '@mantine/form';
+import { useForm, type UseFormReturnType } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
@@ -62,9 +62,10 @@ function EmployeesTable() {
   const [anonymise, setAnonymise] = useState<{ employeeId: string } | null>(null);
   const [qualFor, setQualFor] = useState<Employee | null>(null);
   const currency = me?.tenant.settings.currency ?? 'USD';
-  const blank = { code: '', fullName: '', jobTitle: '', email: '', phone: '', tradeIds: [] as string[], siteIds: [] as string[], hourlyRate: '' as number | '', overtimeRate: '' as number | '',
-    isContractor: false, company: '', companyId: null as string | null, userId: null as string | null, notes: '', isActive: true, workingHours: null as WorkingDay[] | null };
+  const blank = blankEmployee;
   const form = useForm({ initialValues: blank });
+  // Shadow sync (0.45.0): CMX copies the people from 4CSQL, so every field is look-only; only the link to a sign-in can be set here.
+  const shadow = !!me?.subscription?.shadow;
   const open = (e: Employee | null) => {
     setEditing(e);
     form.setValues(e ? { code: e.code, fullName: e.fullName, jobTitle: e.jobTitle ?? '', email: e.email ?? '', phone: e.phone ?? '', tradeIds: e.tradeIds, siteIds: e.siteIds,
@@ -73,10 +74,8 @@ function EmployeesTable() {
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    // No hours of their own = an empty list (back to the site's or the organization's).
-    const body = { ...v, hourlyRate: v.hourlyRate === '' ? null : v.hourlyRate, overtimeRate: v.overtimeRate === '' ? null : v.overtimeRate, rowVersion: editing?.rowVersion,
-      workingHours: v.workingHours ?? [], companyId: v.isContractor ? v.companyId : null };
-    try { if (editing) await put(`/employees/${editing.id}`, body); else await post('/employees', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['employees'] }); m.close(); }
+    const save = employeeSave(shadow, editing, v);
+    try { if (save.method === 'put') await put(save.path, save.body); else await post(save.path, save.body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['employees'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });
   const tradeName = (id: string) => trades?.find((x) => x.id === id)?.name ?? '?';
@@ -85,7 +84,7 @@ function EmployeesTable() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <TextInput data-help="ppl.list.search" placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
-        {editable && <Button data-help="people.list.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
+        {editable && !shadow && <Button data-help="people.list.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={rows} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
@@ -104,52 +103,83 @@ function EmployeesTable() {
       <AnonymiseModal who={anonymise} onClose={() => setAnonymise(null)} onDone={m.close} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('people.edit') : t('people.new')} size="lg">
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput data-help="ppl.form.code" label={t('people.code')} required {...form.getInputProps('code')} />
-            <TextInput data-help="ppl.form.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('fullName')} />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('settings.jobTitle')} {...form.getInputProps('jobTitle')} />
-            <TextInput label={t('auth.email')} {...form.getInputProps('email')} />
-            <TextInput label={t('settings.phone')} {...form.getInputProps('phone')} />
-          </SimpleGrid>
-          <MultiSelect data-help="ppl.form.trades" label={t('people.trades')} data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} searchable clearable {...form.getInputProps('tradeIds')} />
-          <MultiSelect data-help="ppl.form.sites" label={t('people.sites')} description={t('people.sitesHint')} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} clearable {...form.getInputProps('siteIds')} />
-          <SimpleGrid cols={2}>
-            <NumberInput data-help="ppl.form.rate" label={t('people.hourlyRate')} min={0} decimalScale={2} {...form.getInputProps('hourlyRate')} />
-            <NumberInput label={t('people.overtimeRate')} min={0} decimalScale={2} {...form.getInputProps('overtimeRate')} />
-          </SimpleGrid>
-          <Group grow align="flex-end">
-            <Switch label={t('people.contractor')} {...form.getInputProps('isContractor', { type: 'checkbox' })} />
-            {form.values.isContractor && <TextInput label={t('people.company')} {...form.getInputProps('company')} />}
-          </Group>
-          {form.values.isContractor && <Select label={t('people.companyLink')} description={t('people.companyLinkHint')} clearable searchable
-            data={[...(companies ?? []).map((c) => ({ value: c.id, label: c.name })),
-              ...(editing?.companyId && !(companies ?? []).some((c) => c.id === editing.companyId) ? [{ value: editing.companyId, label: editing.companyName ?? '—' }] : [])]}
-            {...form.getInputProps('companyId')} />}
-          {users && <Select data-help="people.form.login" label={t('people.login')} description={t('people.loginHint')} clearable searchable data={users.filter((u) => !u.isServiceAccount).map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` }))} {...form.getInputProps('userId')} />}
-          <Textarea label={t('common.notes')} autosize {...form.getInputProps('notes')} />
-          <Accordion variant="contained" chevronPosition="left">
-            <Accordion.Item value="hours">
-              <Accordion.Control><Text fw={500} fz="sm">{t('hours.person')}</Text></Accordion.Control>
-              <Accordion.Panel>
-                <WorkingHoursEditor value={form.values.workingHours} onChange={(v) => form.setFieldValue('workingHours', v)} error={form.errors.workingHours}
-                  inheritLabel={t('hours.useDefault')} inherited={me ? organizationHours(me.tenant.settings) : []} />
-              </Accordion.Panel>
-            </Accordion.Item>
-          </Accordion>
-          <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
+          <EmployeeFields form={form} shadow={shadow} trades={trades ?? []} sites={h?.sites ?? []} companies={companies ?? []} users={users} editing={editing}
+            orgHours={me ? organizationHours(me.tenant.settings) : []} />
           <Group justify="space-between">
-            {editing ? <Group gap={4}>
+            {editing && !shadow ? <Group gap={4}>
               <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.fullName, async () => { try { await del(`/employees/${editing.id}`); await qc.invalidateQueries({ queryKey: ['employees'] }); m.close(); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Button>
               {/* 0.25.0: someone who has left can be anonymised once they (and their sign-in) are inactive. */}
               {can(P.usersManage) && !editing.isActive && !editing.anonymisedAt && <Button variant="subtle" color="gray" onClick={() => setAnonymise({ employeeId: editing.id })}>{t('anonymise.action')}</Button>}
             </Group> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.form.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button>{(!shadow || (editing && users)) && <Button data-help="ppl.form.save" type="submit" loading={form.submitting}>{t('common.save')}</Button>}</Group>
           </Group>
         </Stack></form>
       </Modal>
     </Card>
+  );
+}
+
+export const blankEmployee = { code: '', fullName: '', jobTitle: '', email: '', phone: '', tradeIds: [] as string[], siteIds: [] as string[], hourlyRate: '' as number | '', overtimeRate: '' as number | '',
+  isContractor: false, company: '', companyId: null as string | null, userId: null as string | null, notes: '', isActive: true, workingHours: null as WorkingDay[] | null };
+export type EmployeeValues = typeof blankEmployee;
+
+/**
+ * What Save sends. In shadow sync (0.45.0) only the sign-in link can change, so it goes to the login route (204, or 400 when that login belongs to
+ * another person); otherwise the whole person goes to the employee routes.
+ */
+export function employeeSave(shadow: boolean, editing: Pick<Employee, 'id'> & { rowVersion?: string } | null, v: EmployeeValues):
+  { method: 'put' | 'post'; path: string; body: object } {
+  if (shadow && editing) return { method: 'put', path: `/employees/${editing.id}/login`, body: { userId: v.userId } };
+  // No hours of their own = an empty list (back to the site's or the organization's).
+  const body = { ...v, hourlyRate: v.hourlyRate === '' ? null : v.hourlyRate, overtimeRate: v.overtimeRate === '' ? null : v.overtimeRate, rowVersion: editing?.rowVersion,
+    workingHours: v.workingHours ?? [], companyId: v.isContractor ? v.companyId : null };
+  return editing ? { method: 'put', path: `/employees/${editing.id}`, body } : { method: 'post', path: '/employees', body };
+}
+
+/** The person's fields. In shadow sync every one is disabled except the Login, the one thing an administrator can still set (0.45.0). */
+export function EmployeeFields({ form, shadow, trades, sites, companies, users, editing, orgHours }: {
+  form: UseFormReturnType<EmployeeValues>; shadow: boolean; trades: Lookup[]; sites: { id: string; name: string }[]; companies: SupplierLookup[]; users: User[] | undefined;
+  editing: Employee | null; orgHours: WorkingDay[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+            <TextInput data-help="ppl.form.code" label={t('people.code')} disabled={shadow} required {...form.getInputProps('code')} />
+            <TextInput data-help="ppl.form.name" label={t('common.name')} disabled={shadow} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('fullName')} />
+          </SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+            <TextInput label={t('settings.jobTitle')} disabled={shadow} {...form.getInputProps('jobTitle')} />
+            <TextInput label={t('auth.email')} disabled={shadow} {...form.getInputProps('email')} />
+            <TextInput label={t('settings.phone')} disabled={shadow} {...form.getInputProps('phone')} />
+          </SimpleGrid>
+          <MultiSelect data-help="ppl.form.trades" label={t('people.trades')} disabled={shadow} data={trades.map((x) => ({ value: x.id, label: x.name }))} searchable clearable {...form.getInputProps('tradeIds')} />
+          <MultiSelect data-help="ppl.form.sites" label={t('people.sites')} disabled={shadow} description={t('people.sitesHint')} data={sites.map((s) => ({ value: s.id, label: s.name }))} clearable {...form.getInputProps('siteIds')} />
+          <SimpleGrid cols={2}>
+            <NumberInput data-help="ppl.form.rate" label={t('people.hourlyRate')} disabled={shadow} min={0} decimalScale={2} {...form.getInputProps('hourlyRate')} />
+            <NumberInput label={t('people.overtimeRate')} disabled={shadow} min={0} decimalScale={2} {...form.getInputProps('overtimeRate')} />
+          </SimpleGrid>
+          <Group grow align="flex-end">
+            <Switch label={t('people.contractor')} disabled={shadow} {...form.getInputProps('isContractor', { type: 'checkbox' })} />
+            {form.values.isContractor && <TextInput label={t('people.company')} disabled={shadow} {...form.getInputProps('company')} />}
+          </Group>
+          {form.values.isContractor && <Select label={t('people.companyLink')} disabled={shadow} description={t('people.companyLinkHint')} clearable searchable
+            data={[...companies.map((c) => ({ value: c.id, label: c.name })),
+              ...(editing?.companyId && !companies.some((c) => c.id === editing.companyId) ? [{ value: editing.companyId, label: editing.companyName ?? '—' }] : [])]}
+            {...form.getInputProps('companyId')} />}
+          {users && <Select data-help="people.form.login" label={t('people.login')} description={t('people.loginHint')} clearable searchable data={users.filter((u) => !u.isServiceAccount).map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` }))} {...form.getInputProps('userId')} />}
+          <Textarea label={t('common.notes')} disabled={shadow} autosize {...form.getInputProps('notes')} />
+          <Accordion variant="contained" chevronPosition="left">
+            <Accordion.Item value="hours">
+              <Accordion.Control><Text fw={500} fz="sm">{t('hours.person')}</Text></Accordion.Control>
+              <Accordion.Panel>
+                <WorkingHoursEditor disabled={shadow} value={form.values.workingHours} onChange={(v) => form.setFieldValue('workingHours', v)} error={form.errors.workingHours}
+                  inheritLabel={t('hours.useDefault')} inherited={orgHours} />
+              </Accordion.Panel>
+            </Accordion.Item>
+          </Accordion>
+          <Checkbox label={t('common.active')} disabled={shadow} {...form.getInputProps('isActive', { type: 'checkbox' })} />
+    </>
   );
 }
 

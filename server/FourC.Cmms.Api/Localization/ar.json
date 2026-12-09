@@ -2278,5 +2278,8 @@
  "Maps are off.": "الخرائط متوقفة.",
  "Maps aren't set up on this server.": "الخرائط غير مُعدّة على هذا الخادم.",
  "No team member works at this site.": "لا يعمل أي عضو من الفريق في هذا الموقع.",
- "A newer position was saved; this one was not used.": "حُفظ موقع أحدث؛ لم يُستخدم هذا الموقع."
+ "A newer position was saved; this one was not used.": "حُفظ موقع أحدث؛ لم يُستخدم هذا الموقع.",
+ "Changes open in CMX on switch day. Keep working in 4CSQL for now.": "ستُتاح التعديلات في CMX يوم الانتقال. واصل العمل في 4CSQL حالياً.",
+ "This client's data comes from 4CSQL until switch day, so work data can't be changed here. Add it in 4CSQL.": "تأتي بيانات هذا العميل من 4CSQL حتى يوم الانتقال، لذا لا يمكن تعديل بيانات العمل هنا. أضفها في 4CSQL.",
+ "This is a practice copy: nothing is sent to anyone.": "هذه نسخة تدريب: لا يُرسل أي شيء إلى أي أحد."
 }

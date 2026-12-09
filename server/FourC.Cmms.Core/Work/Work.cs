@@ -270,7 +270,7 @@ public class WorkOrderPart : Entity, ITenantOwned, IAuditable
     public Guid? UpdatedById { get; set; }
 }
 
-public class WorkOrderTask : Entity, ITenantOwned
+public class WorkOrderTask : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid WorkOrderId { get; set; }
@@ -310,7 +310,7 @@ public class WorkOrderTask : Entity, ITenantOwned
     public Guid? HazardId { get; set; }
 }
 
-public class WorkOrderLabor : Entity, ITenantOwned, IAuditable
+public class WorkOrderLabor : Entity, ITenantOwned, IAuditable, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid WorkOrderId { get; set; }
@@ -389,7 +389,7 @@ public class WorkOrderComment : Entity, ITenantOwned
 }
 
 /// <summary>Every status transition (legacy WOStatusAudit) — drives response/repair-time KPIs.</summary>
-public class WorkOrderStatusChange : Entity, ITenantOwned
+public class WorkOrderStatusChange : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid WorkOrderId { get; set; }

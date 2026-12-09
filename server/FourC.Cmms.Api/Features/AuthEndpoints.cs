@@ -379,7 +379,12 @@ public static class AuthEndpoints
                 // The technician view is for people linked to an employee record.
                 employeeId = await db.Employees.AsNoTracking().Where(e => e.UserId == user.Id && e.IsActive).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(),
                 tenant = new { tenant.Id, tenant.Name, tenant.Slug, tenant.Settings },
-                subscription = new { state = tenant.State.ToString(), endsOn = tenant.EndsOn, readOnlyUntil = SubscriptionRules.ReadOnlyUntil(tenant.EndsOn), setup = tenant.SetupSince != null },
+                // 0.45.0: shadow (the data is copied from 4CSQL every night), when the last copy ended (read only for a shadow organization) and whether it is a practice copy.
+                subscription = new
+                {
+                    state = tenant.State.ToString(), endsOn = tenant.EndsOn, readOnlyUntil = SubscriptionRules.ReadOnlyUntil(tenant.EndsOn), setup = tenant.SetupSince != null,
+                    shadow = tenant.ShadowSince != null, lastCopyAt = tenant.ShadowSince != null ? await SubscriptionGate.LastCopyAtAsync(db, default) : null, practice = tenant.Practice,
+                },
                 permissions = permissions.Order(),
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles, visibleDashboards), hiddenModules = RoleHomes.Hidden(roles) },

@@ -6,6 +6,7 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Mvc;
@@ -22,10 +23,12 @@ namespace FourC.Cmms.Api.Features;
 public static class LegacyImportEndpoints
 {
     /// <summary>A job in any of these states is still waiting or running.</summary>
-    private static readonly LegacyJobStatus[] Open = LegacyImportRules.OpenStatuses;
+    internal static readonly LegacyJobStatus[] Open = LegacyImportRules.OpenStatuses;
 
     /// <summary>The jobs the section lists, newest first.</summary>
     private const int JobsShown = 20;
+    /// <summary>The syncs the view lists, in a list of their own so nightly syncs never push checks and imports out of <c>jobs</c>; D18 keeps this many.</summary>
+    private const int SyncsShown = 30;
 
     /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
     public static void MapLegacyImportEndpoints(this RouteGroupBuilder console)
@@ -33,6 +36,9 @@ public static class LegacyImportEndpoints
         var imports = console.MapGroup("/clients/{id:guid}/data-import");
         imports.MapGet("", ViewAsync);
         imports.MapGet("/jobs/{jobId:guid}", JobAsync);
+        imports.MapLegacyLinkEndpoints(); // 0.45.0: the live link (GET, PUT, PUT shared, DELETE under /link)
+        imports.MapShadowEndpoints(); // 0.45.0: shadow mode (start, sync now, stop under /shadow)
+        imports.MapPost("/link/test", TestLinkAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         imports.MapPost("/check", CheckAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         imports.MapPost("/import", ImportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         imports.MapPost("/jobs/{jobId:guid}/stop", StopAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
@@ -53,6 +59,8 @@ public static class LegacyImportEndpoints
     private const int MaxLinksAtOnce = 1_000;
 
     private sealed record StartBackupRequest(string? FileName, long Bytes);
+    /// <summary>A check's or an import's source (0.45.0): the live link when <c>fromLink</c>, else the ready backup (also without a body).</summary>
+    private sealed record SourceRequest(bool FromLink);
     private sealed record PartLinksRequest(int[]? Numbers);
     private sealed record CompletePart(int Number, string? ETag);
     private sealed record CompleteBackupRequest(List<CompletePart>? Parts);
@@ -233,10 +241,10 @@ public static class LegacyImportEndpoints
     // ---------------- Checks and imports ----------------
 
     /// <summary>A check or import as the section lists it; <c>report</c> only when one job is asked for.</summary>
-    private sealed record JobView(Guid Id, LegacyJobKind Kind, LegacyJobStatus Status, Guid BackupId, string StartedBy, DateTimeOffset CreatedAt,
+    private sealed record JobView(Guid Id, LegacyJobKind Kind, LegacyJobStatus Status, Guid? BackupId, Guid? LinkId, string StartedBy, DateTimeOffset CreatedAt,
         DateTimeOffset? NotBefore, DateTimeOffset? StartedAt, DateTimeOffset? HeartbeatAt, DateTimeOffset? FinishedAt, string? Stage, int Step, int Steps,
         long Done, long Total, long? MeasuredMb, string? Error, int? Warnings,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegacyReport? Report = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Report = null);
 
     private static readonly JsonSerializerOptions ReportOptions = new(JsonSerializerDefaults.Web); // reads either casing
 
@@ -248,17 +256,25 @@ public static class LegacyImportEndpoints
         catch (JsonException) { return null; }
     }
 
-    private static JobView ViewOf(LegacyImportJob j, bool withReport = false)
+    /// <summary>
+    /// The job as the section lists it. A test of the live link keeps its facts (the server's version, the database's size) as the machine wrote
+    /// them, and only an Owner is shown them; any other job's report is the import's <see cref="LegacyReport"/>.
+    /// </summary>
+    private static JobView ViewOf(LegacyImportJob j, bool withReport = false, bool owner = false)
     {
         var report = ReportOf(j.ReportJson);
-        return new JobView(j.Id, j.Kind, j.Status, j.BackupId, j.StartedBy, j.CreatedAt, j.NotBefore, j.StartedAt, j.HeartbeatAt, j.FinishedAt, j.Stage, j.Step,
-            j.Steps, j.Done, j.Total, j.MeasuredMb, j.Error, report?.Warnings.Count, withReport ? report : null);
+        object? shown = !withReport ? null
+            : j.Kind == LegacyJobKind.TestLink ? (owner ? LegacyLinkEndpoints.FactsOf(j.ReportJson) : null)
+            : report;
+        return new JobView(j.Id, j.Kind, j.Status, j.BackupId, j.LinkId, j.StartedBy, j.CreatedAt, j.NotBefore, j.StartedAt, j.HeartbeatAt, j.FinishedAt, j.Stage, j.Step,
+            j.Steps, j.Done, j.Total, j.MeasuredMb, j.Error, report?.Warnings.Count, shown);
     }
 
     /// <summary>
     /// The Data import section of a client's page, for any operator: the setup stage, the backup (the ready one, else one still being uploaded), the
-    /// newest check of the ready backup, the newest <see cref="JobsShown"/> checks and imports, the database's data size against the limit, the night
-    /// window, and why an import can't start now (<c>importBlocker</c>, the words an Import button shows; null when it can).
+    /// newest check of the ready backup, the newest <see cref="JobsShown"/> checks, imports and link tests (<c>jobs</c>), the newest <see cref="SyncsShown"/> syncs (<c>syncs</c>), the database's data size against the limit, the night
+    /// window, and why an import of the backup can't start now (<c>importBlocker</c>, the words an Import button shows; null when it can; while
+    /// shadow sync is on, D6). 0.45.0: the live link, shadow sync, and the newest check of the link since it was last saved (<c>linkCheck</c>, D5).
     /// </summary>
     private static async Task<IResult> ViewAsync(Guid id, HttpContext http, CancellationToken ct)
     {
@@ -269,24 +285,33 @@ public static class LegacyImportEndpoints
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         var ready = await LegacyImportRules.ReadyBackupAsync(db, ct);
         var backup = ready ?? await db.LegacyBackups.AsNoTracking().Where(b => b.Status == LegacyBackupStatus.Uploading).OrderByDescending(b => b.StartedAt).FirstOrDefaultAsync(ct);
-        var lastCheck = ready is null ? null : await LegacyImportRules.LastCheckAsync(db, ready.Id, ct);
-        var jobs = await db.LegacyImportJobs.AsNoTracking().OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(JobsShown).ToListAsync(ct);
+        var lastCheck = ready is null ? null : await LegacyImportRules.LastCheckAsync(db, new LegacySource(ready.Id, null), null, ct);
+        var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind != LegacyJobKind.Sync).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(JobsShown).ToListAsync(ct);
+        var syncs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Sync).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(SyncsShown).ToListAsync(ct);
         var limitMb = LegacyImportRules.LimitMb(config);
         var window = ImportWindow.From(config);
         var facts = await LegacyImportRules.FactsAsync(db, limitMb, lastCheck, ct);
         var blocker = await db.LegacyImportJobs.AnyAsync(j => Open.Contains(j.Status), ct) ? LegacyImportTexts.AlreadyQueued
+            : t.ShadowSince is not null ? LegacyImportTexts.StopShadowFirst
             : ready is null ? LegacyImportTexts.ChooseBackup
             : LegacyImportRules.CanImport(facts);
+        var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
+        var linkCheck = link is null ? null : await LegacyImportRules.LastCheckAsync(db, new LegacySource(null, link.Id), link.SavedAt, ct);
         return Results.Ok(new
         {
             t.SetupSince, t.WentLiveAt,
             Backup = backup is null ? null : new { backup.Id, backup.FileName, backup.Bytes, backup.Status, backup.UploadedBy, backup.StartedAt, backup.ReadyAt },
             LastCheck = lastCheck is null ? null : ViewOf(lastCheck),
+            LinkCheck = linkCheck is null ? null : ViewOf(linkCheck),
             Jobs = jobs.Select(j => ViewOf(j)),
+            Syncs = syncs.Select(j => ViewOf(j)),
             facts.DatabaseMb, LimitMb = limitMb,
             NightStart = window.Start.ToString("HH:mm", CultureInfo.InvariantCulture), NightEnd = window.End.ToString("HH:mm", CultureInfo.InvariantCulture),
             NightTimeZone = window.TimeZone, LargeMb = window.LargeMb,
             ImportBlocker = blocker,
+            // 0.45.0: the live link (never its details) and whether shadow sync is on, since when and who started it.
+            Link = await LegacyLinkEndpoints.LinkViewAsync(db, link, http.User.HasClaim(OperatorAuth.RoleClaim, nameof(OperatorRole.Owner)), ct),
+            Shadow = t.ShadowSince is { } since ? new { Since = since, StartedBy = link?.ShadowStartedByName } : null,
         });
     }
 
@@ -296,20 +321,35 @@ public static class LegacyImportEndpoints
         await using var db = ClientDb(http.RequestServices, id);
         if (!await ConsoleClientEndpoints.Clients(db).AsNoTracking().AnyAsync(x => x.Id == id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         var job = await db.LegacyImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        return job is null ? OperatorAuth.Problem(LegacyImportTexts.JobNotFound, StatusCodes.Status404NotFound) : Results.Ok(ViewOf(job, withReport: true));
+        return job is null ? OperatorAuth.Problem(LegacyImportTexts.JobNotFound, StatusCodes.Status404NotFound) : Results.Ok(ViewOf(job, withReport: true, owner: http.User.HasClaim(OperatorAuth.RoleClaim, nameof(OperatorRole.Owner))));
     }
 
     /// <summary>
-    /// Queues a check of the client's ready backup (an Owner): the scheduler starts it when it is its turn, at any hour (a check writes nothing to
-    /// the client). Refused while another check or import of the client is waiting or running (409). Logs <c>LegacyCheckQueued</c>.
+    /// Queues a check of the client's ready backup, or of its live link with <c>fromLink</c> (an Owner, 0.45.0): the scheduler starts it when it is
+    /// its turn, at any hour (a check writes nothing to the client). Refused while another check or import of the client is waiting or running (409);
+    /// a check of the backup is refused while shadow sync is on (D6), one of the link when there is none. Logs <c>LegacyCheckQueued</c> (the link's
+    /// id, never its details).
     /// </summary>
-    private static async Task<IResult> CheckAsync(Guid id, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> CheckAsync(Guid id, [FromBody] SourceRequest? req, HttpContext http, CancellationToken ct)
     {
         var sp = http.RequestServices;
         await using var db = ClientDb(sp, id);
         var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct)) return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
+        if (req?.FromLink == true)
+        {
+            var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
+            if (link is null) return OperatorAuth.Problem(LegacyImportTexts.NoLink);
+            var by = await OperatorAuth.CurrentAsync(db, http.User, ct);
+            var check = new LegacyImportJob
+            {
+                TenantId = id, LinkId = link.Id, Kind = LegacyJobKind.Check, Status = LegacyJobStatus.Queued, StartedBy = by.FullName, OperatorId = by.Id,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            return await QueueAsync(db, http, t, by, check, "LegacyCheckQueued", new { jobId = check.Id, linkId = link.Id }, ct);
+        }
+        if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.StopShadowFirst); // D6: while shadow sync is on, the link is the source
         var backup = await LegacyImportRules.ReadyBackupAsync(db, ct);
         if (backup is null) return OperatorAuth.Problem(LegacyImportTexts.BackupNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
@@ -322,12 +362,14 @@ public static class LegacyImportEndpoints
     }
 
     /// <summary>
-    /// Queues an import of the client's ready backup into the client (an Owner), when <see cref="LegacyImportRules.CanImport"/> allows it (400 with its
-    /// words otherwise). A large import (its check measured more than <c>Import:LargeImportMb</c>) waits for the night window (<c>Waiting</c> until
-    /// <c>notBefore</c>); any other is queued at once. Refused while another check or import of the client is waiting or running (409). The machine
-    /// checks the rules again when it starts. Logs <c>LegacyImportQueued</c>.
+    /// Queues an import of the client's ready backup, or of its live link with <c>fromLink</c> (0.45.0), into the client (an Owner), when
+    /// <see cref="LegacyImportRules.CanImport"/> allows it (400 with its words otherwise; from the link, only a check of it since it was last saved
+    /// counts, D5). While shadow sync is on neither is queued (D6): the backup's is told to stop shadow sync, the link's to use Sync now. A large
+    /// import (its check measured more than <c>Import:LargeImportMb</c>) waits for the night window (<c>Waiting</c> until <c>notBefore</c>); any other is
+    /// queued at once. Refused while another check or import of the client is waiting or running (409). The machine checks the rules again when it
+    /// starts. Logs <c>LegacyImportQueued</c>.
     /// </summary>
-    private static async Task<IResult> ImportAsync(Guid id, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> ImportAsync(Guid id, [FromBody] SourceRequest? req, HttpContext http, CancellationToken ct)
     {
         var sp = http.RequestServices;
         var config = sp.GetRequiredService<IConfiguration>();
@@ -335,9 +377,12 @@ public static class LegacyImportEndpoints
         var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct)) return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
+        var fromLink = req?.FromLink == true;
+        if (t.ShadowSince is not null) return OperatorAuth.Problem(fromLink ? LegacyImportTexts.UseSyncNow : LegacyImportTexts.StopShadowFirst); // D6
+        if (fromLink) return await ImportFromLinkAsync(db, http, t, config, ct);
         var backup = await LegacyImportRules.ReadyBackupAsync(db, ct);
         if (backup is null) return OperatorAuth.Problem(LegacyImportTexts.BackupNotFound, StatusCodes.Status404NotFound);
-        var check = await LegacyImportRules.LastCheckAsync(db, backup.Id, ct);
+        var check = await LegacyImportRules.LastCheckAsync(db, new LegacySource(backup.Id, null), null, ct);
         if (LegacyImportRules.CanImport(await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(config), check, ct)) is { } refusal)
             return OperatorAuth.Problem(refusal);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
@@ -353,10 +398,66 @@ public static class LegacyImportEndpoints
     }
 
     /// <summary>
+    /// An import of the client's live link (<see cref="ImportAsync"/> with <c>fromLink</c>): it needs a check of the link that passed since the link was
+    /// last saved (D5). With <paramref name="startShadow"/> (Start shadow sync, <see cref="ShadowEndpoints"/>; <paramref name="t"/> is then a tracked
+    /// row) the same import is the first copy of shadow mode: the same save also puts the client in shadow sync and records who started it, and the
+    /// operator log says <c>ShadowSyncStarted</c> in place of <c>LegacyImportQueued</c>.
+    /// </summary>
+    internal static async Task<IResult> ImportFromLinkAsync(CmmsDbContext db, HttpContext http, Tenant t, IConfiguration config, CancellationToken ct, bool startShadow = false)
+    {
+        var link = startShadow ? await db.LegacyLinks.FirstOrDefaultAsync(ct) : await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (link is null) return OperatorAuth.Problem(LegacyImportTexts.NoLink);
+        var source = new LegacySource(null, link.Id);
+        var check = await LegacyImportRules.LastCheckAsync(db, source, link.SavedAt, ct);
+        if (LegacyImportRules.CanImport(await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(config), check, ct), source) is { } refusal)
+            return OperatorAuth.Problem(refusal);
+        // Start shadow sync asks this last (the other callers asked it first, in ImportAsync): a client with no link or an unchecked one hears that, not a 409.
+        if (startShadow && await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct))
+            return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var now = DateTimeOffset.UtcNow;
+        var notBefore = LegacyImportRules.NextStart(now, check!.MeasuredMb, ImportWindow.From(config));
+        var job = new LegacyImportJob
+        {
+            TenantId = t.Id, LinkId = link.Id, Kind = LegacyJobKind.Import, Status = notBefore > now ? LegacyJobStatus.Waiting : LegacyJobStatus.Queued,
+            NotBefore = notBefore, StartedBy = me.FullName, OperatorId = me.Id, CreatedAt = now,
+        };
+        if (!startShadow) return await QueueAsync(db, http, t, me, job, "LegacyImportQueued", new { jobId = job.Id, linkId = link.Id, measuredMb = check.MeasuredMb, notBefore }, ct);
+        t.ShadowSince = now;
+        link.ShadowStartedById = me.Id;
+        link.ShadowStartedByName = me.FullName;
+        var queued = await QueueAsync(db, http, t, me, job, "ShadowSyncStarted", new { jobId = job.Id, linkId = link.Id, measuredMb = check.MeasuredMb, notBefore }, ct);
+        SubscriptionGate.Invalidate(http.RequestServices.GetRequiredService<IMemoryCache>(), t.Id); // the gate forgets what it knew at once
+        return queued;
+    }
+
+    /// <summary>
+    /// Queues a test of the client's live link (an Owner, 0.45.0): the machine opens it, checks its login can only read (D13) and reports what the server
+    /// and the database are (<see cref="LinkFacts"/>), reading none of the client's data. Refused when there is no link (400) and while another check
+    /// or import of the client is waiting or running (409). Logs <c>LegacyLinkTested</c> (the link's id, never its details).
+    /// </summary>
+    private static async Task<IResult> TestLinkAsync(Guid id, HttpContext http, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        if (await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct)) return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
+        var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (link is null) return OperatorAuth.Problem(LegacyImportTexts.NoLink);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var job = new LegacyImportJob
+        {
+            TenantId = id, LinkId = link.Id, Kind = LegacyJobKind.TestLink, Status = LegacyJobStatus.Queued, StartedBy = me.FullName, OperatorId = me.Id,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        return await QueueAsync(db, http, t, me, job, "LegacyLinkTested", new { jobId = job.Id, linkId = link.Id }, ct);
+    }
+
+    /// <summary>
     /// Saves a queued job with its operator log line, under the client's row lock (a client whose deletion started takes none: 404). Of two requests
     /// queuing at once, the second meets the one-open-job index and is told so (409). Wakes the scheduler.
     /// </summary>
-    private static async Task<IResult> QueueAsync(CmmsDbContext db, HttpContext http, Tenant t, ConsoleOperator me, LegacyImportJob job, string action, object changes,
+    internal static async Task<IResult> QueueAsync(CmmsDbContext db, HttpContext http, Tenant t, ConsoleOperator me, LegacyImportJob job, string action, object changes,
         CancellationToken ct)
     {
         db.LegacyImportJobs.Add(job);
@@ -410,6 +511,57 @@ public static class LegacyImportEndpoints
         new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
 
     /// <summary>
+    /// Go live's part of the live link (0.45.0), in two halves so nothing irreversible happens before Go live is saved and nothing is left without
+    /// an owner after it. <see cref="StageLinkEnd"/> runs before the save and only reads: who shared the link. The link row stays in Go live's save.
+    /// <see cref="FinishLinkEndAsync"/> runs after it, in one guarded block: stop the waiting syncs, delete the secret and the sharers' rows
+    /// (<see cref="LegacyLinkRemoval"/>, D4), then remove the owner's row and log <c>LegacyLinkRemoved</c> (reason "Go live") in a second save. If any
+    /// step throws, the owner's row stays (so <c>DELETE /link</c>, allowed now that shadow sync is off, or the client's deletion, finishes it) and
+    /// <c>LegacyLinkRemoveFailed</c> is logged. Go live stays applied either way. A client without a link has nothing to do.
+    /// </summary>
+    private sealed record LinkEnd(Guid LinkId, string SecretName, bool OwnsSecret, List<(Guid Id, string Name)> Sharers);
+
+    private static async Task<LinkEnd?> StageLinkEnd(CmmsDbContext db, Tenant t, CancellationToken ct)
+    {
+        var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (link is null) return null;
+        var owns = link.SharedFromTenantId is null;
+        return new LinkEnd(link.Id, link.SecretName, owns, owns ? await LegacyLinkRemoval.SharersOfAsync(db, t.Id, ct) : new());
+    }
+
+    private static async Task FinishLinkEndAsync(IServiceProvider sp, ConsoleOperator me, Tenant t, LinkEnd? end, DateTimeOffset now, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = ClientDb(sp, t.Id);
+            await db.LegacyImportJobs.Where(j => j.Kind == LegacyJobKind.Sync && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting))
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, now), ct);
+            if (end is null) return;
+            if (end.OwnsSecret) await LegacyLinkRemoval.DeleteSecretAndSharersAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), t.Id, end.SecretName, ct);
+            await db.LegacyLinks.Where(l => l.Id == end.LinkId).ExecuteDeleteAsync(ct);
+            OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", t.Id, t.Name,
+                new { reason = "Go live", alsoRemovedFor = end.Sharers.Count == 0 ? null : end.Sharers.Select(x => x.Name).ToList() });
+            foreach (var (sharerId, sharerName) in end.Sharers)
+                OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", sharerId, sharerName, new { because = "the link it used was removed (Go live)", ownerId = t.Id, ownerName = t.Name });
+            await ConsoleClientEndpoints.SavedAsync(db, t.Id, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("GoLive")
+                .LogError(ex, "Go live of {ClientId} is saved, but its link could not be removed; DELETE /link finishes it", t.Id);
+            try
+            {
+                await using var db = ClientDb(sp, t.Id);
+                OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoveFailed", t.Id, t.Name, new { reason = "Go live", error = ex.GetType().Name });
+                await ConsoleClientEndpoints.SavedAsync(db, t.Id, ct);
+            }
+            catch (Exception logEx) when (logEx is not OperationCanceledException)
+            {
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("GoLive").LogError(logEx, "The operator log line for the failed link removal of {ClientId} was not saved", t.Id);
+            }
+        }
+    }
+
+    /// <summary>
     /// Ends the client's setup stage for good (an Owner, after the console's confirmation). Refused while a check or import is still
     /// waiting or running. The client's people can change things from now on and 4CSQL imports are closed. Each PM schedule that
     /// fell due during setup is moved to its last occurrence on or before today, so the next hourly PM run makes one work order for it,
@@ -427,12 +579,16 @@ public static class LegacyImportEndpoints
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         t.WentLiveAt = now;
         t.SetupSince = null;
+        t.ShadowSince = null; // 0.45.0: shadow sync ends with the setup stage
         AuditLog.Event(db, "Organization", id, "WentLive", new { setupSince = since, wentLiveAt = now });
         OperatorLog.Add(db, me.FullName, me.Id, "WentLive", id, t.Name, new { setupSince = since, wentLiveAt = now });
+        var linkEnd = await StageLinkEnd(db, t, ct);
         // The schedules, the stage change and both log lines are saved together, once, under the client's row lock (a deletion that started
         // meanwhile stops all of it); the generator's own "today" (UTC), as for a resumed organization.
         var moved = await PmGenerator.LeaveOneDueAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct, save: false);
         if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
+        await FinishLinkEndAsync(sp, me, t, linkEnd, now, ct); // only now, and it never throws: Go live is saved either way
         SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
         return Results.Ok(new { ok = true, wentLiveAt = now, schedulesMoved = moved.Count });
     }

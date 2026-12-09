@@ -107,6 +107,11 @@ public sealed class ClientDeletionWorker(IServiceScopeFactory scopes, IConfigura
         await using (var announcing = PlatformDb(sp))
             await LegacyImportScheduler.AnnounceEndedAsync(sp, announcing, config, log, DateTimeOffset.UtcNow, d.ClientId, d.ClientName, ct);
 
+        // 0b. The client's live 4CSQL link (0.45.0): its own secret is deleted, with the rows of the practice copies that shared it, before the rows
+        // go (a copy's row would otherwise outlive the secret it names). A client that only shares leaves the owner's secret alone. A secret that
+        // is already gone is no error, so a run that stopped after this step can run again.
+        await LegacyLinkRemoval.OfDeletedClientAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), d.ClientId, ct);
+
         // 1. The rows, a batch at a time, then the organization's row; the record counts them as they go (for the Deletions list).
         await OrganizationEraser.EraseInBatchesAsync(db, d.ClientId, BatchSize,
             n => db.ClientDeletions.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.RowsDeleted, x => x.RowsDeleted + n), ct), ct);

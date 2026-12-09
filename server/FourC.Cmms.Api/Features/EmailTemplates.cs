@@ -213,6 +213,16 @@ public static class EmailTemplates
         return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", system: true);
     }
 
+    /// <summary>
+    /// A client's shadow sync has failed twice in a row (0.45.0, D17): to the operator who started it, once for each streak, a platform e-mail, always
+    /// English. <paramref name="error"/> is the failed sync's own error, one of the fixed words the machine puts there (never SQL Server's own, and never
+    /// the link's server, login or password); at most 300 characters are quoted anyway.
+    /// </summary>
+    public static EmailContent ShadowSyncFailing(string client, string? error, string consoleUrl) => Layout("CMX", $"4CSQL shadow sync is failing: {client}",
+        $"The nightly copy from 4CSQL into {client} has failed twice in a row",
+        [("Client", client), ("Reason", error is { Length: > 300 } ? error[..299] + "…" : error)],
+        "Its people still see the last good copy. Open the client, fix the cause, then press Sync now.", consoleUrl, "Open the client", system: true);
+
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,
         ok ? (import ? $"Import finished: {fileName}" : $"Check finished: {fileName}") : (import ? $"Import failed: {fileName}" : $"Check failed: {fileName}"),

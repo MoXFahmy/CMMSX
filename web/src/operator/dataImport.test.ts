@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AlreadyLive, AlreadyQueued, CheckFirst, ChooseBackup, HasWorkData, NotWritable, backupLine, checkLine, countRows, importBlocker, isOpen, jobLine, nightNote, warningsFile, warningsShown,
-  type DataImportView, type LegacyJob,
+  COMPARISON_KEYS, LinkNotChecked, UseSyncNow, canStartShadow, comparisonRows, goLiveWarning, heldLines, kindWord, linkFormProblem, linkImportBlocker, syncJobs, submitLink,
+  type DataImportView, type LegacyJob, type LegacyJobDetail, type LegacyLinkView,
 } from './dataImport';
 
 const TZ = 'Africa/Cairo';
@@ -107,5 +108,153 @@ describe('the report', () => {
     expect(warningsShown(report.warnings)).toHaveLength(200);
     expect(warningsFile(report.warnings).split('\n')).toHaveLength(250);
     expect(warningsFile(report.warnings).startsWith('Warning 1\n')).toBe(true);
+  });
+});
+
+// ---- Live link and shadow sync (0.45.0) ----
+type Report = NonNullable<LegacyJobDetail['report']>;
+const KEYS = ['sites', 'locations', 'assets', 'people', 'requests', 'workOrders', 'openWorkOrders', 'pmSchedules', 'parts', 'stockOnHand', 'suppliers', 'purchaseOrders'];
+const rowsOf = (differ: string[] = []) => KEYS.map((key) => ({ key, source: 10, cmx: differ.includes(key) ? 9 : 10, matches: !differ.includes(key) }));
+const reportWith = (over: Partial<Report> = {}): Report => ({ counts: {}, warnings: [], legacyVersion: null, seconds: 1, comparison: rowsOf(), ...over });
+const linkOf = (over: Partial<LegacyLinkView> = {}): LegacyLinkView => ({ saved: true, savedAt: '2026-12-08T10:00:00Z', savedBy: 'Mohamed', sharedFrom: null, lastTest: null, lastUsedAt: null, ...over });
+const linkCheck = (over: Partial<LegacyJob> = {}): LegacyJob => job({ id: 'lc', kind: 'Check', status: 'Done', backupId: null, linkId: 'l1', createdAt: '2026-12-08T11:00:00Z', ...over });
+const syncJob = (over: Partial<LegacyJobDetail> = {}): LegacyJobDetail => ({ ...job({ id: 's1', kind: 'Sync', status: 'Done', backupId: null, linkId: 'l1', startedBy: 'Nightly sync', createdAt: '2026-12-09T20:00:00Z' }), ...over });
+
+describe('comparisonRows', () => {
+  it('keeps the 12 keys in their fixed order with English labels, whatever order the report has them in', () => {
+    const shuffled = reportWith({ comparison: [...rowsOf()].reverse() });
+    const rows = comparisonRows(shuffled);
+    expect(rows.map((r) => r.key)).toEqual(KEYS);
+    expect(COMPARISON_KEYS).toEqual(KEYS);
+    expect(rows.map((r) => r.label)).toEqual(['Sites', 'Locations', 'Assets', 'People', 'Work requests', 'Work orders', 'Open work orders', 'PM schedules', 'Parts', 'Stock on hand', 'Suppliers', 'Purchase orders']);
+    expect(rows[0]).toEqual({ key: 'sites', label: 'Sites', source: 10, cmx: 10, matches: true });
+  });
+  it('is empty for a report without a comparison (an import before 0.45.0)', () => {
+    expect(comparisonRows({ ...reportWith(), comparison: undefined })).toEqual([]);
+  });
+});
+
+describe('heldLines', () => {
+  it('words each reason and says how many were not removed', () => {
+    const held = [
+      { kind: 'Requests', wouldRemove: 15, reason: 'empty' }, { kind: 'Assets', wouldRemove: 3, reason: 'skipped' },
+      { kind: 'Parts', wouldRemove: 40, reason: 'tooMany' }, { kind: 'Suppliers', wouldRemove: 2, reason: 'inUse' },
+    ];
+    expect(heldLines(reportWith({ held }))).toEqual([
+      "Requests: 15 not removed (4CSQL returned none)", "Assets: 3 not removed (4CSQL couldn't be read)",
+      'Parts: 40 not removed (more than 10 % at once)', 'Suppliers: 2 not removed (other records still use them)',
+    ]);
+  });
+  it('is empty when nothing was held back', () => {
+    expect(heldLines(reportWith())).toEqual([]);
+    expect(heldLines(reportWith({ held: [] }))).toEqual([]);
+  });
+});
+
+describe('goLiveWarning', () => {
+  const view = (syncs: LegacyJobDetail[]) => ({ syncs });
+  it('is null when only the stock differs', () => {
+    expect(goLiveWarning(view([syncJob({ report: reportWith({ comparison: rowsOf(['stockOnHand']) }) })]))).toBeNull();
+  });
+  it('names the rows that differ, in the fixed order', () => {
+    expect(goLiveWarning(view([syncJob({ report: reportWith({ comparison: rowsOf(['assets', 'requests', 'stockOnHand']) }) })])))
+      .toBe("The last sync's comparison differs on: Assets, Work requests.");
+  });
+  it('is null when the last sync matches, and when there is no finished sync or no report', () => {
+    expect(goLiveWarning(view([syncJob({ report: reportWith() })]))).toBeNull();
+    expect(goLiveWarning(view([]))).toBeNull();
+    expect(goLiveWarning(view([syncJob({ report: undefined })]))).toBeNull();
+    expect(goLiveWarning(view([syncJob({ status: 'Failed', report: reportWith({ comparison: rowsOf(['assets']) }) })]))).toBeNull();
+  });
+  it('reads the newest Done sync, not an older one or a failed newer one', () => {
+    const older = syncJob({ id: 's0', createdAt: '2026-12-08T20:00:00Z', report: reportWith({ comparison: rowsOf(['parts']) }) });
+    const newer = syncJob({ id: 's1', createdAt: '2026-12-09T20:00:00Z', report: reportWith() });
+    const failed = syncJob({ id: 's2', status: 'Failed', createdAt: '2026-12-10T20:00:00Z', report: undefined });
+    expect(goLiveWarning(view([failed, newer, older]))).toBeNull();
+    expect(goLiveWarning(view([failed, older]))).toBe("The last sync's comparison differs on: Parts.");
+  });
+});
+
+describe('canStartShadow', () => {
+  const v = (over: Partial<DataImportView> = {}): DataImportView => view({ link: linkOf(), linkCheck: linkCheck(), shadow: null, ...over });
+  it('needs a Done check of the link made after the link was saved', () => {
+    expect(canStartShadow(v())).toBe(true);
+    expect(canStartShadow(v({ linkCheck: null }))).toBe(false);
+    expect(canStartShadow(v({ linkCheck: linkCheck({ createdAt: '2026-12-08T09:00:00Z' }) }))).toBe(false); // before savedAt
+    expect(canStartShadow(v({ linkCheck: linkCheck({ status: 'Failed' }) }))).toBe(false);
+    expect(canStartShadow(v({ linkCheck: linkCheck({ status: 'Running' }) }))).toBe(false);
+  });
+  it('is false without a link of its own, while on, or while a job is open', () => {
+    expect(canStartShadow(v({ link: linkOf({ saved: false }) }))).toBe(false);
+    expect(canStartShadow(v({ link: linkOf({ sharedFrom: { id: 'x', name: 'MEG' } }) }))).toBe(false);
+    expect(canStartShadow(v({ shadow: { since: '2026-12-09T00:00:00Z', startedBy: 'Mohamed' } }))).toBe(false);
+    expect(canStartShadow(v({ jobs: [job({ status: 'Running' })] }))).toBe(false);
+    expect(canStartShadow(v({ syncs: [syncJob({ status: 'Running' })] }))).toBe(false);
+    expect(canStartShadow(v({ wentLiveAt: '2026-12-09T00:00:00Z' }))).toBe(false);
+  });
+});
+
+describe('the live link source', () => {
+  it('asks for a check of the link first, and says Use Sync now while shadow sync is on', () => {
+    const v = (over: Partial<DataImportView> = {}) => view({ link: linkOf(), linkCheck: linkCheck(), importBlocker: ChooseBackup, ...over });
+    expect(linkImportBlocker(v())).toBeNull(); // the backup's own blocker (no backup) is not the link's
+    expect(linkImportBlocker(v({ linkCheck: null, importBlocker: CheckFirst }))).toBe(LinkNotChecked);
+    expect(linkImportBlocker(v({ shadow: { since: '2026-12-09T00:00:00Z', startedBy: 'M' } }))).toBe(UseSyncNow);
+    expect(linkImportBlocker(v({ importBlocker: AlreadyQueued }))).toBe(AlreadyQueued);
+  });
+  it('lists the syncs newest first, at most 30, and words every kind of job', () => {
+    const many = Array.from({ length: 35 }, (_, i) => syncJob({ id: `s${i}`, createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString() }));
+    const listed = syncJobs({ syncs: many });
+    expect(listed).toHaveLength(30);
+    expect(listed[0].id).toBe('s34');
+    expect(kindWord(syncJob())).toBe('4CSQL sync');
+    expect(kindWord(job({ kind: 'TestLink' }))).toBe('Link test');
+    expect(kindWord(linkCheck())).toBe('4CSQL check (live link)');
+    expect(jobLine(syncJob(), new Date(), TZ)).toBe('Synced');
+    expect(jobLine(job({ kind: 'TestLink', status: 'Done' }), new Date(), TZ)).toBe('The link works');
+  });
+  it('checks the form before asking, with the server\'s own words, and wants the password every time', () => {
+    const ok = { server: 'db.example', port: '1433', database: 'FourC', login: 'reader', password: 'x' };
+    expect(linkFormProblem(ok)).toBeNull();
+    expect(linkFormProblem({ ...ok, server: ' ' })).toBe("Enter the 4CSQL server's address (up to 253 characters).");
+    expect(linkFormProblem({ ...ok, port: '70000' })).toBe("Enter the port, from 1 to 65535 (1433 when it isn't changed).");
+    expect(linkFormProblem({ ...ok, database: '' })).toBe("Enter the database's name (up to 128 characters).");
+    expect(linkFormProblem({ ...ok, login: '' })).toBe('Enter the login (up to 128 characters).');
+    expect(linkFormProblem({ ...ok, password: '' })).toBe('Enter the password (up to 128 characters).');
+  });
+  it('mirrors the server\'s refusal texts character for character', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../../server/FourC.Cmms.Api/Features/Migration/LegacyImportTexts.cs', import.meta.url), 'utf8');
+    const mirror = await import('./dataImport');
+    const text = (name: string) => src.match(new RegExp(`const string ${name} =\\s*"((?:[^"\\\\]|\\\\.)*)"`))?.[1].replace(/\\"/g, '"');
+    for (const [c, server] of Object.entries({
+      StopShadowFirst: 'StopShadowFirst', UseSyncNow: 'UseSyncNow', NoLink: 'NoLink', NotShadow: 'NotShadow', ShadowAlready: 'ShadowAlready', PracticeNoShadow: 'PracticeNoShadow',
+      LinkNotChecked: 'LinkNotChecked', NeedsPractice: 'NeedsPractice', NoOwnLink: 'NoOwnLink', LinkFromSelf: 'LinkFromSelf', LinkChangedMeanwhile: 'LinkChangedMeanwhile',
+      EnterServer: 'EnterServer', EnterPort: 'EnterPort', EnterDatabase: 'EnterDatabase', EnterLogin: 'EnterLogin', EnterPassword: 'EnterPassword',
+      LinkUnreachable: 'LinkUnreachable', LinkLoginFailed: 'LinkLoginFailed', LinkTls: 'LinkTls', LinkCanWrite: 'LinkCanWrite', LinkGone: 'LinkGone',
+    })) {
+      expect(text(server), server).toBeTruthy();
+      expect((mirror as Record<string, unknown>)[c], c).toBe(text(server));
+    }
+  });
+});
+
+describe('submitLink (what the link form keeps after Save)', () => {
+  const typed = { server: 'db.example', port: '1433', database: 'FourCDB', login: 'sa', password: 'p' };
+  const NEW = { server: '', port: '1433', database: '', login: '', password: '' };
+  it('keeps every typed value when the server refuses the save', async () => {
+    const r = await submitLink(typed, async () => false);
+    expect(r).toEqual({ problem: null, form: typed });
+  });
+  it('clears the form once the save worked', async () => {
+    const r = await submitLink(typed, async () => true);
+    expect(r).toEqual({ problem: null, form: NEW });
+  });
+  it('keeps the form and sends nothing when a field is missing', async () => {
+    let sent = false;
+    const r = await submitLink({ ...typed, password: '' }, async () => { sent = true; return true; });
+    expect(sent).toBe(false);
+    expect(r.problem).not.toBeNull();
+    expect(r.form.server).toBe('db.example');
   });
 });

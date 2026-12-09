@@ -99,7 +99,7 @@ public static class AuditScope
         typeof(PasswordLink), typeof(FourC.Cmms.Core.Platform.UsageDay), typeof(FourC.Cmms.Core.Platform.OrganizationExport), typeof(FourC.Cmms.Core.Platform.Operator),
         typeof(FourC.Cmms.Core.Platform.OperatorSession), typeof(FourC.Cmms.Core.Platform.OperatorLogEntry), typeof(FourC.Cmms.Core.Platform.ClientDeletion),
         // 0.29.7: the console's 4CSQL backups and check/import jobs (the operator log records what operators did with them).
-        typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob),
+        typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob), typeof(FourC.Cmms.Core.Imports.LegacyLink),
         // 0.30.1
         typeof(FourC.Cmms.Core.Platform.SupportVisit),
         // 0.37.0: the health trace and its daily history (an AssetLink is recorded: it is a TenantEntity).

@@ -11,6 +11,10 @@ Both run the same importer. It works with 4CSQL 6.6x – 6.108 schemas (it reads
 and columns may be missing). It has been run end to end against three customer databases on **4CSQL 6.108.1.1**, from the command
 line and from the console; see *Results* below.
 
+**From a live link (0.45.0).** For a client that keeps working in 4CSQL for weeks or months first, CMX can read the client's **live** 4CSQL
+database over a private network with a read-only login, and keep its copy in step every night until switch day. That is a third way, and
+it has its own runbook: [SHADOW_SYNC.md](SHADOW_SYNC.md). It brings records deleted in 4CSQL across too, which the backup path below does not.
+
 What the importer does with each 4CSQL table is under [Mapping](#mapping). The screens themselves are described in
 [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#data-import).
 
@@ -302,8 +306,9 @@ MEG's 46 warnings were: 20 × "Part N: 4CSQL balance … but its transactions ad
 - *This backup file holds N backups; the newest full backup (taken …) was used. Differential or log backups after it in the file
   were not applied (M): send a full backup taken after the last change.* — only full backups are restored, so the changes in the
   later backups are missing. Ask the client for a fresh full backup and check it again.
-- *Legacy query skipped, treated as empty: …* — an optional table or column is missing in this 4CSQL version, or a
-  query failed (a timeout would show here too). Check it is expected.
+- *Legacy query of {table} skipped, treated as empty (SQL error N)* — an optional table or column is missing in this 4CSQL version
+  (208: no such table, 207: no such column), or a query failed (-2: a timeout; 916, 229, 230: the login may not read it). Check it is
+  expected. Since 0.45.0 the line gives SQL Server's error number, never its words (they can name the login or the database).
 
 ## Not yet imported
 

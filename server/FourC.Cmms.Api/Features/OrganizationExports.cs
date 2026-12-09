@@ -79,12 +79,13 @@ public static class OrganizationExports
     /// while the ids went out), and (0.29.7) CWorks' own
     /// records of moving the client's data from 4CSQL: its checks and imports (a check's report never reaches the client; the rows carry operator
     /// ids, the machine's task, raw errors) and its uploaded backups (storage keys, upload ids), and (0.30.1) the support visits (CWorks' operators' names and sessions; the client's own
-    /// activity log carries the visits), and (0.38.0) the recommended stock levels, which are worked out again and are not history. The hidden support account's row is left out of <c>AppUser.json</c> too. A deletion still removes them: they stay in
+    /// activity log carries the visits), and (0.38.0) the recommended stock levels, which are worked out again and are not history, and (0.45.0) the live 4CSQL link (its row names the secret that holds the server, login
+    /// and password: the link is never exported). The hidden support account's row is left out of <c>AppUser.json</c> too. A deletion still removes them: they stay in
     /// <see cref="OrganizationTables.Discover"/>.
     /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
         [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(KnownDevice), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
-            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(SupportVisit),
+            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(LegacyLink), typeof(SupportVisit),
             typeof(OutboundEmailAttachment), // report files sent by e-mail: the e-mail line is exported, its file is not
             typeof(FourC.Cmms.Core.Inventory.StockRecommendation)]; // 0.38.0: recalculated, not history (changes to levels and their lines are exported)
 

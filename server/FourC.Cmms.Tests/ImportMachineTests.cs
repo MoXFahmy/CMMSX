@@ -43,13 +43,20 @@ public sealed class ImportMachineFixture : ApiFixture
     /// <summary>Fails the machine's live connection on demand, as a database that is down does.</summary>
     public LiveOutage Outage { get; } = new();
 
+    /// <summary>Everything the app and the machine log (0.45.0: the link tests look for what must never be there).</summary>
+    public CapturedLogs Logs { get; } = new();
+
     protected override void Configure(IWebHostBuilder b)
     {
         b.UseSetting("Import:MachineSql", Sql);
         b.UseSetting("Import:WorkDir", WorkDir);
         b.UseSetting("Import:SqlWorkDir", SqlDir ?? WorkDir);
         b.UseSetting("Import:HeartbeatSeconds", "1"); // the tests watch beats happen while a job runs
-        b.ConfigureTestServices(s => s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage));
+        b.ConfigureTestServices(s =>
+        {
+            s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage);
+            s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
+        });
     }
 
     private Task<byte[]>? _synthetic, _empty, _severalSets;
@@ -506,11 +513,11 @@ public class ImportMachineTests(ImportMachineFixture fx) : IClassFixture<ImportM
         Assert.True(row.Status == LegacyJobStatus.Done, $"{row.Status}: {row.Error}");
         Assert.Null(row.Error);
         Assert.NotNull(row.FinishedAt);
-        Assert.Equal((LegacyJobStatus.Running, 12), (reading!.Status, reading.Steps));
+        Assert.Equal((LegacyJobStatus.Running, 13), (reading!.Status, reading.Steps));
         // Its own last stage (step 0), or the import's first if a 30-second beat came in between.
         Assert.Contains((reading.Stage!, reading.Step), new[] { (ImportMachineWork.PrepareStage, 0), (LegacyImporter.Stages[0], 1) });
         Assert.True(reading.HeartbeatAt >= row.StartedAt, $"beat {reading.HeartbeatAt:O}, started {row.StartedAt:O}");
-        Assert.Equal(("Lists", 12, 12), (row.Stage, row.Step, row.Steps));
+        Assert.Equal(("Lists", 12, 13), (row.Stage, row.Step, row.Steps)); // a check is no mirror sync: it ends before the Remove stage
         Assert.True(row.MeasuredMb > 0, $"measured {row.MeasuredMb} MB");
         var report = JsonSerializer.Deserialize<LegacyReport>(row.ReportJson!)!;
         Assert.Equal(120, report.Counts["Asset"].Created);
@@ -520,8 +527,8 @@ public class ImportMachineTests(ImportMachineFixture fx) : IClassFixture<ImportM
         // Nothing reached the live database but the job's own row.
         Assert.Equal(before, await LiveAsync());
         Assert.Equal((0, 0, 0), await ClientRowsAsync(client));
-        // It went through the machine's own stages, then every stage of the import.
-        Assert.Equal([ImportMachineWork.DownloadStage, ImportMachineWork.RestoreStage, ImportMachineWork.PrepareStage, .. LegacyImporter.Stages], stages);
+        // It went through the machine's own stages, then every stage of the import but a mirror sync's last one.
+        Assert.Equal([ImportMachineWork.DownloadStage, ImportMachineWork.RestoreStage, ImportMachineWork.PrepareStage, .. LegacyImporter.Stages.SkipLast(1)], stages);
     }
 
     [SkippableFact]

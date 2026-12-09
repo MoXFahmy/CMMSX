@@ -65,6 +65,7 @@ public static class ConsoleClientEndpoints
         DateOnly? StartsOn, DateOnly? EndsOn, string? Notes, string? AdminName, string? AdminEmail);
     public sealed record PlanRequest(PlanKind? Kind, int? OfficeUserLimit, int? TechnicianLimit, DateOnly? StartsOn, DateOnly? EndsOn, string? Notes);
     public sealed record SuspendRequest(string? Reason);
+    public sealed record PracticeRequest(bool? Practice);
     public sealed record ReactivateRequest(string? Reason, DateOnly? EndsOn, bool NoEnd);
     public sealed record DeleteClientRequest(string? ConfirmName, string? SkipExportReason);
     public sealed record OpenClientInput(string? Reason);
@@ -77,6 +78,7 @@ public static class ConsoleClientEndpoints
         clients.MapPost("", CreateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapGet("/{id:guid}", PageAsync);
         clients.MapPut("/{id:guid}/plan", PlanAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPut("/{id:guid}/practice", PracticeAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/suspend", SuspendAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/reactivate", ReactivateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/resend-invite", ResendInviteAsync);
@@ -159,7 +161,7 @@ public static class ConsoleClientEndpoints
             .Select(v => new { v.OperatorName, v.StartedAt, v.EndedAt, v.EndedHow, v.Reason }).ToListAsync(ct);
         return Results.Ok(new
         {
-            t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt, t.SetupSince, t.WentLiveAt,
+            t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt, t.SetupSince, t.WentLiveAt, t.Practice,
             ReadOnlyUntil = t.Kind == PlanKind.Internal ? null : SubscriptionRules.ReadOnlyUntil(t.EndsOn), DeletionDueOn = SubscriptionRules.DeletionDueOn(t.SuspendedOn),
             OfficeLimit = t.OfficeUserLimit, TechnicianLimit = t.TechnicianLimit, Usage = usage, Admins = admins, History = history, Exports = exports, Log = log,
             Visits = visits,
@@ -353,6 +355,35 @@ public static class ConsoleClientEndpoints
         }
         var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
         return Results.Ok(new { ok = true, state });
+    }
+
+    // ---------------- Practice copy ----------------
+
+    public const string PracticeNeedsAnswer = "Say whether this client is a practice copy.";
+    public const string ShadowNoPractice = "A client in shadow sync can't be a practice copy.";
+
+    /// <summary>
+    /// Marks the client as a practice copy, or not (an Owner; <c>{ practice }</c>, D20): a practice copy sends no e-mail, no push and no order to a
+    /// supplier, and is otherwise a normal organization. Refused for a client in shadow sync (400). Saying what already is changes nothing and logs
+    /// nothing. Logs <c>PracticeMarked</c> or <c>PracticeUnmarked</c>, and the gate forgets the client at once.
+    /// </summary>
+    private static async Task<IResult> PracticeAsync(Guid id, PracticeRequest? req, HttpContext http, CancellationToken ct)
+    {
+        if (req?.Practice is not { } practice) return OperatorAuth.Problem(PracticeNeedsAnswer);
+        var sp = http.RequestServices;
+        await using var db = ClientDb(sp, id);
+        var t = await Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (practice && t.ShadowSince is not null) return OperatorAuth.Problem(ShadowNoPractice);
+        if (t.Practice != practice)
+        {
+            var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+            t.Practice = practice;
+            OperatorLog.Add(db, me.FullName, me.Id, practice ? "PracticeMarked" : "PracticeUnmarked", id, t.Name);
+            if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+            SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
+        }
+        return Results.Ok(new { ok = true, practice });
     }
 
     // ---------------- Suspending and reactivating ----------------

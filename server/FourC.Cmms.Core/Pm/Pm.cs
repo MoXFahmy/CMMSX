@@ -224,7 +224,7 @@ public class Meter : TenantEntity
     public bool IsActive { get; set; } = true;
 }
 
-public class MeterReading : Entity, ITenantOwned
+public class MeterReading : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid MeterId { get; set; }

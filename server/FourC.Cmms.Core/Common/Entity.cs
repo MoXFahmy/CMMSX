@@ -26,8 +26,14 @@ public interface ISoftDeletable
     DateTimeOffset? DeletedAt { get; set; }
 }
 
+/// <summary>A record that can come from a legacy 4CSQL database: <see cref="LegacyRef"/> is its source row's key (0.45.0: mirror mode reads it).</summary>
+public interface ILegacyKeyed
+{
+    string? LegacyRef { get; }
+}
+
 /// <summary>Standard tenant-scoped business record: audited, soft-deletable, optimistic concurrency.</summary>
-public abstract class TenantEntity : Entity, ITenantOwned, IAuditable, ISoftDeletable
+public abstract class TenantEntity : Entity, ITenantOwned, IAuditable, ISoftDeletable, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

@@ -114,6 +114,80 @@ The 123 desktop guides of this release, all new, by group:
   patch.
 - Some seeded list values in the sample data (such as brands) have no Arabic name yet, so a few Arabic pictures show them in English.
 
+## [0.45.0] - 2026-12-08
+
+**4CSQL shadow sync.** A client can keep working in 4CSQL for weeks or months while CMX **copies its live 4CSQL database every night** and shows
+the same, current data, so people learn CMX on their own data. CMX reads over a private network with a login that can only read, never writes
+to 4CSQL, and ends each copy with a **comparison** of 4CSQL's counts and CMX's. Records deleted in 4CSQL are removed from CMX behind a **removal
+guard** that holds a kind back when 4CSQL returned nothing, could not be read, or would lose more than 10 % at once. The client's people sign in
+and look (the phone app too); a separate **practice copy** is where they try changing things, and it sends nothing. On switch day an Owner runs a
+**Final sync** and **Go live**, and the link is removed. **Nothing changes for an organization without shadow sync or a practice mark**: there is
+**no new permission (CMX role permission)**, and the first-import and backup paths work as before. The runbook is
+[docs/SHADOW_SYNC.md](docs/SHADOW_SYNC.md).
+
+### For CWorks (the console, Owners; Support only sees)
+- **Live link** on a client's **Data import**: the 4CSQL server, port, database, login and password, saved in AWS Secrets Manager and never shown
+  again (the password is typed again with every save). **Test link** reports SQL Server's version and edition, the database's name and size, the
+  4CSQL version and whether snapshot isolation is on, and **refuses any login that can write**. During shadow sync the link takes a new login or
+  password but not another server, port or database (stop shadow sync first). Support sees only that a link is saved and when it was last used. Link failures show fixed texts (the server didn't answer, the login was refused, TLS 1.2, the login can change the database),
+  never what SQL Server said.
+- **Check** and **Import** take the live link as their source instead of a backup. **Start shadow sync** needs a checked link and runs the first
+  import; **Sync now**, **Sync now and apply removals** (lets through "4CSQL returned none" and "more than 10 % at once" for that sync only; a
+  table that could not be read is never removed, and records other records still use stay), **Final sync** (runs at any hour) and **Stop shadow
+  sync**. A sync runs every night in the night window (22:00 to 06:00 Cairo); a large link waits for it. The console lists the newest 30 syncs,
+  and the newest 20 checks, imports and link tests.
+- **The report** adds what a sync removed, what it left in CMX and why, a **twelve-row comparison** (sites, locations, assets, people, work
+  requests, work orders, open work orders, PM schedules, parts, stock on hand, suppliers, purchase orders) and a **stock warning** (4CSQL's
+  stored balance against CMX's, listed per part; a warning, not a blocker). **Go live** warns when the last comparison differs and **removes the
+  link by itself**; if that removal fails, the operator log says "Legacy link remove failed" and **Remove** finishes it.
+- **Practice copy**: an Owner's switch on the client's page, and **Use the link of** another client's own link (the secret is shared). A practice
+  copy sends no e-mail (account e-mails included), no phone push and nothing to suppliers; queued e-mails and pushes are marked "Practice copy:
+  not sent.", and its banner says so.
+- **E-mail**: the Owner who started shadow sync is e-mailed **once per streak** when syncs fail two nights in a row. A sync sends no per-job
+  e-mail.
+- **The operator log** records the link saved, changed, tested, shared and removed, shadow sync started and stopped, Sync now, Final sync, removals
+  let through, and the practice mark.
+- **The warning for a skipped 4CSQL table** now gives SQL Server's error number instead of its words (the words can name the database or the
+  login).
+
+### For the client
+- **A banner** in shadow sync, in English and Arabic: "Your data is copied from 4CSQL every night (last copy: ...). Keep working in 4CSQL; changes
+  open in CMX on switch day."
+- **Look, not change.** People browse, print, export, run reports and use the phone to look. A change is refused with "Changes open in CMX on
+  switch day. Keep working in 4CSQL for now." (a CWorks support visit is told "This client's data comes from 4CSQL until switch day, so work
+  data can't be changed here. Add it in 4CSQL."). The client's administrators can still **manage their own
+  people**: invite people, change roles and site access, link a login to an employee, manage devices and their own notifications. They see the last
+  sync's time and report in Settings > Import and cannot start a sync.
+
+### For technicians
+- **The phone app is look-only in shadow sync.** A change is refused at once, "Changes open in CMX on switch day. Keep working in 4CSQL for now.",
+  and **nothing waits in the offline queue**, so nothing is replayed on switch day on top of work entered in 4CSQL. See
+  [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#shadow-sync-0450).
+
+### For administrators and developers
+- **Migrations** `ShadowSync0450` (additive: a `LegacyLinks` table, `Tenants.ShadowSince` and `Tenants.Practice`, and on the import jobs `LinkId`,
+  `ApplyRemovals` and `Final`; **`BackupId` becomes nullable**, with a check that a job has a backup or a link, not both) and
+  `ShadowSyncLegacyRefIndexes` (two filtered indexes on `LegacyRef`, for work order status changes and labour, **page compressed**). Both are applied when the new version starts.
+- **New package** `AWSSDK.SecretsManager` in the server project, for the saved links.
+- **New console routes** under `/api/operator/clients/{id}/data-import`: `GET`, `PUT` and `DELETE /link`, `PUT /link/shared`, `POST /link/test`,
+  `POST /shadow/start`, `POST /shadow/sync` (`{ applyRemovals, final }`) and `POST /shadow/stop`; `/check` and `/import` take `{ fromLink }`;
+  and `PUT /api/operator/clients/{id}/practice`. For a client's administrators, `PUT /api/employees/{id}/login` links a login to an employee.
+- **Four optional deploy variables**, all four or none: `CMMS_LEGACY_VPC_ID`, `CMMS_LEGACY_VPC_CIDR`, `CMMS_LEGACY_ROUTE_TABLE_ID` and
+  `CMMS_LEGACY_SQL_SG_ID`. When set, the next deploy of the `cmms-app` stack creates a VPC peering to the 4CSQL server's network, a route each way
+  and one inbound rule (TCP 1433, from the import machine only) on the server's security group. See
+  [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md#4csql-shadow-sync-0450). The server's Windows firewall must also allow port 1433 from `10.60.0.0/16`.
+- **New Secrets Manager permissions** on `cmms/legacy-link/*`: the app (`TaskRole`) may create, replace, delete and describe a link's secret and
+  never reads one; the import machine (`ImportTaskRole`) may read it.
+- The import machine runs the checks and syncs of a link in the 4CSQL snapshot when the database allows it, and never changes the 4CSQL database or
+  its settings.
+
+### Things to know
+- **The first deploy after this release creates the network** for the first client (the four variables are already set), as new network
+  resources only. To undo, clear the four variables and deploy again.
+- A comparison row can differ for a known reason that is not a fault: a record CMX keeps because other records still use it, and one PM schedule
+  whose 4CSQL task vanished. Stock on hand is its own warning.
+- Go live on a real client removes the link of every practice copy that shares it, so refresh the practice copy before switch day.
+
 ## [0.43.0] - 2026-12-08
 
 In-app help, in English and Arabic. Every screen has a **"?"** that opens the guides to that screen, **Help and guides** opens the **help

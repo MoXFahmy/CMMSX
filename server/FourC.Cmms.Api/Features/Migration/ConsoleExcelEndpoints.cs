@@ -14,7 +14,7 @@ namespace FourC.Cmms.Api.Features;
 /// The console's Excel workbook import for one client, under <c>/api/operator/clients/{id}/data-import/excel</c> (0.29.7): the template, a check, an
 /// import, and a job with its problems workbook. It queues the same <c>ImportJob</c>s the client's own Settings › Import does and the same worker
 /// runs them, but as CWorks: no user (so nobody is e-mailed), every site, English. Any operator reads; only Owners download the template or start
-/// a check or import. Allowed during setup (the client's own writes are closed then); refused while the client is read-only or suspended.
+/// a check or import. Allowed during setup (the client's own writes are closed then); refused while the client is read-only or suspended, or in shadow sync (0.45.0: its data comes only from 4CSQL).
 /// </summary>
 public static class ConsoleExcelEndpoints
 {
@@ -38,6 +38,7 @@ public static class ConsoleExcelEndpoints
         var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (!t.IsActive || t.State >= SubscriptionState.ReadOnly) return OperatorAuth.Problem(LegacyImportTexts.NotWritable);
+        if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.ShadowNoExcel);
         using (Translator.Use("en"))
             return Results.File(await ImportWorkbook.TemplateAsync(db, http.RequestServices.GetRequiredService<IOptions<MapOptions>>().Value, ct), ImportEndpoints.Xlsx, "CMX-import-template.xlsx");
     }
@@ -53,6 +54,7 @@ public static class ConsoleExcelEndpoints
         var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (!t.IsActive || t.State >= SubscriptionState.ReadOnly) return OperatorAuth.Problem(LegacyImportTexts.NotWritable);
+        if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.ShadowNoExcel);
         var file = await ImportJobs.FileOfAsync(http.Request, ct);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var storage = sp.GetRequiredService<IFileStorage>();

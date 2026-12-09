@@ -46,6 +46,29 @@ Parameters:
       Organizations (short names, comma-separated, or * for all) allowed to send e-mail. While sign-up is open, only
       these can; empty with sign-up closed means every organization.
 
+  # 4CSQL shadow sync (0.45.0): an optional peering to the VPC of a client's 4CSQL database server, so the import machine can
+  # read that database every night. All four empty = no network change. The values are set by the owner at rollout.
+  LegacyVpcId:
+    Type: String
+    Default: ""
+    AllowedPattern: '^(vpc-[0-9a-f]+)?$'
+    Description: VPC of the 4CSQL database server, in this account and Region (e.g. vpc-0123abcd). Empty keeps the peering off.
+  LegacyVpcCidr:
+    Type: String
+    Default: ""
+    AllowedPattern: '^(((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(3[0-2]|[12]?[0-9]))?$'
+    Description: Address range of that VPC (e.g. 172.31.0.0/16). Must not overlap VpcCidr. Empty keeps the peering off.
+  LegacyRouteTableId:
+    Type: String
+    Default: ""
+    AllowedPattern: '^(rtb-[0-9a-f]+)?$'
+    Description: Route table of the subnet the 4CSQL database server is in; it gets the route back to this VPC. Empty keeps the peering off.
+  LegacySqlSecurityGroupId:
+    Type: String
+    Default: ""
+    AllowedPattern: '^(sg-[0-9a-f]+)?$'
+    Description: Security group of the 4CSQL database server; it gets one inbound rule, port 1433 from the import machine. Empty keeps the peering off.
+
   OperatorBootstrapEmail:
     Type: String
     Default: ""
@@ -187,6 +210,12 @@ Conditions:
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref DomainCertificateArn, ""]]]
   HasMailDomain: !Not [!Equals [!Ref MailDomain, ""]]
   HasMailFrom: !Not [!Equals [!Ref MailFromAddress, ""]]
+  # The peering to a client's 4CSQL VPC (0.45.0) exists only when all four values are given.
+  HasLegacyNetwork: !And
+    - !Not [!Equals [!Ref LegacyVpcId, ""]]
+    - !Not [!Equals [!Ref LegacyVpcCidr, ""]]
+    - !Not [!Equals [!Ref LegacyRouteTableId, ""]]
+    - !Not [!Equals [!Ref LegacySqlSecurityGroupId, ""]]
   HasOperatorBootstrapEmail: !Not [!Equals [!Ref OperatorBootstrapEmail, ""]]
   HasOperatorNotifyEmail: !Not [!Equals [!Ref OperatorNotifyEmail, ""]]
   HasOperatorAllowedNetworks: !Not [!Equals [!Ref OperatorAllowedNetworks, ""]]
@@ -338,6 +367,46 @@ Resources:
     Properties:
       GroupDescription: 4CSQL import machine - no inbound
       VpcId: !Ref Vpc
+
+  # The 4CSQL shadow sync's network path (0.45.0), only when all four Legacy* values are set: a peering from this VPC to the
+  # VPC of the client's 4CSQL database server (same account and Region, so it is accepted without a role), a route out from
+  # the subnets the import machine runs in (both use PublicRouteTable), the route back from the server's own subnet, and
+  # one inbound rule on the server's security group: SQL Server's port from the import machine's group and nothing else.
+  LegacyPeering:
+    Type: AWS::EC2::VPCPeeringConnection
+    Condition: HasLegacyNetwork
+    Properties:
+      VpcId: !Ref Vpc
+      PeerVpcId: !Ref LegacyVpcId
+      Tags: [{ Key: Name, Value: cmms-legacy }]
+
+  LegacyRoute:
+    Type: AWS::EC2::Route
+    Condition: HasLegacyNetwork
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: !Ref LegacyVpcCidr
+      VpcPeeringConnectionId: !Ref LegacyPeering
+
+  LegacyReturnRoute:
+    Type: AWS::EC2::Route
+    Condition: HasLegacyNetwork
+    Properties:
+      RouteTableId: !Ref LegacyRouteTableId
+      DestinationCidrBlock: !Ref VpcCidr
+      VpcPeeringConnectionId: !Ref LegacyPeering
+
+  LegacySqlIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasLegacyNetwork
+    DependsOn: LegacyPeering
+    Properties:
+      GroupId: !Ref LegacySqlSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 1433
+      ToPort: 1433
+      SourceSecurityGroupId: !Ref ImportMachineSecurityGroup
+      Description: CMX import machine (shadow sync)
 
   # The monthly restore test's temporary database (0.29.0): nothing may connect to it. It only has to come up.
   RestoreTestSecurityGroup:
@@ -859,6 +928,16 @@ Resources:
               - Effect: Allow
                 Action: s3:ListBucket # lets a missing file read as "not found" rather than "access denied"
                 Resource: !GetAtt FilesBucket.Arn
+        # The live 4CSQL link (0.45.0): the app saves a link's details as the secret cmms/legacy-link/<organization id>, replaces
+        # it when the link changes and deletes it when the link is removed. It never reads one back: only the import machine does.
+        - PolicyName: legacy-link-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [secretsmanager:CreateSecret, secretsmanager:PutSecretValue, secretsmanager:DeleteSecret, secretsmanager:DescribeSecret]
+                # The trailing * also covers the six characters Secrets Manager adds to a secret's ARN.
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:cmms/legacy-link/*"
         # The 4CSQL import (0.29.7): signs the browser's backup upload (parts and their cleanup, and deleting a backup), and
         # starts, watches and stops the import machine: that one task definition on this cluster, with only its two roles.
         - PolicyName: legacy-import
@@ -923,6 +1002,14 @@ Resources:
               - Effect: Allow
                 Action: s3:ListBucket # lets a backup the bucket already expired read as "not found" rather than "access denied"
                 Resource: !GetAtt ImportsBucket.Arn
+        # The machine reads a client's saved 4CSQL link (0.45.0) to open the connection; nothing else reads a link's details.
+        - PolicyName: read-legacy-links
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:cmms/legacy-link/*"
 
   # The login of the machine's own SQL Server (the sa account, in the machine's sidecar only). No quotes or backslashes.
   ImportMachineSqlSecret:

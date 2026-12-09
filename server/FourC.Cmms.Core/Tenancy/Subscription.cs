@@ -11,6 +11,6 @@ public enum SubscriptionState { Active = 1, EndingSoon = 2, ReadOnly = 3, Suspen
 
 public static class TenantQueries
 {
-    /// <summary>Organizations that are switched on and accept changes (not read-only, suspended, due for deletion or being set up).</summary>
-    public static IQueryable<Tenant> Writable(this IQueryable<Tenant> tenants) => tenants.Where(t => t.IsActive && t.State < SubscriptionState.ReadOnly && t.SetupSince == null);
+    /// <summary>Organizations that are switched on and accept changes (not read-only, suspended, due for deletion, being set up or in shadow sync: its data is copied from 4CSQL, so no automatic job changes it).</summary>
+    public static IQueryable<Tenant> Writable(this IQueryable<Tenant> tenants) => tenants.Where(t => t.IsActive && t.State < SubscriptionState.ReadOnly && t.SetupSince == null && t.ShadowSince == null);
 }

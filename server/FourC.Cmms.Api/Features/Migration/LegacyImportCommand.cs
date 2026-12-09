@@ -45,6 +45,7 @@ public static class LegacyImportCommand
             EnvironmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
         });
         builder.Services.AddBackupStore(builder.Configuration);
+        builder.Services.AddLegacyLinkSecrets(builder.Configuration);
         using var host = builder.Build();
         var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(LegacyImportCommand).FullName!);
 

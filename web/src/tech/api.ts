@@ -166,6 +166,7 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
       }, SEND_MS, { user: c.userId, reloadOnChanged: false });
     }
     // The subscription is read-only (0.29.4), or CWorks is still moving the data from 4CSQL (0.29.7): not this change's fault. Keep it; it is sent after renewal or Go live.
+    // A shadow organization (0.45.0, X-Subscription: shadow) is not paused: its changes will never be accepted, so the server's title is shown as a refusal.
     if (res.status === 423 && ['read-only', 'setup'].includes(res.headers.get('X-Subscription') ?? '')) return { kind: 'paused' };
     if (res.status === 409) {
       const a = (await res.clone().json().catch(() => ({}))) as { code?: string };

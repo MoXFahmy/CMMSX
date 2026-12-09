@@ -67,8 +67,11 @@ jobs:
           az bicep build --file infra/azure/main.bicep --stdout > /dev/null
           az bicep lint --file infra/azure/main.bicep
       - name: Lint the AWS templates
+        # Pinned: cfn-lint 1.62.0 (8 Dec 2026) reports E3021 "ReplicationTime is a dependency of Metrics" on the two
+        # replication rules in cmms.yml. S3 accepts replication metrics without Replication Time Control, and the live
+        # stack has run them since 0.29.0. Move the pin forward once a later cfn-lint no longer reports it.
         run: |
-          pipx install cfn-lint
+          pipx install cfn-lint==1.61.0
           cfn-lint infra/aws/*.yml deploy/aws/bootstrap.yml
       - name: Check that every /cmms/ role carries the permissions boundary
         # The script uses cfn-lint's template decoder, so it runs with the Python of cfn-lint's pipx environment.
