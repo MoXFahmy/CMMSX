@@ -25,7 +25,7 @@ setting, secret or stack parameter**; the deploy settings changed on 10 Dec (Git
   two-step was such a passkey needs their organization admin (or CWorks, for a client admin) to reset two-step first.
 - QR labels printed with cmx.cworks.com.eg don't open the app until that address is added back; print them again from CMX.
 
-Help screenshots: unchanged from 0.46.0.
+Help screenshots: unchanged from 0.46.1.
 
 ## [0.46.1] - 2026-12-09
 
