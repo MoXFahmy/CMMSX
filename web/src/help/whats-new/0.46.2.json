@@ -1,0 +1,23 @@
+{
+  "version": "0.46.2",
+  "date": "2026-12-10",
+  "items": [
+    {
+      "roles": ["technician", "engineer", "storekeeper", "admin"],
+      "title": { "en": "CMX has a new address", "ar": "عنوان جديد لنظام CMX" },
+      "text": {
+        "en": "CMX now opens at cmx.works, and its e-mails come from notifications@cmx.works. Technicians: install the Android app 0.46.2, which opens the new address.",
+        "ar": "يفتح نظام CMX الآن على العنوان الجديد cmx.works، وتصل رسائل البريد الإلكتروني منه من عنوان ينتهي بـ cmx.works. على الفنيين تثبيت إصدار تطبيق Android رقم 0.46.2، لأنه يفتح العنوان الجديد."
+      }
+    },
+    {
+      "roles": ["technician", "engineer", "storekeeper", "admin"],
+      "title": { "en": "Add your passkey again", "ar": "أضف مفتاح المرور من جديد" },
+      "text": {
+        "en": "A passkey made on the old address doesn't work on cmx.works. Sign in with your password once, then add the passkey again: your name › Two-step sign-in.",
+        "ar": "لا يعمل مفتاح المرور الذي أُنشئ على العنوان القديم مع cmx.works. سجّل الدخول بكلمة المرور مرة واحدة، ثم أضف مفتاح المرور من جديد: اسمك › تسجيل الدخول بخطوتين."
+      },
+      "guide": "acct-security"
+    }
+  ]
+}

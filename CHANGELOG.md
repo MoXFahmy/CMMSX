@@ -4,6 +4,29 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.46.2] - 2026-12-10
+
+CMX moves to its own address, **https://cmx.works**, with its DNS in Amazon Route 53. There is **no migration, and no new permission,
+setting, secret or stack parameter**; the deploy settings changed on 10 Dec (GitHub variables `CMMS_DOMAIN`, `CMMS_DOMAIN_CERTIFICATE_ARN`,
+`CMMS_MAIL_DOMAIN`, `CMMS_MAIL_FROM_ADDRESS`), and they apply to this and every later deploy.
+
+### Changed
+
+- The Android app opens **https://cmx.works** (its start page, the offline page's "Try again" and the check that a page belongs to the
+  app). Earlier apps open cmx.cworks.com.eg, which stopped answering on 10 Dec when that domain's DNS failed, so install 0.46.2 on every
+  phone; it updates the installed app in place.
+- The cloud app's own address is cmx.works: e-mail links, QR labels printed from now on and new passkeys use it. cmx.cworks.com.eg is no
+  longer one of the app's addresses; the CloudFront address (dxvjhwlc6echh.cloudfront.net) still works.
+- Notification e-mails come from **notifications@cmx.works**, signed with DKIM on cmx.works, so mail no longer depends on cworks.com.eg's DNS.
+
+### Known
+
+- A passkey added on cmx.cworks.com.eg doesn't work on cmx.works. Sign in with the password and add the passkey again; a person whose only
+  two-step was such a passkey needs their organization admin (or CWorks, for a client admin) to reset two-step first.
+- QR labels printed with cmx.cworks.com.eg don't open the app until that address is added back; print them again from CMX.
+
+Help screenshots: unchanged from 0.46.1.
+
 ## [0.46.1] - 2026-12-09
 
 A fix release for the 4CSQL link. There is **no migration, and no new permission, setting, secret or stack parameter**; the import
