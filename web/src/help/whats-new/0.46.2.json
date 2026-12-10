@@ -1,0 +1,14 @@
+{
+  "version": "0.46.2",
+  "date": "2026-12-10",
+  "items": [
+    {
+      "roles": ["technician", "engineer", "storekeeper", "admin"],
+      "title": { "en": "CMX has a new address: cmx.works", "ar": "عنوان جديد لـ CMX: cmx.works" },
+      "text": {
+        "en": "Open CMX at https://cmx.works. E-mails from CMX now come from notifications@cmx.works. The Android app 0.46.2 opens the new address, so install it on technicians' phones. If you signed in with a passkey, sign in with your password once and add the passkey again in My account › Two-step sign-in.",
+        "ar": "افتح CMX على العنوان https://cmx.works. تصل رسائل البريد الإلكتروني من CMX الآن من notifications@cmx.works. يفتح تطبيق Android بالإصدار 0.46.2 العنوان الجديد، فثبّته على هواتف الفنيين. إذا كنت تسجّل الدخول بمفتاح مرور، فسجّل الدخول بكلمة المرور مرة واحدة ثم أضف مفتاح المرور من جديد في حسابي › تسجيل الدخول بخطوتين."
+      }
+    }
+  ]
+}

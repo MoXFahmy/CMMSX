@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const version = readFileSync(join(__dirname, '..', 'VERSION'), 'utf8').trim();
 
 // The app is a shell around the live cloud app. When its address changes, change this, www/index.html and www/offline.html.
-const cloudUrl = 'https://cmx.cworks.com.eg';
+const cloudUrl = 'https://cmx.works';
 
 const config: CapacitorConfig = {
   appId: 'com.fourcsystems.cmms',

@@ -16,7 +16,7 @@ const cfg = configWith(false);
 const checks = [
   ['app id', () => assert.equal(cfg.appId, 'com.fourcsystems.cmms')],
   ['app name', () => assert.equal(cfg.appName, 'CMX')],
-  ['opens the cloud app at the technician start page', () => assert.equal(cfg.server?.url, 'https://cmx.cworks.com.eg/tech/')],
+  ['opens the cloud app at the technician start page', () => assert.equal(cfg.server?.url, 'https://cmx.works/tech/')],
   ['offline page', () => assert.equal(cfg.server?.errorPath, 'offline.html')],
   ['version in the user agent', () => assert.equal(cfg.android?.appendUserAgent, `4CCMMS-Android/${version}`)],
   // 0.11.0: only a build with the Firebase file may register for push (without it registering crashes the app).
