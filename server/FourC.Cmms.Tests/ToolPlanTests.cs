@@ -621,6 +621,9 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         const int Baseline = 4, RoundBaseline = 4, GroupBaseline = 9;
+        // A month ahead: tests that run the PM scheduler for every organisation in the shared database run in parallel and would
+        // generate a schedule due today before this test makes its own work orders for those dates (duplicate PM due date).
+        var start = Today.AddDays(30);
         var org = await OrgAsync(fx, emailOn: false);
         var store = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/stores", new { code = "MAIN", name = "Main store", siteId = org.Site })));
         var template = await TemplateAsync(org.Admin, "RUN1", ["Look", "Grease"]);
@@ -629,12 +632,12 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var ali = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/employees", new { code = "ALI", fullName = "Ali Hassan" })));
         var schedules = new List<Guid>
         {
-            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, asset: a1, extra: new() { ["code"] = "S1", ["assigneeIds"] = new[] { ali } }))),
-            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, other, Today, asset: a2, extra: new() { ["code"] = "S2" }))),
-            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, assets: [a2, a3],
+            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, start, asset: a1, extra: new() { ["code"] = "S1", ["assigneeIds"] = new[] { ali } }))),
+            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, other, start, asset: a2, extra: new() { ["code"] = "S2" }))),
+            Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, start, assets: [a2, a3],
                 extra: new() { ["code"] = "S3", ["assetTemplates"] = new[] { new { assetId = a3, pmTaskId = (Guid?)other } } }))),
         };
-        var groupSchedule = Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, assets: [a1, a3], extra: new()
+        var groupSchedule = Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, start, assets: [a1, a3], extra: new()
         {
             ["code"] = "S4", ["name"] = "Group run", ["multiAssetMode"] = "Group", ["groupPlan"] = "Split",
             ["assetTemplates"] = new[] { new { assetId = a3, pmTaskId = (Guid?)other } },
@@ -658,7 +661,7 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
             for (var i = 0; i < 3; i++)
             {
                 detections = 0;
-                made.Add(await PmGenerator.CreateWorkOrderAsync(db, ctx, s, task, Today.AddDays(i), null, ct));
+                made.Add(await PmGenerator.CreateWorkOrderAsync(db, ctx, s, task, start.AddDays(i), null, ct));
                 counts.Add((s.Assets.Count == 0 ? "single" : "round", detections));
             }
         }
@@ -675,7 +678,7 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             detections = 0;
             var covered = await PmGenerator.RoundAssetsAsync(db, g, ct);
-            groups.Add((await WorkGroups.CreateGroupAsync(db, ctx, g, groupTask, Today.AddDays(i), covered, [], ct)).Id);
+            groups.Add((await WorkGroups.CreateGroupAsync(db, ctx, g, groupTask, start.AddDays(i), covered, [], ct)).Id);
             counts.Add(("group", detections));
         }
         Assert.Equal(counts.Select(x => (x.Path, x.Path switch { "round" => RoundBaseline, "group" => GroupBaseline, _ => Baseline })).ToList(), counts);
@@ -694,12 +697,12 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await db.SaveChangesAsync(ct);
         var first = await ScheduleAsync(schedules[0]);
         var firstTask = await db.PmTasks.AsNoTracking().Include(t => t.Steps).FirstAsync(t => t.Id == template);
-        var next = await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, Today.AddDays(5), null, ct);
+        var next = await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, start.AddDays(5), null, ct);
         var line = Assert.Single(await db.WorkOrderTools.IgnoreQueryFilters().AsNoTracking().Where(l => l.WorkOrderId == next.Id).ToListAsync(ct));
         Assert.Equal((megger, (Guid?)store, 1, (decimal?)2m), (line.PartId, line.StoreId, line.Quantity, line.PlannedHours));
         // ...and the template's lines are read once for the context, not once per work order.
         var seen = taskTools.Seen.Count;
-        await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, Today.AddDays(6), null, ct);
+        await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, start.AddDays(6), null, ct);
         Assert.Equal(seen, taskTools.Seen.Count);
         Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
 

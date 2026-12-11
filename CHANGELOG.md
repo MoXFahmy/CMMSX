@@ -25,6 +25,11 @@ setting, secret or stack parameter**; the deploy settings changed on 10 Dec (Git
   two-step was such a passkey needs their organization admin (or CWorks, for a client admin) to reset two-step first.
 - QR labels printed with cmx.cworks.com.eg don't open the app until that address is added back; print them again from CMX.
 
+### Tests
+
+- A tool-planning test (`ToolPlanTests`) no longer clashes with tests that run the PM scheduler at the same moment: its schedules
+  start a month ahead. It failed this release's first two CI runs; the app itself is unchanged.
+
 Help screenshots: unchanged from 0.46.1.
 
 ## [0.46.1] - 2026-12-09
