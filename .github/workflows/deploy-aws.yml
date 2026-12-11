@@ -68,6 +68,8 @@ jobs:
       TRUST_PAGE_PUBLISHED: ${{ vars.CMMS_TRUST_PAGE_PUBLISHED || 'false' }}
       DOMAIN: ${{ vars.CMMS_DOMAIN }}
       DOMAIN_CERTIFICATE_ARN: ${{ vars.CMMS_DOMAIN_CERTIFICATE_ARN }}
+      # Other addresses for the same app (optional), comma-separated, e.g. an earlier domain; the certificate must cover them too.
+      EXTRA_DOMAINS: ${{ vars.CMMS_EXTRA_DOMAINS }}
       # Push notifications (optional): ARN of the Secrets Manager secret holding the Firebase key. See docs/DEPLOY_AWS.md.
       PUSH_SECRET_ARN: ${{ vars.CMMS_PUSH_SECRET_ARN }}
       # Master key (optional, 0.30.0): ARN of an existing master-key secret, e.g. the promoted Ireland replica after a disaster rebuild.
@@ -433,6 +435,7 @@ jobs:
               TrustPagePublished="$TRUST_PAGE_PUBLISHED" \
               Domain="$DOMAIN" \
               DomainCertificateArn="$DOMAIN_CERTIFICATE_ARN" \
+              ExtraDomains="$EXTRA_DOMAINS" \
               PushSecretArn="$PUSH_SECRET_ARN" \
               MasterKeySecretArn="$MASTER_KEY_SECRET_ARN" \
               AnthropicSecretArn="$ANTHROPIC_SECRET_ARN" \
@@ -477,7 +480,7 @@ jobs:
             echo ""
             echo "Version \`$(cat VERSION 2>/dev/null || echo unknown)\` · commit \`$COMMIT\` · region \`$AWS_REGION\` · stack \`$STACK\` · database \`$DB_INSTANCE_CLASS\` · sign-up open: \`$ALLOW_REGISTRATION\`"
             echo ""
-            echo "CloudFront address: \`${{ steps.deploy.outputs.cloudfront }}\`${DOMAIN:+ (own address: \`$DOMAIN\`)} · e-mail: ${MAIL_FROM_ADDRESS:-off}"
+            echo "CloudFront address: \`${{ steps.deploy.outputs.cloudfront }}\`${DOMAIN:+ (own address: \`$DOMAIN\`)}${EXTRA_DOMAINS:+ · also: \`$EXTRA_DOMAINS\`} · e-mail: ${MAIL_FROM_ADDRESS:-off}"
             echo ""
             echo "Web firewall: \`$WAF_MODE\` · e-mail confirmation on sign-up: \`$REQUIRE_EMAIL_CONFIRMATION\` · alarm address: \`$([ -n "$ALERT_EMAIL" ] && echo set || echo not set)\`"
             echo ""

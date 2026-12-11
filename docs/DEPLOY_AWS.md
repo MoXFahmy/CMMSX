@@ -144,7 +144,8 @@ Repository variables read by the deployment workflow:
 | `CMMS_MAIL_FROM_ADDRESS` | empty | Address they are sent from, on that domain, e.g. `notifications@example.com` |
 | `CMMS_MAIL_ALLOWED_ORGS` | empty | Organizations allowed to send e-mail while sign-up is open: short names, comma-separated (`*` = all). With sign-up closed (the default), leave it empty or set `*`: a list would stop ordinary notification e-mails for console-created clients (invitations, resets and reminders are system e-mails and still go out) |
 | `CMMS_DOMAIN` | empty | The app's own web address, e.g. `cmms.example.com` (see *Own domain* below) |
-| `CMMS_DOMAIN_CERTIFICATE_ARN` | empty | ARN of the ACM certificate for `CMMS_DOMAIN`, requested in **us-east-1** |
+| `CMMS_DOMAIN_CERTIFICATE_ARN` | empty | ARN of the ACM certificate for `CMMS_DOMAIN` (and every name in `CMMS_EXTRA_DOMAINS`), requested in **us-east-1** |
+| `CMMS_EXTRA_DOMAINS` | empty | Other addresses that open the same app, comma-separated without spaces, e.g. an earlier `CMMS_DOMAIN` that old QR labels and bookmarks use. Only with `CMMS_DOMAIN`; the certificate must cover them (see *Own domain* below) |
 | `CMMS_PUSH_SECRET_ARN` | empty | ARN of the Secrets Manager secret holding the Firebase key, for push notifications to the Android app (see *Push notifications* below) |
 | `CMMS_ALERT_EMAIL` | none, **required** | Address that receives alarms, backup failures, restore test results and GuardDuty findings (see *Security and backups* below) |
 | `CMMS_WAF_MODE` | `count` | `count` = the web firewall only records what it would block; `block` = it blocks. Move to `block` after a day or two |
@@ -293,8 +294,8 @@ command-line importer there.)
 - **Private and encrypted**, HTTPS only. **No copy to Ireland**, no versions, no logging of the files anywhere else.
 - Every object is deleted **7 days after upload**, and an unfinished upload after **1 day**. It is kept if the stack is deleted
   (it empties itself) and removed only when the deploy that created it rolls back.
-- **CORS:** `PUT` only, from the app's own address (`https://<CMMS_DOMAIN>` when set, and the `dxxxxxxxx.cloudfront.net`
-  address), with `ETag` exposed. The browser sends each 100 MB part straight to S3 with a link the app signs, and reads the part's
+- **CORS:** `PUT` only, from the app's own address (`https://<CMMS_DOMAIN>` and each of `CMMS_EXTRA_DOMAINS` when set, and the
+  `dxxxxxxxx.cloudfront.net` address), with `ETag` exposed. The browser sends each 100 MB part straight to S3 with a link the app signs, and reads the part's
   ETag from the answer; without the exposed header an upload cannot finish.
 - The app's security policy lets the browser connect to this one bucket address (`Import:Bucket` is set), on every page: the
   console is reached by navigation inside the same app, which keeps the first page's policy, and the bucket accepts only signed
@@ -572,6 +573,13 @@ put another proxy in front of the app, let it pass request bodies of 52 MB.
   4. The Android app opens a fixed address (`mobile/capacitor.config.ts`, `mobile/www/*.html`): change it and release a
      new version. Sign-ins and offline data on a phone belong to one address, so technicians send their waiting changes
      before updating and sign in once more after.
+  5. **Keeping an earlier address** after a move (e.g. `cmx.cworks.com.eg` after the move to `cmx.works` in 0.46.2), so labels,
+     bookmarks and older Android apps that use it still open: keep its DNS CNAME to the `dxxxxxxxx.cloudfront.net` address,
+     use a certificate that covers **both** names as `CMMS_DOMAIN_CERTIFICATE_ARN`, set `CMMS_EXTRA_DOMAINS` to the earlier
+     name, then deploy. Set both variables before the deploy: CloudFront refuses an address its certificate doesn't cover, and
+     the stack update then rolls back. The earlier address serves the app as it is, without a redirect; e-mail links, new
+     QR labels and passkeys keep using `CMMS_DOMAIN`, passkeys are offered only there, and a person signs in separately on each
+     address.
 - **Roll back**: re-run an earlier successful run of *Deploy to AWS* from the Actions tab. Each image is tagged with its
   commit. If a newer version changed the database, restore the database to a point before that deployment too.
 
