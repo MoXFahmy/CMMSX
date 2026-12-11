@@ -25,6 +25,12 @@ setting, secret or stack parameter**; the deploy settings changed on 10 Dec (Git
   two-step was such a passkey needs their organization admin (or CWorks, for a client admin) to reset two-step first.
 - QR labels printed with cmx.cworks.com.eg don't open the app until that address is added back; print them again from CMX.
 
+### Security
+
+- The server moves to .NET 10.0.16 (ASP.NET Core, Identity and EF Core packages 10.0.14 → 10.0.16, SqlClient 6.1.7 → 6.1.8; the
+  runtime image `aspnet:10.0` is now 10.0.16). It fixes Microsoft's CVE-2026-133289 (GHSA-fq9x-gv3c-8fxr, High), published 10 Dec 2026
+  23:34 UTC: costly Unicode normalization in ASP.NET Core Identity let crafted input tie up the server's CPU, without signing in.
+
 ### Tests
 
 - A tool-planning test (`ToolPlanTests`) no longer clashes with tests that run the PM scheduler at the same moment: its schedules
