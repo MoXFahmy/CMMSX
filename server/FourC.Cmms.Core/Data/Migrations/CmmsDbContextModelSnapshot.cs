@@ -17,7 +17,7 @@ namespace FourC.Cmms.Core.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -10450,6 +10450,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("TradeId");
 
                     b.HasIndex("TenantId", "AssetId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "CreatedAt"), new[] { "IsDeleted" });
 
                     b.HasIndex("TenantId", "GroupId")
                         .HasFilter("[GroupId] IS NOT NULL");

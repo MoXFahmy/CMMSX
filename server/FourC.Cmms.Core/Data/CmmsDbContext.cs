@@ -854,6 +854,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status, x.DueDate });
             e.HasIndex(x => new { x.TenantId, x.AssetId });
+            // Counted by when they were made (the console's client page and the daily usage job, 0.46.3): without it the count read the
+            // whole table, every organization's rows, and timed out once a big 4CSQL client was copied in.
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt }).IncludeProperties(x => x.IsDeleted);
             e.HasOne<DowntimeEvent>().WithMany().HasForeignKey(x => x.DowntimeEventId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.CancelReason).WithMany().HasForeignKey(x => x.CancelReasonId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.AccessWindows).HasConversion(JsonConverter<List<AccessWindow>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<AccessWindow>>());

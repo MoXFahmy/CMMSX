@@ -170,23 +170,28 @@ public static class ConsoleClientEndpoints
 
     /// <summary>
     /// The last twelve UTC months, oldest first: users (office users and technicians) from each month's last daily row, null for a month
-    /// without one, and the work orders created that month, counted now.
+    /// without one, and the work orders created that month, counted now in one query (0.46.3: it was twelve, each able to time out).
+    /// SQL Server's DATEDIFF counts months between datetimeoffset values in UTC, so a work order lands in the UTC month it was made.
     /// </summary>
     private static async Task<List<object>> HistoryAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var utc = now.UtcDateTime;
         var first = new DateOnly(utc.Year, utc.Month, 1).AddMonths(-11);
         var days = await db.UsageDays.AsNoTracking().Where(u => u.Day >= first).Select(u => new { u.Day, u.OfficeUsers, u.Technicians }).ToListAsync(ct);
+        var from = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var to = from.AddMonths(12);
+        var counts = await db.WorkOrders.AsNoTracking()
+            .Where(w => w.CreatedAt >= from && w.CreatedAt < to)
+            .GroupBy(w => EF.Functions.DateDiffMonth(from, w.CreatedAt))
+            .Select(g => new { Index = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Index, x => x.Count, ct);
         var months = new List<object>(12);
         for (var i = 0; i < 12; i++)
         {
             var month = first.AddMonths(i);
             var next = month.AddMonths(1);
             var last = days.Where(d => d.Day >= month && d.Day < next).MaxBy(d => d.Day);
-            var from = new DateTimeOffset(month.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            var to = new DateTimeOffset(next.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            var workOrders = await db.WorkOrders.AsNoTracking().CountAsync(w => w.CreatedAt >= from && w.CreatedAt < to, ct);
-            months.Add(new { Month = month.ToString("yyyy-MM", CultureInfo.InvariantCulture), Users = last is null ? (int?)null : last.OfficeUsers + last.Technicians, WorkOrders = workOrders });
+            months.Add(new { Month = month.ToString("yyyy-MM", CultureInfo.InvariantCulture), Users = last is null ? (int?)null : last.OfficeUsers + last.Technicians, WorkOrders = counts.GetValueOrDefault(i) });
         }
         return months;
     }

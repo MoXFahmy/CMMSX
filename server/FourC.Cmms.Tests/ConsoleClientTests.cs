@@ -275,6 +275,45 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/operator/clients/{Guid.NewGuid()}")).StatusCode);
     }
 
+    /// <summary>
+    /// The page's twelve months (0.46.3 hotfix: read in one query instead of twelve): a work order counts in the UTC month it was made, from
+    /// the first instant of the month to the last; deleted ones, another organization's and ones older than the twelve months don't.
+    /// </summary>
+    [SkippableFact]
+    public async Task History_counts_each_months_work_orders_once()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var other = await OrgAsync(fx, emailOn: false);
+        async Task<Guid> MadeAsync(Loop.Org o, DateTimeOffset? at, bool deleted = false)
+        {
+            var id = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/work-orders", new { title = "History", siteId = o.Site, type = "Corrective", priority = "Low" })));
+            if (at is { } when)
+                await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == id)
+                    .ExecuteUpdateAsync(u => u.SetProperty(w => w.CreatedAt, when).SetProperty(w => w.IsDeleted, deleted)));
+            return id;
+        }
+        var utc = DateTime.UtcNow;
+        var thisMonth = new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        var first = thisMonth.AddMonths(-11);
+
+        await MadeAsync(org, null);                                        // this month
+        await MadeAsync(org, thisMonth.AddTicks(-1));                      // the last instant of last month
+        await MadeAsync(org, thisMonth.AddMonths(-3));                     // the first instant of three months ago
+        await MadeAsync(org, thisMonth.AddMonths(-3).AddDays(9));          // and later that month
+        await MadeAsync(org, thisMonth.AddMonths(-2).AddDays(3), deleted: true);
+        await MadeAsync(other, thisMonth.AddMonths(-2).AddDays(3));        // another organization's
+        await MadeAsync(org, first);                                       // the first instant of the twelve months
+        await MadeAsync(org, first.AddTicks(-1));                          // just before them
+
+        var history = (await Ok(await owner.GetAsync($"/api/operator/clients/{org.Tenant}"))).GetProperty("history").EnumerateArray().ToList();
+        Assert.Equal(12, history.Count);
+        int[] expected = [1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1];
+        Assert.Equal(expected, history.Select(h => h.GetProperty("workOrders").GetInt32()).ToArray());
+        Assert.Equal(first.ToString("yyyy-MM"), history[0].GetProperty("month").GetString());
+    }
+
     [SkippableFact]
     public async Task Plan_changes_are_logged_on_both_sides()
     {

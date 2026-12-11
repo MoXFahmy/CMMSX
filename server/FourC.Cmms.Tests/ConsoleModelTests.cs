@@ -1,4 +1,4 @@
-using FourC.Cmms.Api.Features;
+﻿using FourC.Cmms.Api.Features;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
@@ -117,5 +117,21 @@ public class ConsoleModelTests(ApiFixture fx) : IClassFixture<ApiFixture>
             db.Add(new Operator { Email = "other@x.test", NormalizedEmail = "OP@X.TEST", FullName = "Dup", Role = OperatorRole.Support, CreatedAt = now });
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         }
+    }
+
+    /// <summary>
+    /// 0.46.3 hotfix: the client page and the daily usage job count one organization's work orders by when they were made. Without an
+    /// index on (organization, made) the count read the whole table: after MEG's first copy every client page timed out (11 Dec 2026).
+    /// IsDeleted rides along so the count never goes back to the table.
+    /// </summary>
+    [Fact]
+    public void Work_orders_are_indexed_by_organization_and_creation_date()
+    {
+        using var db = new CmmsDbContext(new DbContextOptionsBuilder<CmmsDbContext>().UseSqlServer("Server=none;Database=none").Options, new FixedTenantContext(null));
+        var model = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>(db).Model;
+        var index = Assert.Single(model.FindEntityType(typeof(FourC.Cmms.Core.Work.WorkOrder))!.GetIndexes(),
+            i => i.Properties.Select(p => p.Name).SequenceEqual(["TenantId", "CreatedAt"]));
+        Assert.Null(index.GetFilter());
+        Assert.Equal(["IsDeleted"], index.GetIncludeProperties() ?? []);
     }
 }
