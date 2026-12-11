@@ -1,0 +1,14 @@
+{
+  "version": "0.46.3",
+  "date": "2026-12-11",
+  "items": [
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Quicker counts by creation date", "ar": "عدّ أسرع حسب تاريخ الإنشاء" },
+      "text": {
+        "en": "Counting work orders by the day they were made is quicker, so reports and dashboard figures built on those counts load faster in large organizations.",
+        "ar": "أصبح عدّ أوامر العمل حسب يوم إنشائها أسرع، لذلك تُفتح التقارير وأرقام لوحات المعلومات المبنية على هذا العدّ بسرعة أكبر في المؤسسات الكبيرة."
+      }
+    }
+  ]
+}

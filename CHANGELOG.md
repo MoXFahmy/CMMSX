@@ -4,6 +4,27 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.46.3] - 2026-12-11
+
+A hotfix for the console's client pages. There is **one migration** (a new index) and **no new permission, setting, secret or stack
+parameter**.
+
+### Fixed
+
+- The console opens a client's page again. Since MEG's first copy from 4CSQL (11 Dec 2026, 00:36 UTC) every client page failed after 30
+  seconds, so no client could be opened: counting a client's work orders of the last 30 days read the whole WorkOrders table, every
+  organization's rows, from a database whose disk allowance was used up. Work orders now have an index on (organization, created), and
+  the page's twelve monthly counts are one query instead of twelve.
+- The same index serves the daily usage job and the reports, dashboard figures and work order list filter that count work orders by the
+  day they were made, so these are quicker in large organizations.
+
+### Known
+
+- The index is built once while the new version starts (SQL Server Express can't build it online). Until it is built, saving a work
+  order waits; the build takes seconds to a few minutes on production's work orders.
+
+Help screenshots: unchanged from 0.46.2.
+
 ## [0.46.2] - 2026-12-10
 
 CMX moves to its own address, **https://cmx.works**, with its DNS in Amazon Route 53. There is **no migration, and no new permission,
