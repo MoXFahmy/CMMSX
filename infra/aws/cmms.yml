@@ -113,7 +113,18 @@ Parameters:
   DomainCertificateArn:
     Type: String
     Default: ""
-    Description: ARN of an issued ACM certificate for Domain, requested in us-east-1 (CloudFront only uses certificates from there).
+    Description: >-
+      ARN of an issued ACM certificate for Domain and every name in ExtraDomains, requested in us-east-1 (CloudFront only uses
+      certificates from there).
+  ExtraDomains:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9.-]+\\.[a-z]{2,}(,[a-z0-9.-]+\\.[a-z]{2,})*$"
+    ConstraintDescription: Host names in lower case, separated by commas, without spaces
+    Description: >-
+      Other addresses that open the same app, comma-separated, e.g. an earlier Domain that old QR labels, bookmarks and older
+      Android apps still use. Only with Domain; DomainCertificateArn must cover them too, and each needs a DNS CNAME to the
+      DistributionDomain output. E-mail links, new QR labels and passkeys keep using Domain. Leave empty for none.
   PushSecretArn:
     Type: String
     Default: ""
@@ -208,6 +219,7 @@ Parameters:
 
 Conditions:
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref DomainCertificateArn, ""]]]
+  HasExtraDomains: !And [!Condition HasDomain, !Not [!Equals [!Ref ExtraDomains, ""]]]
   HasMailDomain: !Not [!Equals [!Ref MailDomain, ""]]
   HasMailFrom: !Not [!Equals [!Ref MailFromAddress, ""]]
   # The peering to a client's 4CSQL VPC (0.45.0) exists only when all four values are given.
@@ -674,9 +686,16 @@ Resources:
         CorsRules:
           - AllowedMethods: [PUT]
             AllowedOrigins: !If
-              - HasDomain
-              - [!Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]
-              - [!Sub "https://${Distribution.DomainName}"]
+              - HasExtraDomains
+              - !Split
+                - ","
+                - !Sub
+                  - "https://${Domain},https://${Extra},https://${Distribution.DomainName}"
+                  - { Extra: !Join [",https://", !Split [",", !Ref ExtraDomains]] }
+              - !If
+                - HasDomain
+                - [!Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]
+                - [!Sub "https://${Distribution.DomainName}"]
             AllowedHeaders: ["*"]
             ExposedHeaders: [ETag]
             MaxAge: 3600
@@ -1785,7 +1804,11 @@ Resources:
         WebACLId: !Ref WebAclArn
         HttpVersion: http2and3
         PriceClass: PriceClass_All
-        Aliases: !If [HasDomain, [!Ref Domain], !Ref AWS::NoValue]
+        # Domain first, then any ExtraDomains (e.g. the earlier cmx.cworks.com.eg, so old QR labels and bookmarks still open).
+        Aliases: !If
+          - HasDomain
+          - !If [HasExtraDomains, !Split [",", !Sub "${Domain},${ExtraDomains}"], [!Ref Domain]]
+          - !Ref AWS::NoValue
         ViewerCertificate: !If
           - HasDomain
           - { AcmCertificateArn: !Ref DomainCertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
